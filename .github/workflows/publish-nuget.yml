@@ -53,6 +53,12 @@ jobs:
       - name: Install mobile and WebAssembly workloads
         run: dotnet workload install android ios wasm-tools
 
+      - name: Set up HarmonyOS SDK
+        uses: ErBWs/setup-ohos@v2
+        with:
+          version: '6.1.1.280'
+          cache: false
+
       - name: Install HarmonyOS workload
         run: |
           dotnet tool install -g Chaldea.OpenHarmony.Workload
