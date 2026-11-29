@@ -149,7 +149,7 @@ The repository uses a single solution file:
    - Browser heads need `WasmBuildNative=true`, the `wasm-tools` workload and a
      `runtimeconfig.template.json` with `mainAssembly` so the DevServer picks the app manifest
    - The .NET 11 Emscripten 6.0.2 ABI requires the matched SkiaSharp / HarfBuzzSharp
-     `4.158.0-preview.1.26556.2` / `14.4.0.300-preview.1.26556.2` package train; older 4.155 WASM
+     `4.158.0` / `15.0.0` package train; older 4.155 WASM
      archives fail with `saveSetjmp` / `testSetjmp` link errors
 
 4. **Miko.Android** (`src/Miko.Android/`)

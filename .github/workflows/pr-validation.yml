@@ -32,6 +32,11 @@ jobs:
       - name: Install mobile and WebAssembly workloads
         run: dotnet workload install android ios wasm-tools
 
+      - name: Install HarmonyOS workload
+        run: |
+          dotnet tool install -g Chaldea.OpenHarmony.Workload
+          ohos workload install
+
       # Build the whole solution. miko.slnx includes the mobile libraries and browser demo,
       # which the macOS runner can compile thanks to the workloads above.
       - name: Build solution (Release)

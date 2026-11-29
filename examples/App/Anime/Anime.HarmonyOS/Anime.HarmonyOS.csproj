@@ -4,7 +4,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <OpenHarmonyPackageVersion>11.0.0</OpenHarmonyPackageVersion>
+    <OpenHarmonyPackageVersion>11.0.1</OpenHarmonyPackageVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <OpenHarmonySurface>true</OpenHarmonySurface>
     <OpenHarmonyBundleName>org.miko.anime</OpenHarmonyBundleName>

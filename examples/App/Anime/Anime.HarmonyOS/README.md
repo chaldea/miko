@@ -1,8 +1,8 @@
 # Anime on HarmonyOS
 
 This head runs the shared Anime app with the C# Miko adapter and the Framework's AVPlayer
-backend. It targets `net11.0-ohos` with the published HarmonyOS workload `11.0.0` and
-graphics native packages `11.0.0`. The minimum platform is API 15.
+backend. It targets `net11.0-ohos` with the published HarmonyOS workload `11.0.1` and
+graphics native packages `11.0.1`. The minimum platform is API 15.
 
 Install the workload into a standalone .NET SDK 11.0.100 and configure
 `OHOS_COMMAND_LINE_TOOLS` and `JAVA_HOME` as described in the

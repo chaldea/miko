@@ -90,7 +90,7 @@ Razor components  ─►  Miko source generator  ─►  native SkiaSharp render
 - For browser apps: `dotnet workload install wasm-tools`
 
 HarmonyOS API 15+ is available through the initial `Miko.HarmonyOS` host. Its application heads
-target `net11.0-ohos` using the released HarmonyOS workload and packages `11.0.0`.
+target `net11.0-ohos` using the released HarmonyOS workload and packages `11.0.1`.
 Install the workload in a standalone .NET 11 SDK to build those heads. Miko contains C# adapters; the reusable
 `OpenHarmony.Framework` owns the native host, Stage shell and media/surface APIs. See the
 [IonicDemo HarmonyOS build guide](examples/Ionic/IonicDemo.HarmonyOS/README.md) and

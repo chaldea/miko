@@ -22,15 +22,13 @@ public static nint Initialize() => MikoHarmonyApp.Initialize(() => App.CreateCon
 
 Use `Microsoft.NET.Sdk` with `TargetFramework=net11.0-ohos` and set
 `OpenHarmonySurface=true` in the application. Install the released `harmonyos` workload
-`11.0.0` into a standalone .NET SDK 11.0.100; see the example guides for setup.
+`11.0.1` into a standalone .NET SDK 11.0.100; see the example guides for setup.
 The Framework package provides
 `MediaPlayer`, `NativeImage`, `NativeWindow`, `EglContext` and the reusable `SurfaceView` host.
 Its prebuilt native library and provider-owned ArkTS Stage shell are packaged automatically;
 Miko contains only C# adapters. The `net11.0-ohos` workload also references Framework implicitly.
 Applications no longer reference `Player.Sdk` or manually select NativeAOT/runtime properties.
-`Miko.HarmonyOS` itself remains a `net11.0` adapter library with an explicit Framework `11.0.0`
-dependency so its managed logic can be tested on the desktop. The workload TFM is for app heads;
-the released SDK also generates application entry points and HAPs when that TFM is used.
+The adapter targets `net11.0-ohos` for applications and `net11.0` for desktop tests.
 
 All host callbacks, graphics work and media commands run on the UI thread. Framework drains its
 platform dispatcher before Miko renders, including idle frames. It owns native callback and window
@@ -45,10 +43,8 @@ for API and extension contracts.
 
 ## Dependencies and scope
 
-The released HarmonyOS graphics packages `11.0.0` require **SkiaSharp 4.157.0**
-and **HarfBuzzSharp 14.4.0.200**. Do not mix 4.158 managed bindings with the 157 native library.
-Miko's shared dependency minimum matches 4.157; Browser and Desktop select their own matching
-4.158 managed/native pairs. System HarmonyOS fonts are loaded from `/system/fonts`, not redistributed.
+HarmonyOS graphics packages `11.0.1` use SkiaSharp 4.158.0. Miko pairs it with HarfBuzzSharp 15.0.0 across platforms.
+System HarmonyOS fonts are loaded from `/system/fonts`, not redistributed.
 The host maps the engine's default and CSS generic font names to HarmonyOS Sans so whitespace
 and line metrics use the same font as the visible glyphs. App-registered families take precedence.
 

@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFramework>net11.0</TargetFramework>
+    <TargetFrameworks>net11.0-ohos;net11.0</TargetFrameworks>
+    <OpenHarmonySurface>true</OpenHarmonySurface>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
@@ -13,7 +14,7 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Miko/Miko.csproj" />
-    <PackageReference Include="Chaldea.OpenHarmony.Framework" Version="11.0.0" />
+    <PackageReference Include="Chaldea.OpenHarmony.Framework" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
     <InternalsVisibleTo Include="Miko.HarmonyOS.Tests" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>

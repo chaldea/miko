@@ -53,6 +53,11 @@ jobs:
       - name: Install mobile and WebAssembly workloads
         run: dotnet workload install android ios wasm-tools
 
+      - name: Install HarmonyOS workload
+        run: |
+          dotnet tool install -g Chaldea.OpenHarmony.Workload
+          ohos workload install
+
       - name: Resolve version
         id: version
         # Tag pushes derive the version from the tag (v1.2.0 -> 1.2.0); manual runs take it

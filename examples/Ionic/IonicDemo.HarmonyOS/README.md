@@ -1,8 +1,8 @@
 # IonicDemo on HarmonyOS
 
 This head targets `net11.0-ohos` using `Microsoft.NET.Sdk` and the released HarmonyOS
-workload `11.0.0`. The workload supplies Framework, NativeAOT, the runtime and HAP tooling;
-the app references the released SkiaSharp/HarfBuzzSharp HarmonyOS native packages `11.0.0`.
+workload `11.0.1`. The workload supplies Framework, NativeAOT, the runtime and HAP tooling;
+the app references the released SkiaSharp/HarfBuzzSharp HarmonyOS native packages `11.0.1`.
 No local `harmonyos-net` checkout, preview feed or `Player.Sdk` reference is required.
 
 ## Setup
@@ -18,16 +18,16 @@ $env:PATH = "$env:DOTNET_ROOT;$env:USERPROFILE\.dotnet\tools;$env:PATH"
 $env:OHOS_COMMAND_LINE_TOOLS = 'F:\.huawei\command-line-tools'
 $env:JAVA_HOME = 'D:\Program Files\Huawei\DevEco Studio\jbr'
 
-dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.0
+dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.1
 harmonyos-workload init
 dotnet workload install harmonyos --skip-manifest-update
 dotnet workload list
 ```
 
 If the bootstrap tool is already installed, use `dotnet tool update -g
-Chaldea.OpenHarmony.Workload --version 11.0.0`. For an existing workload registration,
+Chaldea.OpenHarmony.Workload --version 11.0.1`. For an existing workload registration,
 follow the [workload upgrade instructions](https://github.com/chaldea/openharmony-net).
-Confirm that `dotnet workload list` shows HarmonyOS `11.0.0`.
+Confirm that `dotnet workload list` shows HarmonyOS `11.0.1`.
 
 ## Build and run
 
