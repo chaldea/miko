@@ -13,17 +13,18 @@ official templates.
   - **Android** — API 26 (Android 8.0) or later, targeting API 36
   - **iOS** — iOS 15.0 or later
   - **Browser** — a modern browser with WebAssembly and Canvas 2D support
+  - **HarmonyOS** — API 15 or later
 
-For Browser / Android / iOS heads you also need the corresponding .NET workloads
-(`dotnet workload install wasm-tools android ios`).
+Android and iOS builds require their corresponding .NET workloads. Optional Browser and
+HarmonyOS builds require `wasm-tools` and `harmonyos`, respectively.
 
 ## Create an app from the template
 
 The fastest way to start is the Razor app template:
 
 ```bash
-# Install the templates (preview version must be specified explicitly)
-dotnet new install Miko.Templates::1.0.0-preview.1
+# Replace VERSION with the Miko release you want to use
+dotnet new install Miko.Templates::VERSION
 
 # Scaffold and run a new app
 dotnet new miko-razor -o MyApp
@@ -59,23 +60,49 @@ dotnet new miko-razor --agent claude -o MyApp   # CLAUDE.md + .claude/  (claude 
 
 ## Cross-platform apps
 
-For an app that targets Desktop + Browser + Android + iOS from one codebase, use the
-multiplatform template instead:
+The multiplatform template creates a shared Razor UI project and hosts for Desktop,
+Simulator, Android and iOS.
+
+Check `dotnet new miko-multiplatform --help` for `--browser` and `--harmonyos` to confirm
+your installed template supports the optional projects.
 
 ```bash
-# Scaffold a shared app plus Desktop / Browser / Android / iOS startup projects
 dotnet new miko-multiplatform -o MyApp
 cd MyApp
 
 # Run on the desktop
 dotnet run --project MyApp.Desktop
 
-# Or start the browser development server (requires the wasm-tools workload)
+```
+
+### Browser
+
+Install the WebAssembly workload and pass `--browser` to include the browser host.
+
+```bash
+dotnet workload install wasm-tools
+dotnet new miko-multiplatform --browser -o MyApp
+cd MyApp
 dotnet run --project MyApp.Browser
 ```
 
-This produces a shared Razor UI project plus one thin host project per platform. See
-[Project Structure](./project-structure.md) for the anatomy of a generated app.
+See the [Browser guide](./publishing-browser.md) for deployment.
+
+### HarmonyOS
+
+Install the HarmonyOS CLI and Native SDK, JDK 17 or later, and the HarmonyOS workload
+in a standalone .NET 11 SDK. Pass `--harmonyos` to include the HarmonyOS host.
+
+```bash
+dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.1
+ohos workload install
+dotnet new miko-multiplatform --harmonyos -o MyApp
+cd MyApp
+dotnet run --project MyApp.HarmonyOS
+```
+
+Connect an emulator before running the app. The options can be combined with
+`--browser --harmonyos`. [HarmonyOS setup and publishing](./publishing-harmonyos.md)
 
 ## Your first page
 

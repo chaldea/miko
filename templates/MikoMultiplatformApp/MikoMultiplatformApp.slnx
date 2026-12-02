@@ -1,8 +1,13 @@
 <Solution>
   <Project Path="MikoMultiplatformApp/MikoMultiplatformApp.csproj" />
   <Project Path="MikoMultiplatformApp.Desktop/MikoMultiplatformApp.Desktop.csproj" />
+  <!--#if (browser) -->
   <Project Path="MikoMultiplatformApp.Browser/MikoMultiplatformApp.Browser.csproj" />
+  <!--#endif -->
   <Project Path="MikoMultiplatformApp.Simulator/MikoMultiplatformApp.Simulator.csproj" />
   <Project Path="MikoMultiplatformApp.Android/MikoMultiplatformApp.Android.csproj" />
   <Project Path="MikoMultiplatformApp.iOS/MikoMultiplatformApp.iOS.csproj" />
+  <!--#if (harmonyos) -->
+  <Project Path="MikoMultiplatformApp.HarmonyOS/MikoMultiplatformApp.HarmonyOS.csproj" />
+  <!--#endif -->
 </Solution>

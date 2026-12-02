@@ -13,14 +13,14 @@ surface, and present that surface to a Canvas 2D context. The page contains no H
   dotnet workload install wasm-tools
   ```
 
-The workload is required to link SkiaSharp and HarfBuzz into the WebAssembly runtime. The generated
-multiplatform app includes a Browser head; set `WasmBuildNative` to `true` in a hand-written browser
-startup project as well.
+The workload links SkiaSharp and HarfBuzz into the WebAssembly runtime. Pass `--browser` to include
+the Browser project when scaffolding a multiplatform app. Set `WasmBuildNative` to `true` in a
+hand-written browser startup project.
 
 ## Run the development server
 
 ```bash
-dotnet new miko-multiplatform -o MyApp
+dotnet new miko-multiplatform --browser -o MyApp
 cd MyApp
 dotnet run --project MyApp.Browser
 ```
