@@ -2,10 +2,10 @@
 
 [![NuGet](https://img.shields.io/nuget/v/Miko.svg)](https://www.nuget.org/packages/Miko)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://github.com/chaldea/miko/blob/main/LICENSE)
-[![.NET](https://img.shields.io/badge/.NET-10.0-512BD4.svg)](https://dotnet.microsoft.com/)
+[![.NET](https://img.shields.io/badge/.NET-11.0-512BD4.svg)](https://dotnet.microsoft.com/)
 [![Docs](https://img.shields.io/badge/docs-GitHub%20Pages-512BD4.svg)](https://chaldea.github.io/miko/)
 
-📖 **[Read the documentation](https://chaldea.github.io/miko/)**
+**[Documentation](https://chaldea.github.io/miko/)** | **[Demo](https://chaldea.github.io/miko/demo)** | **[Showcase](https://chaldea.github.io/miko-apps)**
 
 **Miko** is a **native, cross-platform UI rendering engine for .NET** that uses
 **[Razor](https://learn.microsoft.com/aspnet/core/blazor/components/) as its layout
@@ -32,8 +32,6 @@ Razor components  ─►  Miko source generator  ─►  native SkiaSharp render
 - ⚛️ **Reuse your Blazor skills (and components)** — Razor components, layouts, routing,
   and data binding work the way you expect; many existing Blazor components can be
   recompiled to render natively with Miko instead of in a browser.
-
-> ⚠️ **Miko 1.0.0-preview.1** — This is a preview release. APIs may change before the stable 1.0 release. See [Known Limitations](https://chaldea.github.io/miko/guide/known-limitations) for current boundaries.
 
 ---
 
@@ -127,14 +125,21 @@ dotnet new miko-razor --layout=full      -o MyApp   # all Ionic component demos
 
 Use the multiplatform template for a shared Razor app with Desktop, Simulator, Android and iOS projects.
 Check `dotnet new miko-multiplatform --help` for `--browser` and `--harmonyos` to confirm your
-installed template supports the optional projects. [Build the template package from source](DEVELOPMENT.md)
+installed template supports the optional projects.
 
 ```bash
-dotnet new miko-multiplatform -o MyApp
+dotnet new miko-multiplatform --layout=blank     -o MyApp
+dotnet new miko-multiplatform --layout=tabs      -o MyApp
+dotnet new miko-multiplatform --layout=sidemenu  -o MyApp
+dotnet new miko-multiplatform --layout=list      -o MyApp
+dotnet new miko-multiplatform --layout=full      -o MyApp
+
 cd MyApp
 
-# Run on the desktop
+dotnet run --project MyApp.Android
 dotnet run --project MyApp.Desktop
+dotnet run --project MyApp.iOS
+dotnet run --project MyApp.Simulator
 ```
 
 ```razor
@@ -244,12 +249,22 @@ using Miko.Hosting;
 
 // 1. Define a stylesheet
 var styleSheet = new StyleSheet();
-styleSheet.AddRule(new ClassSelector("container"), new Style
+styleSheet.Add(new CssObject
 {
-    Display = Display.Flex,
-    FlexDirection = FlexDirection.Column,
-    Padding = new Padding(Length.Px(20)),
-    BackgroundColor = new Color(245, 245, 245)
+    [".container"] = new()
+    {
+        Display = Display.Flex,
+        FlexDirection = FlexDirection.Column,
+        Padding = new Padding(Length.Px(20)),
+        BackgroundColor = Color.FromRgb(245, 245, 245)
+    },
+    
+    ["h1"] = new()
+    {
+        FontSize = Length.Px(32),
+        FontWeight = FontWeight.Bold,
+        Margin = new Margin(0, 0, Length.Px(16), 0)
+    }
 });
 
 // 2. Build the DOM tree

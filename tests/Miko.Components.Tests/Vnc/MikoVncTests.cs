@@ -44,7 +44,7 @@ public sealed class MikoVncTests : IDisposable
         _surface = _engine.Graphics.CreateSurface(width, height);
         _platform = new PlatformInfo(platform) { SystemBars = _systemBars };
         _input = new MikoInteractionController(
-            Options.Create(new MikoAppOptions()), _services, _engine, new EventDispatcher(), new MikoDispatcher(),
+            Options.Create(new MikoAppOptions()), _services, _engine, new EventDispatcher(), _engine.Dispatcher,
             new HotReloadService(NullLogger<HotReloadService>.Instance), NullLogger<MikoInteractionController>.Instance,
             platformService: _platform);
         _vnc = new MikoVnc
