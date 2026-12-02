@@ -1,0 +1,7 @@
+{
+  "string": [
+    { "name": "module_desc", "value": "Miko Multiplatform App on HarmonyOS" },
+    { "name": "EntryAbility_desc", "value": "Miko Multiplatform App" },
+    { "name": "EntryAbility_label", "value": "Miko Multiplatform App" }
+  ]
+}

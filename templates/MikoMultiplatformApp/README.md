@@ -1,7 +1,7 @@
 # Miko Multiplatform App
 
-An empty [Miko](https://github.com/chaldea/miko) cross-platform application that uses Razor
-components for its UI, rendered with SkiaSharp on Desktop, Browser (WebAssembly), Android and iOS.
+A Miko cross-platform application that uses Razor components for its UI and SkiaSharp for rendering.
+[Miko documentation](https://chaldea.github.io/miko/)
 
 ## Project layout
 
@@ -9,14 +9,15 @@ components for its UI, rendered with SkiaSharp on Desktop, Browser (WebAssembly)
 | ------------------------------- | ------------------------------------------------------------ |
 | `MikoMultiplatformApp`          | Shared UI (Razor components, styles) and app configuration.  |
 | `MikoMultiplatformApp.Desktop`  | Desktop startup (Windows/Linux/macOS) — uses `Miko.Windowing`. |
-| `MikoMultiplatformApp.Browser`  | Browser/WebAssembly startup — uses `Miko.Browser`.            |
+| `MikoMultiplatformApp.Browser`  | Browser/WebAssembly startup when scaffolded with `--browser`. |
 | `MikoMultiplatformApp.Simulator`| Device simulator (Windows/Linux/macOS) — uses `Miko.Simulator`. |
 | `MikoMultiplatformApp.Android`  | Android startup — uses `Miko.Android`.                       |
 | `MikoMultiplatformApp.iOS`      | iOS startup — uses `Miko.iOS`.                               |
+| `MikoMultiplatformApp.HarmonyOS` | HarmonyOS startup when scaffolded with `--harmonyos`.       |
 
 The shared project exposes `App.CreateContext()`, which returns a platform-neutral
 `MikoAppContext`. Each startup project consumes that context and drives the render loop
-for its platform. `MikoMultiplatformApp.slnx` opens all six projects in Visual Studio, Rider or VS Code.
+for its platform. `MikoMultiplatformApp.slnx` lists the projects selected when the app was created.
 
 ## App icon and launch screen
 
@@ -32,6 +33,10 @@ keeping their file names and pixel sizes:
   `Contents.json`; `Icon1024.png` is the App Store icon). The launch screen is
   `Resources/LaunchScreen.storyboard`, with the `LaunchLogo.imageset` mark centered on a
   lavender background. Replace its 1x/2x/3x PNGs and storyboard background for your brand.
+- HarmonyOS: `MikoMultiplatformApp.HarmonyOS/Resources/`. The PNGs under
+  `AppScope/resources/base/media` supply the app icon and launcher icon layers. Under
+  `entry/src/main/resources/base`, `media/startIcon.png` supplies the launch screen image and
+  `element/color.json` sets its background.
 
 ## Layouts
 
@@ -41,9 +46,9 @@ layout includes the Ionic component showcase and its embedded demo assets.
 
 ## Application ID
 
-The Android `ApplicationId` and the iOS `ApplicationId`/`CFBundleIdentifier` are both
-`com.miko.multiplatformapp`. Pass `--appId com.example.myapp` to `dotnet new` to choose your own; to change
-it later, edit all three places. Store submissions need an ID under a domain you own.
+Pass `--appId com.example.myapp` to `dotnet new` to set a shared ID. To change it later, edit the
+Android `ApplicationId`, the iOS `ApplicationId` and `CFBundleIdentifier`, and the HarmonyOS
+`OpenHarmonyBundleName` if that project is present. Store submissions need an ID under a domain you own.
 
 ## Run
 
@@ -58,21 +63,6 @@ Device simulator (preview app with device chrome and settings panel):
 ```bash
 dotnet run --project MikoMultiplatformApp.Simulator
 ```
-
-Browser (starts the WebAssembly development server and opens the default browser):
-
-```bash
-dotnet run --project MikoMultiplatformApp.Browser
-```
-
-Publish the static browser application to `bin/Release/net11.0/publish/wwwroot`:
-
-```bash
-dotnet publish MikoMultiplatformApp.Browser -c Release
-```
-
-Routes use URL hashes (for example `#/about`), so the published static files need no server-side
-route fallback. Browser rendering requires the `wasm-tools` workload to link SkiaSharp and HarfBuzz.
 
 Android (device/emulator connected, `android` workload installed):
 
@@ -89,9 +79,39 @@ dotnet build MikoMultiplatformApp.iOS -t:Run
 ## Requirements
 
 - [.NET 11.0 SDK](https://dotnet.microsoft.com/) or later
-- For Browser: `dotnet workload install wasm-tools`
 - For Android: `dotnet workload install android`
 - For iOS: macOS with `dotnet workload install ios`
+
+## Browser
+
+Include this project with `dotnet new miko-multiplatform --browser`. Install `wasm-tools` to link
+SkiaSharp and HarfBuzz, then run or publish the Browser project.
+
+```bash
+dotnet workload install wasm-tools
+dotnet run --project MikoMultiplatformApp.Browser
+dotnet publish MikoMultiplatformApp.Browser -c Release
+```
+
+Deploy `MikoMultiplatformApp.Browser/bin/Release/net11.0/publish/wwwroot` to a static HTTP(S) host.
+URL hash routes such as `#/about` work with ordinary static hosting.
+
+## HarmonyOS
+
+Include this project with `dotnet new miko-multiplatform --harmonyos`. Use a standalone .NET 11 SDK,
+the HarmonyOS CLI and Native SDK, and JDK 17 or later. Set `JAVA_HOME` and add the HarmonyOS CLI `bin`
+directory to `PATH`.
+
+```bash
+dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.1
+ohos workload install
+dotnet run --project MikoMultiplatformApp.HarmonyOS
+dotnet publish MikoMultiplatformApp.HarmonyOS -c Release
+```
+
+Connect an emulator for `dotnet run`. Publish writes an unsigned HAP under
+`MikoMultiplatformApp.HarmonyOS/bin/Release/net11.0-ohos/<rid>/publish/`. Use
+`-p:OpenHarmonyAbi=arm64-v8a` to build for an arm64 device.
 
 ## Add a page
 

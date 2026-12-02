@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net11.0-ohos</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <OpenHarmonySurface>true</OpenHarmonySurface>
+    <OpenHarmonyBundleName>com.miko.multiplatformapp</OpenHarmonyBundleName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="../MikoMultiplatformApp/MikoMultiplatformApp.csproj" />
+    <PackageReference Include="Miko.HarmonyOS" Version="1.0.0-dev" />
+    <PackageReference Include="Chaldea.SkiaSharp.NativeAssets.HarmonyOS" Version="11.0.1" />
+    <PackageReference Include="Chaldea.HarfBuzzSharp.NativeAssets.HarmonyOS" Version="11.0.1" />
+  </ItemGroup>
+
+  <!-- Framework 11.0.1 packages a Stage template. Overlay app resources on a private copy of it. -->
+  <Target Name="PrepareMikoHarmonyOSResources" BeforeTargets="_PackageOpenHarmonyHap">
+    <PropertyGroup>
+      <_MikoStageTemplate>$(IntermediateOutputPath)stage-template/</_MikoStageTemplate>
+    </PropertyGroup>
+    <ItemGroup>
+      <_FrameworkStageFile Include="$(_OpenHarmonyStageTemplate)/**/*" />
+      <_AppStageFile Include="Resources/**/*" />
+    </ItemGroup>
+    <Copy SourceFiles="@(_FrameworkStageFile)"
+          DestinationFiles="@(_FrameworkStageFile->'$(_MikoStageTemplate)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <Copy SourceFiles="@(_AppStageFile)"
+          DestinationFiles="@(_AppStageFile->'$(_MikoStageTemplate)%(RecursiveDir)%(Filename)%(Extension)')" />
+    <PropertyGroup>
+      <_OpenHarmonyStageTemplate>$(_MikoStageTemplate)</_OpenHarmonyStageTemplate>
+    </PropertyGroup>
+  </Target>
+
+</Project>

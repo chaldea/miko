@@ -249,11 +249,11 @@ dotnet clean
 dotnet pack miko.slnx
 dotnet pack templates/Miko.Templates.csproj
 
-# 模板端到端验证：打包全部库与模板到私有源，为每个模板/布局生成应用并以 Release 并行构建每个 head
-# 不在 PR 验证中运行；修改模板或打包配置后、发布前手动运行。缺少工作负载的 head 会跳过而不是失败，
-# 每个构建的日志在 <工作目录>/logs/ 下
+# 模板端到端验证，使用私有 NuGet 源，检查 Browser/HarmonyOS 的四种参数组合
+# 并构建各布局的 Release 项目。HarmonyOS 使用 publish 检查 HAP 内的图标和启动图片。
+# 全量打包需要仓库构建用的工作负载。每个构建的日志写入 <工作目录>/logs/。
 dotnet run --project tools/Miko.TemplateE2E
-dotnet run --project tools/Miko.TemplateE2E -- --layouts blank,full --heads Desktop,Android --parallel 4
+dotnet run --project tools/Miko.TemplateE2E -- --layouts blank,full --heads Browser,HarmonyOS --parallel 1
 ```
 
 ## 核心依赖项

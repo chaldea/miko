@@ -1,11 +1,11 @@
 {
   "$schema": "http://json.schemastore.org/template",
   "author": "Miko",
-  "classifications": [ "Miko", "Razor", "Multiplatform", "Desktop", "Browser", "WebAssembly", "Android", "iOS", "Empty" ],
+  "classifications": [ "Miko", "Razor", "Multiplatform", "Desktop", "Browser", "WebAssembly", "Android", "iOS", "HarmonyOS", "Empty" ],
   "identity": "Miko.Razor.Multiplatform.Empty",
   "name": "Miko Razor Multiplatform App",
   "shortName": "miko-multiplatform",
-  "description": "An empty Miko cross-platform application (Desktop/Browser/Android/iOS) using Razor components, rendered with SkiaSharp.",
+  "description": "A Miko Razor application for Desktop, Simulator, Android and iOS, with optional Browser and HarmonyOS projects.",
   "tags": {
     "language": "C#",
     "type": "project"
@@ -16,6 +16,18 @@
     "safeName": { "identifier": "safe_namespace" }
   },
   "symbols": {
+    "browser": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Include the Browser project (requires the wasm-tools workload to build)."
+    },
+    "harmonyos": {
+      "type": "parameter",
+      "datatype": "bool",
+      "defaultValue": "false",
+      "description": "Include the HarmonyOS project (requires the harmonyos workload to build)."
+    },
     "safeProjectName": {
       "type": "derived",
       "valueSource": "name",
@@ -38,7 +50,7 @@
     "displayName": {
       "type": "parameter",
       "datatype": "string",
-      "description": "Human-readable application display name (Android label, iOS bundle display name, window title). Defaults to the project name.",
+      "description": "Human-readable application display name (window title and Android, iOS and HarmonyOS app labels). Defaults to the project name.",
       "defaultValue": "",
       "replaces": ""
     },
@@ -54,7 +66,7 @@
     "appId": {
       "type": "parameter",
       "datatype": "string",
-      "description": "Application identifier shared by the Android ApplicationId and the iOS CFBundleIdentifier, e.g. com.example.myapp. Defaults to com.miko.<project name with anything but letters and digits removed, lowercased>.",
+      "description": "Application identifier shared by Android, iOS and HarmonyOS, e.g. com.example.myapp. Defaults to com.miko.<project name with anything but letters and digits removed, lowercased>.",
       "defaultValue": "",
       "replaces": ""
     },
@@ -132,6 +144,14 @@
             "**/*.user",
             "nuget.config"
           ]
+        },
+        {
+          "condition": "(!browser)",
+          "exclude": [ "MikoMultiplatformApp.Browser/**" ]
+        },
+        {
+          "condition": "(!harmonyos)",
+          "exclude": [ "MikoMultiplatformApp.HarmonyOS/**" ]
         },
         {
           "condition": "(!useFull)",

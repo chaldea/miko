@@ -24,9 +24,10 @@ A **multiplatform** app splits the shared UI from per-platform hosts:
 MyApp/
 ├── MyApp/                 # Shared Razor UI — Pages, MainLayout, GlobalStyles, App.cs
 ├── MyApp.Desktop/         # Desktop host (Program.cs, references Miko.Windowing)
-├── MyApp.Browser/         # Browser host (WebAssembly + index.html, references Miko.Browser)
+├── MyApp.Browser/         # Optional browser host (--browser, references Miko.Browser)
 ├── MyApp.Android/         # Android host (MainActivity, manifest, references Miko.Android)
 ├── MyApp.iOS/             # iOS host (AppDelegate, Info.plist, references Miko.iOS)
+├── MyApp.HarmonyOS/       # Optional HarmonyOS host (--harmonyos, references Miko.HarmonyOS)
 └── MyApp.Simulator/       # Device preview on the desktop (references Miko.Simulator)
 ```
 
@@ -46,6 +47,9 @@ SetContentView(MikoAndroidApp.CreateView(this, MyApp.App.CreateContext)); // nee
 
 // iOS AppDelegate
 Window.RootViewController = new MikoViewController(MyApp.App.CreateContext()); // needs Miko.iOS
+
+// HarmonyOS unmanaged entry point
+MikoHarmonyApp.Initialize(() => MyApp.App.CreateContext()); // needs Miko.HarmonyOS
 
 // Simulator startup project
 MyApp.App.CreateContext().RunSimulator();  // needs Miko.Simulator

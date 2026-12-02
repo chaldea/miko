@@ -100,6 +100,7 @@ static class BuildPlan
         "" => (null, []),
         "android" => (packs.Contains("Microsoft.Android.Sdk.") ? null : "no android workload", []),
         "browser" => (packs.Contains("Microsoft.NET.Runtime.Emscripten.") ? null : "no wasm-tools workload", []),
+        "ohos" => (packs.Contains("Chaldea.OpenHarmony.Sdk") ? null : "no harmonyos workload", []),
         // A device build that needs no signing identity or provisioning profile.
         "ios" => (OperatingSystem.IsMacOS() && packs.Contains("Microsoft.iOS.Sdk.") ? null : "needs macOS + ios workload",
                   ["-r", "ios-arm64", "-p:EnableCodeSigning=false", "-p:ValidateXcodeVersion=false"]),
@@ -108,7 +109,7 @@ static class BuildPlan
     };
 
     // Seconds a build takes on its own (Apple M-series, every layout alike); only the order matters.
-    private static int Cost(BuildJob job) => job.Head?.Platform switch { "ios" => 60, "android" => 30, "browser" => 20, _ => 2 };
+    private static int Cost(BuildJob job) => job.Head?.Platform switch { "ohos" => 90, "ios" => 60, "android" => 30, "browser" => 20, _ => 2 };
 
     // The canonical names of the requested values (case-insensitive), or all of them.
     private static HashSet<string> Select(string kind, IReadOnlyList<string>? requested, IEnumerable<string> offered)

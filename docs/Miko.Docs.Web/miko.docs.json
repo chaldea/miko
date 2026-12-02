@@ -132,6 +132,10 @@
           {
             "text": "iOS Apps",
             "link": "/guide/publishing-ios"
+          },
+          {
+            "text": "HarmonyOS",
+            "link": "/guide/publishing-harmonyos"
           }
         ]
       },

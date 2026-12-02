@@ -29,6 +29,7 @@ package that owns the window / surface / native input:
 | `Miko.Browser` | Browser — .NET WebAssembly, Canvas rendering and web native capabilities. |
 | `Miko.Android` | Android. |
 | `Miko.iOS` | iOS. |
+| `Miko.HarmonyOS` | HarmonyOS API 15+ — XComponent and OpenGL ES. |
 
 A typical desktop app references `Miko` (+ optional `Miko.Ionic` /
 `Miko.DevTools`), `Miko.Razor.Compiler`, and `Miko.Windowing`. A cross-platform app
