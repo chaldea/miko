@@ -1,47 +1,14 @@
-# Razor编译器
+# Miko source projects
 
-## 为Razor项目使用自定义编译器
+Start in [Miko](Miko/) for the core UI engine. Use the following directories to trace a feature into its controls, compiler or host.
 
-```bash
-# 创建razor项目
-dotnet new razorclasslib
-```
+| Area | Projects |
+| --- | --- |
+| Controls and themes | [Components](Miko.Components/), [Ionic](Miko.Ionic/), [Bootstrap](Miko.Bootstrap/) and [Charts](Miko.Charts/) |
+| Compilation and code generation | [Razor compiler](Miko.Razor.Compiler/), [source generators](Miko.SourceGenerators/) and [chart generators](Miko.Charts.Generators/) |
+| Native integration and windowing | [Native](Miko.Native/), [Windowing](Miko.Windowing/) and [Simulator](Miko.Simulator/) |
+| Platform integration | [Android](Miko.Android/), [iOS](Miko.iOS/), [Browser](Miko.Browser/) and [HarmonyOS](Miko.HarmonyOS/) |
+| Media | [FFmpeg video integration](Miko.Video.FFmpeg/) |
+| Development support | [DevTools](Miko.DevTools/), [testing helpers](Miko.Testing/), [packaging](Miko.Packaging/), [documentation](Miko.Docs/) and [MCP server](Miko.McpServer/) |
 
-为新建的项目使用自定义的`Miko.Razor.Compiler`编译器，在新建项目的.csproj中添加如下内容：
-
-```xml
-<Project Sdk="Microsoft.NET.Sdk.Razor">
-  <Target Name="_OverrideRazorSourceGenerator" AfterTargets="_PrepareRazorSourceGenerators">
-    <PropertyGroup>
-      <!--使用自定义程序集目录，注意本地运行时需要依据工程所在目录进行修改-->
-      <_CustomRazorGeneratorDir>$(MSBuildThisFileDirectory)..\..\src\Miko.Razor.Compiler\bin\Debug\$(TargetFramework)\</_CustomRazorGeneratorDir>
-    </PropertyGroup>
-    <ItemGroup>
-      <!--清理SDK默认的Razor分析器-->
-      <Analyzer Remove="@(_RazorAnalyzer)" />
-      <_RazorAnalyzer Remove="@(_RazorAnalyzer)" />
-    </ItemGroup>
-    <ItemGroup>
-      <!--使用自定义的Razor分析器-->
-      <_RazorAnalyzer Include="$(_CustomRazorGeneratorDir)Microsoft.CodeAnalysis.Razor.Compiler.dll" />
-      <_RazorAnalyzer Include="$(_CustomRazorGeneratorDir)Microsoft.AspNetCore.Razor.Utilities.Shared.dll" />
-      <_RazorAnalyzer Include="$(_CustomRazorGeneratorDir)Microsoft.Extensions.ObjectPool.dll" />
-      <Analyzer Include="@(_RazorAnalyzer)" />
-    </ItemGroup>
-  </Target>
-</Project>
-
-```
-
-## Razor编译器说明
-
-```
-Miko.Razor.Compiler/
-├── Language         # Razor语言相关
-│   └── Components   # 和Razor组件相关
-│       └── ComponentsApi.cs  # 组件生成相关参数内容
-└── SourceGenerators # SG代码
-
-```
-
-其中`ComponentsApi.cs`文件中定义了所有Razor组件的内容，也是需要进行重新替换的部分。
+See the [development guide](../DEVELOPMENT.md) for build instructions and the [test suites](../tests/README.md) for examples of exercising individual subsystems.
