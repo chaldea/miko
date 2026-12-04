@@ -332,7 +332,7 @@ public sealed class MarkdownRenderer
         private static bool IsTableDelimiter(string line)
         {
             var cells = Cells(line);
-            return line.Contains('|') && cells.Count > 0 && cells.All(cell => Regex.IsMatch(cell, @"^:?-{3,}:?$"));
+            return line.Contains('|') && cells.Count > 0 && cells.All(cell => Regex.IsMatch(cell, @"^:?-+:?$"));
         }
 
         private static List<string> Cells(string line)
