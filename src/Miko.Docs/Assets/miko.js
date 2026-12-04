@@ -65,7 +65,7 @@
   document.addEventListener('click', event => { for (const flyout of flyouts) if (!flyout.contains(event.target)) flyout.open = false; });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') for (const flyout of flyouts) flyout.open = false; });
 
-  document.querySelectorAll('button.copy').forEach(button => {
+  function initCopyButton(button) {
     let timer;
     let pending = false;
     const label = text => { button.setAttribute('aria-label', text); button.title = text; };
@@ -87,15 +87,84 @@
         timer = setTimeout(reset, 2000);
       }
     });
-  });
-  if ('IntersectionObserver' in window) {
+  }
+
+  let observer;
+  function initArticle() {
+    document.querySelectorAll('button.copy').forEach(initCopyButton);
+    observer?.disconnect();
+    if (!('IntersectionObserver' in window)) return;
     const links = [...document.querySelectorAll('.outline-link')];
-    const observer = new IntersectionObserver(entries => {
+    observer = new IntersectionObserver(entries => {
       for (const entry of entries) if (entry.isIntersecting) {
         for (const link of links) link.classList.toggle('active', decodeURIComponent(link.hash.slice(1)) === entry.target.id);
       }
     }, { rootMargin: '-80px 0px -65% 0px' });
     document.querySelectorAll('.vp-doc h2[id], .vp-doc h3[id]').forEach(heading => observer.observe(heading));
+  }
+  initArticle();
+
+  function showArticle(next) {
+    const content = next.querySelector('#main-content.has-sidebar');
+    if (!content || next.querySelector('meta[name="miko-base"]')?.content !== base) throw new Error('Different page layout');
+    document.getElementById('main-content').replaceWith(content);
+    document.title = next.title;
+    document.querySelector('meta[name="description"]').content = next.querySelector('meta[name="description"]').content;
+    // Use the generated active states (top navigation can also highlight a whole section).
+    for (const selector of ['.VPNavBarMenuLink', '.VPLink.link']) {
+      const active = new Map([...next.querySelectorAll(selector + '.active')].map(link =>
+        [link.getAttribute('href'), link.hasAttribute('aria-current')]));
+      for (const link of document.querySelectorAll(selector)) {
+        const href = link.getAttribute('href');
+        link.classList.toggle('active', active.has(href));
+        if (active.get(href)) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      }
+    }
+    if (languages) languages.replaceChildren(...next.querySelector('.language-menu').children);
+    initArticle();
+    document.dispatchEvent(new Event('miko:article'));
+  }
+
+  const sidebar = document.querySelector('.VPSidebar');
+  if (sidebar && window.navigation && window.NavigateEvent && 'sourceElement' in NavigateEvent.prototype) {
+    let articleUrl = new URL(location.href);
+    navigation.addEventListener('navigate', event => {
+      if (!event.canIntercept || event.downloadRequest !== null || event.navigationType === 'reload') return;
+      const traversal = event.navigationType === 'traverse' && event.destination.sameDocument;
+      if (!traversal && !event.hashChange && !event.sourceElement?.closest('a[data-doc-link]')) return;
+      const url = new URL(event.destination.url);
+      const samePage = url.pathname === articleUrl.pathname && url.search === articleUrl.search;
+      if (samePage && event.hashChange) return;
+      event.intercept({ handler: async () => {
+        if (samePage) return;
+        try {
+          const response = await fetch(url, { signal: event.signal });
+          if (!response.ok || response.redirected) throw new Error('Document unavailable');
+          const html = await response.text();
+          if (event.signal.aborted) return;
+          showArticle(new DOMParser().parseFromString(html, 'text/html'));
+          articleUrl = url;
+        } catch {
+          // The browser already committed the destination URL. Retry as a normal page load.
+          if (!event.signal.aborted) location.reload();
+        }
+      }});
+    });
+  } else if (sidebar) {
+    // Browsers without the Navigation API still follow ordinary links. Carry the offset
+    // only to the clicked document, after restoring its expanded groups above.
+    const key = 'miko-sidebar-scroll:' + base;
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(key));
+      sessionStorage.removeItem(key);
+      if (saved?.href === location.href) sidebar.scrollTop = saved.top;
+    } catch { /* Storage may be disabled. */ }
+    sidebar.addEventListener('click', event => {
+      const link = event.target.closest('a[data-doc-link]');
+      if (!link || event.button || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+      try { sessionStorage.setItem(key, JSON.stringify({ href: link.href, top: sidebar.scrollTop })); } catch { /* Storage may be disabled. */ }
+    });
   }
 
   const dialog = document.getElementById('search-dialog');

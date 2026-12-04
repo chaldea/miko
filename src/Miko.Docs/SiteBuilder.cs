@@ -65,10 +65,12 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
             .Select(item => item.Text.Trim()).Where(label => label.Any(char.IsLetter)).ToArray();
         var navigation = locales.ToDictionary(locale => locale, locale => translator.TranslateNavigation(labels, config.Lang, locale));
         var routes = pages.Select(page => page.Url).ToHashSet(StringComparer.Ordinal);
+        var sidebarRoutes = pages.Where(page => page.Content.Layout == "doc" && page.Content.Sidebar)
+            .Select(page => page.Url).ToHashSet(StringComparer.Ordinal);
         var search = new System.Collections.Concurrent.ConcurrentBag<(string Locale, string Title, string Url, string Body)>();
         void RenderPage(SitePage page)
         {
-            var original = HtmlTemplate.Render(page, pages, config);
+            var original = HtmlTemplate.Render(page, pages, config, sidebarRoutes);
             string WithSwitcher(string html, string current)
             {
                 var menu = new StringBuilder();
@@ -125,7 +127,7 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
         if (!pages.Any(page => page.Output == "404.html"))
         {
             var missing = renderer.Render("# 404\n\n页面不存在。\n\n[返回首页](/)", config, "404.md");
-            Text("404.html", HtmlTemplate.Render(new SitePage("404.md", config.Base + "404.html", "404.html", missing), pages, config));
+            Text("404.html", HtmlTemplate.Render(new SitePage("404.md", config.Base + "404.html", "404.html", missing), pages, config, sidebarRoutes));
         }
         var assembly = typeof(SiteBuilder).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("Miko.Docs.Assets.", StringComparison.Ordinal)))

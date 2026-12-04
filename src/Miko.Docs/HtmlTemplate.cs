@@ -10,7 +10,7 @@ internal static class HtmlTemplate
     private static string IconLink(string relation, string? url, SiteConfig config) =>
         string.IsNullOrWhiteSpace(url) ? "" : $"<link rel=\"{relation}\" href=\"{E(Urls.Resolve(url, config))}\">";
 
-    public static string Render(SitePage page, IReadOnlyList<SitePage> pages, SiteConfig config)
+    public static string Render(SitePage page, IReadOnlyList<SitePage> pages, SiteConfig config, IReadOnlySet<string> sidebarRoutes)
     {
         var theme = config.ThemeConfig;
         string L(string english, string chinese) => Localize(config, english, chinese);
@@ -48,7 +48,8 @@ internal static class HtmlTemplate
         if (!string.IsNullOrEmpty(theme.Logo)) html.Append($"<img class=\"logo\" alt=\"\" src=\"{E(Urls.Resolve(theme.Logo, config))}\">");
         html.Append(E(config.Title)).Append("</a></div><div class=\"nav-content\"><div class=\"nav-content-body\"><div class=\"nav-search\">");
         if (theme.Search) html.Append($"<button type=\"button\" class=\"VPNavBarSearch\" id=\"search-open\" aria-label=\"{L("Search", "搜索文档")}\" aria-haspopup=\"dialog\"><span class=\"search-icon\" aria-hidden=\"true\"></span><span class=\"search-label\">{L("Search", "搜索文档")}</span><kbd>Ctrl K</kbd></button>");
-        html.Append($"</div><nav class=\"VPNavBarMenu\" aria-label=\"{L("Main navigation", "主导航")}\">").Append(Navigation(theme.Nav, page, config, false)).Append("</nav>");
+        var topNavigation = Navigation(theme.Nav, page, config);
+        html.Append($"</div><nav class=\"VPNavBarMenu\" aria-label=\"{L("Main navigation", "主导航")}\">").Append(topNavigation).Append("</nav>");
         html.Append("<!--language-menu-->");
         if (theme.Appearance) html.Append($"<div class=\"nav-appearance\"><button type=\"button\" id=\"theme-toggle\" class=\"VPSwitchAppearance\" aria-label=\"{L("Switch to dark theme", "切换深色模式")}\" aria-pressed=\"false\"><span class=\"switch-check\"><span class=\"sun-icon\" aria-hidden=\"true\"></span><span class=\"moon-icon\" aria-hidden=\"true\"></span></span></button></div>");
         if (theme.SocialLinks.Count > 0)
@@ -59,10 +60,11 @@ internal static class HtmlTemplate
             html.Append("</div>");
         }
         html.Append($"<button type=\"button\" id=\"menu-toggle\" aria-controls=\"mobile-nav\" aria-expanded=\"false\" aria-label=\"{L("Open navigation menu", "打开导航菜单")}\"><span class=\"menu-icon\" aria-hidden=\"true\"></span></button></div></div></div></div></header>");
+        var sidebarNavigation = Navigation(theme.Sidebar, page, config, sidebarRoutes);
         html.Append($"<nav id=\"mobile-nav\" class=\"mobile-nav\" aria-label=\"{L("Mobile navigation", "移动导航")}\" hidden>")
-            .Append(Navigation(theme.Nav, page, config, false)).Append(Navigation(theme.Sidebar, page, config, true)).Append("</nav>");
+            .Append(topNavigation).Append(sidebarNavigation).Append("</nav>");
         if (sidebar) html.Append($"<aside class=\"VPSidebar\"><nav class=\"nav\" aria-label=\"{L("Documentation navigation", "文档导航")}\">")
-            .Append(Navigation(theme.Sidebar, page, config, true)).Append("</nav></aside>");
+            .Append(sidebarNavigation).Append("</nav></aside>");
         html.Append($"<div class=\"VPContent{(sidebar ? " has-sidebar" : "")}{(page.Content.Layout == "home" ? " is-home" : "")}\" id=\"main-content\" tabindex=\"-1\">");
         if (page.Content.Layout == "home") html.Append(Home(page, config));
         else
@@ -92,21 +94,23 @@ internal static class HtmlTemplate
     private static string Localize(SiteConfig config, string english, string chinese) =>
         config.Lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? chinese : english;
 
-    private static string Navigation(IEnumerable<NavItem> items, SitePage page, SiteConfig config, bool sidebar, int depth = 0)
+    private static string Navigation(IEnumerable<NavItem> items, SitePage page, SiteConfig config, IReadOnlySet<string>? sidebarRoutes = null, int depth = 0)
     {
+        var sidebar = sidebarRoutes is not null;
         var html = new StringBuilder();
         foreach (var item in items)
         {
             var link = item.Link is null ? null : Urls.Resolve(item.Link, config);
             var exact = link == page.Url;
             var active = exact || (!sidebar && link is not null && IsSameSection(link, page.Url, config.Base));
-            var label = link is null ? $"<span class=\"text\">{E(item.Text)}</span>" : $"<a class=\"{(sidebar ? "VPLink link" : "VPNavBarMenuLink")}{(active ? " active" : "")}\" href=\"{E(link)}\"{(exact ? " aria-current=\"page\"" : "")}>{E(item.Text)}</a>";
+            var docLink = link is not null && sidebarRoutes?.Contains(link.Split('?', '#')[0]) == true ? " data-doc-link" : "";
+            var label = link is null ? $"<span class=\"text\">{E(item.Text)}</span>" : $"<a class=\"{(sidebar ? "VPLink link" : "VPNavBarMenuLink")}{(active ? " active" : "")}\" href=\"{E(link)}\"{(exact ? " aria-current=\"page\"" : "")}{docLink}>{E(item.Text)}</a>";
             if (item.Items.Count > 0)
             {
                 var hasActive = SiteConfig.Flatten(item.Items).Any(child => child.Link is not null && Urls.Resolve(child.Link, config) == page.Url);
                 html.Append($"<details class=\"{(sidebar ? $"VPSidebarItem level-{depth}" : "VPNavBarMenuGroup")}\" data-nav-key=\"{E(item.Text)}\"{(sidebar && (!item.Collapsed || hasActive) ? " open" : "")}><summary><span class=\"text\">{E(item.Text)}</span><span class=\"caret-icon\" aria-hidden=\"true\"></span></summary>");
                 if (link is not null) html.Append(label);
-                html.Append("<div class=\"items\">").Append(Navigation(item.Items, page, config, sidebar, depth + 1)).Append("</div></details>");
+                html.Append("<div class=\"items\">").Append(Navigation(item.Items, page, config, sidebarRoutes, depth + 1)).Append("</div></details>");
             }
             else html.Append($"<div class=\"{(sidebar ? $"VPSidebarItem level-{depth}" : "nav-item")}\">{label}</div>");
         }
