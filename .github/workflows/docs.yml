@@ -90,7 +90,16 @@ jobs:
           cd docs/Miko.Docs.Web/obj/miko-translations
           find . -type f -print0 | sort -z | xargs -0 -r sha256sum > "$RUNNER_TEMP/translations.before"
 
+      - name: Restore completed batches from earlier build attempts
+        uses: actions/cache/restore@v4
+        with:
+          path: docs/Miko.Docs.Web/obj/miko-translations
+          key: docs-translation-v1-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            docs-translation-v1-${{ github.ref }}-
+
       - name: Publish static site
+        id: publish
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
           MIKO_DOCS_TRANSLATE: "1"
@@ -110,12 +119,20 @@ jobs:
 
       - name: Compare translation index
         id: cache_delta
+        if: "!cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure')"
         working-directory: docs/Miko.Docs.Web/obj/miko-translations
         run: |
           find . -type f -print0 | sort -z | xargs -0 -r sha256sum > "$RUNNER_TEMP/translations.after"
           if ! cmp -s "$RUNNER_TEMP/translations.before" "$RUNNER_TEMP/translations.after"; then
             echo 'changed=true' >> "$GITHUB_OUTPUT"
           fi
+
+      - name: Checkpoint completed translations for the next build
+        if: "!cancelled() && steps.cache_delta.outputs.changed == 'true'"
+        uses: actions/cache/save@v4
+        with:
+          path: docs/Miko.Docs.Web/obj/miko-translations
+          key: docs-translation-v1-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
 
       - name: Stage changed translations for deployment
         if: steps.cache_delta.outputs.changed == 'true'

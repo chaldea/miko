@@ -24,8 +24,11 @@ public class TranslationTests
         await using var server = builder.Build();
         var prompts = new System.Collections.Concurrent.ConcurrentBag<string>();
         var menuRequests = new System.Collections.Concurrent.ConcurrentBag<bool>();
+        var attempts = 0;
         server.MapPost("/chat/completions", (JsonElement body) =>
         {
+            if (Interlocked.Increment(ref attempts) == 1)
+                return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
             var messages = body.GetProperty("messages");
             prompts.Add(messages[0].GetProperty("content").GetString()!);
             using var payload = JsonDocument.Parse(messages[1].GetProperty("content").GetString()!);
@@ -57,6 +60,7 @@ public class TranslationTests
 
             Build("zh-CN");
             Assert.Single(menuRequests);
+            Assert.Equal(prompts.Count + 1, attempts);
             foreach (var file in new[] { "index.html", "guide/index.html" })
             {
                 var localized = File.ReadAllText(Path.Combine(output, "zh-CN", file));
