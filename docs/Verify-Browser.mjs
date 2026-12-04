@@ -6,6 +6,7 @@ import { resolve, extname, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import assert from 'node:assert/strict';
 import { verifyHighlighting } from './Verify-Highlighting.mjs';
+import { verifySidebar } from './Verify-Sidebar.mjs';
 
 const [siteArg, base = '/', playwrightModule, executablePath] = process.argv.slice(2);
 assert(siteArg && playwrightModule, 'Supply site-root, base-path and an installed playwright-core module.');
@@ -65,6 +66,7 @@ try {
     await page.goBack();
     await page.locator('.VPHomeHero').waitFor();
     assert.equal(new URL(page.url()).pathname, base);
+    await verifySidebar(page, origin, base);
     await page.goto(origin + base + 'guide/introduction/');
     await page.evaluate(() => document.fonts.ready);
     assert(await page.evaluate(() => document.fonts.check('16px Inter')), 'The local Inter font must load');

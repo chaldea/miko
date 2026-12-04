@@ -75,4 +75,6 @@ async function highlight() {
   }
 }
 
-highlight().catch(() => { /* Leave escaped code readable if WebAssembly is unavailable. */ });
+const highlightArticle = () => highlight().catch(() => { /* Leave escaped code readable if WebAssembly is unavailable. */ });
+document.addEventListener('miko:article', highlightArticle);
+highlightArticle();
