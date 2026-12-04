@@ -6,6 +6,16 @@ namespace Miko.Docs.Tests;
 
 public class SiteGeneratorTests
 {
+    [Fact]
+    public void CapabilityTableSupportsCompactCenteredDelimiters()
+    {
+        var page = Render("| Interface | Android | iOS |\n| --- | :-: | :-: |\n| `IAppService` | yes | yes |");
+        Has(page.Html, "<table><thead><tr><th style=\"text-align:left\">Interface</th>");
+        Has(page.Html, "<th style=\"text-align:center\">Android</th>");
+        Has(page.Html, "<td style=\"text-align:left\"><code>IAppService</code></td>");
+        Has(page.Html, "<td style=\"text-align:center\">yes</td>");
+    }
+
 private static readonly (string Name, Action Run)[] Cases = new (string Name, Action Run)[]
 {
     ("Markdown structure, Unicode headings and duplicate anchors", () =>

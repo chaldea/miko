@@ -20,12 +20,12 @@ public static class DocsApplication
             var options = Options.Parse(args);
             if (options.Command == "help")
             {
-                Console.WriteLine("Miko.Docs — .NET documentation generator\n\nCommands: build | serve (default) | help\nOptions: --project <dir> --output <dir> --base <path> --port <1-65535> --host <IP> --no-watch\n\nserve builds sources, watches changes and refreshes browsers. Published sites can be served without sources.");
+                Console.WriteLine("Miko.Docs — .NET documentation generator\n\nCommands: build | serve (default) | help\nOptions: --project <dir> --output <dir> --base <path> --port <1-65535> --host <IP> --no-watch --translate --translation-model <name> --translation-endpoint <url>\n\nserve builds sources, watches changes and refreshes browsers. Published sites can be served without sources.");
                 return 0;
             }
             if (options.Command == "build")
             {
-                var result = new SiteBuilder().Build(options.Project, options.Output ?? Path.Combine(options.Project, "bin", "docs"), options.Base);
+                var result = options.Builder.Build(options.Project, options.Output ?? Path.Combine(options.Project, "bin", "docs"), options.Base);
                 Console.WriteLine($"Miko.Docs: generated {result.PageCount} pages -> {result.OutputDirectory}");
                 return 0;
             }
@@ -45,7 +45,7 @@ public static class DocsApplication
         var hasSources = Directory.Exists(Paths.Within(options.Project, sourceConfig.SrcDir));
         var output = options.Output ?? Path.Combine(AppContext.BaseDirectory, "wwwroot");
         string siteBase;
-        if (hasSources) siteBase = new SiteBuilder().Build(options.Project, output, options.Base).Config.Base;
+        if (hasSources) siteBase = options.Builder.Build(options.Project, output, options.Base).Config.Base;
         else
         {
             if (!Directory.Exists(output)) throw new DirectoryNotFoundException($"No documentation sources or built site found. Expected {output}.");
@@ -58,7 +58,7 @@ public static class DocsApplication
         builder.Logging.SetMinimumLevel(LogLevel.Warning);
         await using var app = builder.Build();
         var state = new BuildState();
-        using var watcher = hasSources && options.Watch ? new SourceWatcher(options.Project, output, state, options.Base) : null;
+        using var watcher = hasSources && options.Watch ? new SourceWatcher(options.Project, output, state, options.Base, options.Builder) : null;
         var contentTypes = new FileExtensionContentTypeProvider();
         app.Run(async context =>
         {
@@ -135,13 +135,15 @@ public static class DocsApplication
         private readonly BuildState state;
         private string source;
         private readonly string siteBase;
+        private readonly SiteBuilder siteBuilder;
         private readonly string? basePath;
         private bool disposed;
 
-        public SourceWatcher(string project, string output, BuildState state, string? basePath)
+        public SourceWatcher(string project, string output, BuildState state, string? basePath, SiteBuilder siteBuilder)
         {
             this.project = project; this.output = output; this.state = state;
             var config = SiteConfig.Load(project);
+            this.siteBuilder = siteBuilder;
             this.basePath = basePath;
             source = Paths.Within(project, config.SrcDir); siteBase = basePath ?? config.Base;
             timer = new Timer(_ => Rebuild(), null, Timeout.Infinite, Timeout.Infinite);
@@ -170,7 +172,7 @@ public static class DocsApplication
                 {
                     var config = SiteConfig.Load(project);
                     if ((basePath ?? config.Base) != siteBase) throw new InvalidDataException("base changed; restart the development server (Ctrl+R in dotnet watch).");
-                    var result = new SiteBuilder().Build(project, output, basePath);
+                    var result = siteBuilder.Build(project, output, basePath);
                     source = Paths.Within(project, result.Config.SrcDir);
                     state.Error = null; state.Version = Guid.NewGuid().ToString("N");
                     Console.WriteLine($"Miko.Docs: rebuilt {result.PageCount} pages.");
@@ -184,10 +186,12 @@ public static class DocsApplication
         }
     }
 
-    private sealed record Options(string Command, string Project, string? Output, string Host, int Port, bool Watch, string? Base)
+    private sealed record Options(string Command, string Project, string? Output, string Host, int Port, bool Watch, string? Base, SiteBuilder Builder)
     {
         public static Options Parse(string[] args)
         {
+            string? endpoint = null, model = null;
+            var translate = false;
             var command = "serve"; var project = Directory.GetCurrentDirectory(); string? output = null; string? basePath = null;
             var host = "127.0.0.1"; var port = 5173; var watch = true; var i = 0;
             if (args.Length > 0 && !args[0].StartsWith('-')) command = args[i++];
@@ -195,11 +199,14 @@ public static class DocsApplication
             {
                 var arg = args[i];
                 if (arg is "--help" or "-h") { command = "help"; continue; }
+                if (arg == "--translate") { translate = true; continue; }
                 if (arg == "--no-watch") { watch = false; continue; }
                 if (i + 1 >= args.Length) throw new ArgumentException($"Missing value for {arg}.");
                 var value = args[++i];
                 switch (arg)
                 {
+                    case "--translation-model": model = value; break;
+                    case "--translation-endpoint": endpoint = value; break;
                     case "--project": project = Path.GetFullPath(value); break;
                     case "--output": output = value; break;
                     case "--base": basePath = value; new SiteConfig { Base = value }.Validate(); break;
@@ -214,7 +221,7 @@ public static class DocsApplication
                 }
             }
             if (command is not ("build" or "serve" or "help")) throw new ArgumentException($"Unknown command: {command}");
-            return new Options(command, project, output is null ? null : Path.GetFullPath(output, project), host, port, watch, basePath);
+            return new Options(command, project, output is null ? null : Path.GetFullPath(output, project), host, port, watch, basePath, new SiteBuilder(translate, endpoint, model));
         }
     }
 }

@@ -2,6 +2,8 @@
   "title": "Miko",
   "description": "A native, cross-platform UI rendering engine for .NET that uses Razor as its layout DSL and draws every pixel with SkiaSharp — no browser, no WebView.",
   "lang": "en-US",
+  "locales": ["zh-CN"],
+  "translation": { "enabled": false, "maxParallelPages": 24, "endpoint": "https://api.deepseek.com", "model": "deepseek-flash" },
   "base": "/",
   "srcDir": "Content",
   "cleanUrls": true,
