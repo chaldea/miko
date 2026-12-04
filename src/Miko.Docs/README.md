@@ -652,3 +652,29 @@ The home hero includes a built-in decorative mark; there is no hero-image option
 Miko.Docs is released under the MIT License. See `LICENSE` for the full text.
 
 The theme includes styles from VitePress and Tailwind CSS preflight rules. Attribution and license text are recorded in `THIRD-PARTY-NOTICES.md`, included in the NuGet package, and copied into generated sites as `assets/THIRD-PARTY-NOTICES.txt`.
+
+## Automatic translation
+
+Set the source language and target language tags in `miko.docs.json`. For example:
+
+```json
+{
+  "lang": "en-US",
+  "locales": ["zh-CN"],
+  "translation": {
+    "enabled": true,
+    "endpoint": "https://api.deepseek.com",
+    "model": "deepseek-flash"
+  }
+}
+```
+
+Supply `MIKO_DOCS_API_KEY` through the environment. The provider must implement OpenAI-compatible chat completions with JSON object responses. The endpoint is the base URL preceding `/chat/completions`. Use `--translation-model` and `--translation-endpoint` to override the configuration for a build or serve command. CI can also set `MIKO_DOCS_MODEL` and `MIKO_DOCS_ENDPOINT`. Command-line overrides take precedence. Set `translation.maxParallelPages` (default 6, range 1–64) to match the concurrency limit of your provider.
+
+The included Miko.Docs.Web project opts in per run:
+
+```sh
+dotnet run --project docs/Miko.Docs.Web -- build --project docs/Miko.Docs.Web --translate
+```
+
+Set `MIKO_DOCS_TRANSLATE=1` to enable the same operation during publish. Each target receives a language-prefixed directory in the static site. The page header links to the corresponding page in each language. Translation runs after Markdown rendering so code blocks, inline code, and heading anchors are preserved. Keep the project's `obj/miko-translations` directory between builds to reuse translations. Its content-addressed entries depend on the source text batch, language pair, endpoint, model, and prompt version.

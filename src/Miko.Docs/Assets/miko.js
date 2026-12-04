@@ -3,6 +3,18 @@
   const base = document.querySelector('meta[name="miko-base"]').content;
   const zh = document.documentElement.lang.toLowerCase().startsWith('zh');
   const t = (english, chinese) => zh ? chinese : english;
+  const languages = document.querySelector('.language-menu');
+  if (languages) {
+    document.addEventListener('click', event => {
+      if (!languages.contains(event.target)) languages.open = false;
+    });
+    languages.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && languages.open) {
+        languages.open = false;
+        languages.querySelector('summary').focus();
+      }
+    });
+  }
   const theme = document.getElementById('theme-toggle');
   const syncTheme = () => {
     const dark = document.documentElement.classList.contains('dark');

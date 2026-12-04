@@ -11,6 +11,8 @@ public sealed class SiteConfig
     public string Description { get; set; } = "";
     public string Lang { get; set; } = "zh-CN";
     public string Base { get; set; } = "/";
+    public string[] Locales { get; set; } = [];
+    public TranslationConfig Translation { get; set; } = new();
     public string SrcDir { get; set; } = "docs";
     public bool CleanUrls { get; set; } = true;
     public string? Favicon { get; set; }
@@ -37,6 +39,11 @@ public sealed class SiteConfig
 
     public void Validate()
     {
+        if (Translation is null || Locales is null || Locales.Any(locale => locale is null || !Regex.IsMatch(locale, @"\A[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*\z")) ||
+            Locales.Append(Lang).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Locales.Length + 1)
+            throw new InvalidDataException("Locales must be unique language tags distinct from lang.");
+        if (Translation.MaxParallelPages is < 1 or > 64)
+            throw new InvalidDataException("translation.maxParallelPages must be between 1 and 64.");
         if (string.IsNullOrWhiteSpace(SrcDir) || Path.IsPathRooted(SrcDir) || SrcDir.Split('/', '\\').Contains(".."))
             throw new InvalidDataException("srcDir must be a directory within the documentation project.");
         if (string.IsNullOrWhiteSpace(Base) || !Regex.IsMatch(Base, @"^/(?:[\p{L}\p{N}_-]+/)*$"))

@@ -156,3 +156,12 @@ html[lang^='zh'] { --vp-code-copy-copied-text-content: '已复制'; }
 @media (max-width: 959px) { .VPSidebar { display: none; } .VPContent.has-sidebar { padding-left: 0; } .VPNavBarMenu, .nav-social { display: none; } #menu-toggle { display: flex; } .nav-search { justify-content: flex-end; padding-right: 16px; } .VPDoc .content { padding: 0 0 96px; } .VPHero { padding: 64px 32px 48px; } .VPHero .name, .VPHero .text { font-size: 42px; } .VPHero .tagline { font-size: 20px; } .VPFeatures { padding: 0 32px; } }
 @media (max-width: 639px) { .VPNavBar > .container { padding: 0 24px; } .nav-search { padding-right: 8px; } .VPNavBarSearch { padding: 8px; height: 40px; width: 40px; justify-content: center; background: transparent; } .VPNavBarSearch .search-label, .VPNavBarSearch kbd { display: none; } .nav-appearance { margin-left: 0; padding-left: 8px; } .VPDoc { padding: 32px 24px 0; } .VPHero { padding: 48px 24px 32px; } .VPHero > .container { display: block; } .VPHero .name, .VPHero .text { font-size: 36px; } .VPHero .tagline { font-size: 18px; } .hero-mark { display: none; } .VPFeatures { padding: 0 24px; } .VPFeatures > .items { grid-template-columns: 1fr; } .home-content { padding: 0 24px; } .VPLocalSearchBox { margin-top: 16px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } .caret-icon, .switch-check { transition: none !important; } }
+
+.language-menu { position: relative; margin-inline: 8px; }
+.language-menu::before { content: ""; position: absolute; inset-inline-start: 0; top: 50%; width: 1px; height: 16px; transform: translateY(-50%); background: var(--vp-c-divider); }
+.language-menu summary { padding-inline-start: 12px; display: flex; align-items: center; gap: 4px; cursor: pointer; list-style: none; color: var(--vp-c-text-2); }
+.language-menu summary::-webkit-details-marker { display: none; }
+.language-menu > div { position: absolute; right: 0; top: calc(100% + 10px); min-width: 150px; padding: 6px; background: var(--vp-c-bg); border: 1px solid var(--vp-c-divider); border-radius: 8px; box-shadow: 0 8px 20px #0002; }
+.language-menu a { display: block; padding: 6px 12px; white-space: nowrap; border-radius: 4px; }
+.language-menu a:hover, .language-menu a:focus-visible { background: var(--vp-c-bg-soft); }
+.language-menu [aria-current] { font-weight: 600; color: var(--vp-c-brand-1); }

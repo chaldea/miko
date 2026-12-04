@@ -5,6 +5,16 @@ Miko.Docs.Web/Content is the single source for pages and the reference shipped i
 API regions and Razor examples are checked by tools/Miko.DocGen and tests/Miko.Docs.Demo.Tests; the generator
 itself is covered by tests/Miko.Docs.Tests.
 
+## Translated site
+
+The English Markdown in `Miko.Docs.Web/Content` also supplies the Chinese site at `/zh-CN/`. To preview both languages, set `MIKO_DOCS_API_KEY` in the environment and run:
+
+```sh
+dotnet run --project docs/Miko.Docs.Web -- serve --translate
+```
+
+For a bilingual static publish, set `MIKO_DOCS_TRANSLATE=1` before running the publish command below. For GitHub Pages, configure three repository Actions secrets: `MODEL_API_URL` (OpenAI-compatible base URL before `/chat/completions`), `MODEL_API_KEY` (API key), and `MODEL_NAME` (model identifier). The Deploy Docs workflow restores the latest available `miko-docs-translations` artifact from a successful deployment on the same branch. A first build or an expired artifact starts with an empty cache. After Pages deployment succeeds, a changed cache is saved under the same artifact name. Unchanged builds reuse the previous artifact. See the [generator configuration](../src/Miko.Docs/README.md#automatic-translation) for provider and language options.
+
 ## Develop
 
 ~~~sh

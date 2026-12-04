@@ -49,6 +49,7 @@ internal static class HtmlTemplate
         html.Append(E(config.Title)).Append("</a></div><div class=\"nav-content\"><div class=\"nav-content-body\"><div class=\"nav-search\">");
         if (theme.Search) html.Append($"<button type=\"button\" class=\"VPNavBarSearch\" id=\"search-open\" aria-label=\"{L("Search", "搜索文档")}\" aria-haspopup=\"dialog\"><span class=\"search-icon\" aria-hidden=\"true\"></span><span class=\"search-label\">{L("Search", "搜索文档")}</span><kbd>Ctrl K</kbd></button>");
         html.Append($"</div><nav class=\"VPNavBarMenu\" aria-label=\"{L("Main navigation", "主导航")}\">").Append(Navigation(theme.Nav, page, config, false)).Append("</nav>");
+        html.Append("<!--language-menu-->");
         if (theme.Appearance) html.Append($"<div class=\"nav-appearance\"><button type=\"button\" id=\"theme-toggle\" class=\"VPSwitchAppearance\" aria-label=\"{L("Switch to dark theme", "切换深色模式")}\" aria-pressed=\"false\"><span class=\"switch-check\"><span class=\"sun-icon\" aria-hidden=\"true\"></span><span class=\"moon-icon\" aria-hidden=\"true\"></span></span></button></div>");
         if (theme.SocialLinks.Count > 0)
         {

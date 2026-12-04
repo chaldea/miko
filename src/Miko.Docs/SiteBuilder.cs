@@ -1,6 +1,8 @@
 // The Chaldea licenses this file to you under the MIT license.
 // See the LICENSE file in the project root for more information.
 using System.Text;
+using System.Text.RegularExpressions;
+using System.Net;
 using System.Text.Json;
 
 namespace Miko.Docs;
@@ -8,8 +10,10 @@ namespace Miko.Docs;
 public sealed record BuildResult(string OutputDirectory, int PageCount, SiteConfig Config);
 internal sealed record SitePage(string Source, string Url, string Output, MarkdownPage Content);
 
-public sealed class SiteBuilder
+public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
 {
+    public SiteBuilder() : this(false, null, null) { }
+
     private const string Manifest = ".miko-manifest.json";
 
     public BuildResult Build(string projectDirectory, string outputDirectory, string? basePath = null)
@@ -48,13 +52,76 @@ public sealed class SiteBuilder
         if (pages.Count == 0) throw new InvalidDataException($"No Markdown pages found in {sourceDirectory}.");
 
         // Build everything in memory first: invalid input must leave the previous working site intact.
-        var generated = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
+        var generated = new System.Collections.Concurrent.ConcurrentDictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
         void Add(string path, byte[] data)
         {
             if (!generated.TryAdd(path, data)) throw new InvalidDataException($"Output collision: {path}. Check page names and public assets.");
         }
         void Text(string path, string data) => Add(path, Encoding.UTF8.GetBytes(data));
-        foreach (var page in pages) Text(page.Output, HtmlTemplate.Render(page, pages, config));
+        var locales = translate || config.Translation.Enabled || Environment.GetEnvironmentVariable("MIKO_DOCS_TRANSLATE") == "1"
+            ? config.Locales : [];
+        var translator = new SiteTranslation(projectDirectory, config.Translation, endpoint, model);
+        var labels = SiteConfig.Flatten(config.ThemeConfig.Nav.Concat(config.ThemeConfig.Sidebar))
+            .Select(item => item.Text.Trim()).Where(label => label.Any(char.IsLetter)).ToArray();
+        var navigation = locales.ToDictionary(locale => locale, locale => translator.TranslateNavigation(labels, config.Lang, locale));
+        var routes = pages.Select(page => page.Url).ToHashSet(StringComparer.Ordinal);
+        var search = new System.Collections.Concurrent.ConcurrentBag<(string Locale, string Title, string Url, string Body)>();
+        void RenderPage(SitePage page)
+        {
+            var original = HtmlTemplate.Render(page, pages, config);
+            string WithSwitcher(string html, string current)
+            {
+                var menu = new StringBuilder();
+                if (locales.Length > 0)
+                {
+                    menu.Append("<details class=\"language-menu\"><summary aria-label=\"")
+                        .Append(MarkdownRenderer.E(LanguageName(current)))
+                        .Append("\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" aria-hidden=\"true\"><path d=\"M2 5h13M8 2v3M12 5c-1 5-4 9-9 12M4 8c1 3 4 6 7 8M13 21l4.5-12L22 21M15 17h5\"/></svg><span aria-hidden=\"true\">▾</span></summary><div>");
+                    foreach (var language in locales.Prepend(config.Lang).OrderByDescending(language => language == current))
+                    {
+                        var url = config.Base + (language == config.Lang ? "" : language + "/") + page.Url[config.Base.Length..];
+                        var tag = MarkdownRenderer.E(language);
+                        menu.Append($"<a lang=\"{tag}\" hreflang=\"{tag}\" href=\"{MarkdownRenderer.E(url)}\"")
+                            .Append(language == current ? " aria-current=\"page\"" : "")
+                            .Append('>').Append(MarkdownRenderer.E(LanguageName(language))).Append("</a>");
+                    }
+                    menu.Append("</div></details>");
+                }
+                return html.Replace("<!--language-menu-->", menu.ToString(), StringComparison.Ordinal);
+            }
+            Text(page.Output, WithSwitcher(original, config.Lang));
+            foreach (var locale in locales)
+            {
+                var localized = translator.Translate(original, config.Lang, locale, navigation[locale]);
+                localized = localized.Replace($"<html lang=\"{MarkdownRenderer.E(config.Lang)}\">", $"<html lang=\"{locale}\">");
+                localized = Regex.Replace(localized, "href=\"([^\"#?]+)([#?][^\"]*)?\"", match =>
+                {
+                    var url = match.Groups[1].Value;
+                    return routes.Contains(System.Net.WebUtility.HtmlDecode(url))
+                        ? $"href=\"{config.Base}{locale}/{url[config.Base.Length..]}{match.Groups[2].Value}\"" : match.Value;
+                });
+                localized = localized.Replace($"name=\"miko-base\" content=\"{config.Base}\"", $"name=\"miko-base\" content=\"{config.Base}{locale}/\"");
+                if (config.ThemeConfig.Search && page.Source != "404.md")
+                {
+                    var title = WebUtility.HtmlDecode(Regex.Match(localized, @"<title>(.*?)</title>", RegexOptions.Singleline).Groups[1].Value);
+                    var body = Regex.Match(localized, @"<main\b[^>]*>(.*?)</main>", RegexOptions.Singleline).Groups[1].Value;
+                    search.Add((locale, title, config.Base + locale + "/" + page.Url[config.Base.Length..],
+                        WebUtility.HtmlDecode(Regex.Replace(body, "<[^>]*>", " "))));
+                }
+                Text(locale + "/" + page.Output, WithSwitcher(localized, locale));
+            }
+        }
+        if (locales.Length == 0)
+            foreach (var page in pages) RenderPage(page);
+        else
+        {
+            try { Parallel.ForEach(pages, new ParallelOptions { MaxDegreeOfParallelism = config.Translation.MaxParallelPages }, RenderPage); }
+            catch (AggregateException ex) { throw new InvalidDataException(ex.GetBaseException().Message, ex); }
+        }
+        foreach (var locale in locales)
+            Text(locale + "/assets/search-index.json", JsonSerializer.Serialize(search.Where(entry => entry.Locale == locale)
+                .OrderBy(entry => entry.Url, StringComparer.Ordinal)
+                .Select(entry => new { title = entry.Title, url = entry.Url, text = entry.Body }), SiteConfig.JsonOptions));
         if (!pages.Any(page => page.Output == "404.html"))
         {
             var missing = renderer.Render("# 404\n\n页面不存在。\n\n[返回首页](/)", config, "404.md");
@@ -99,7 +166,23 @@ public sealed class SiteBuilder
         }
         foreach (var old in oldFiles.Where(file => !generated.ContainsKey(file))) File.Delete(Paths.Within(outputDirectory, old));
         File.WriteAllText(oldManifest, JsonSerializer.Serialize(generated.Keys.Order(), SiteConfig.JsonOptions));
-        return new BuildResult(outputDirectory, pages.Count, config);
+        return new BuildResult(outputDirectory, pages.Count * (1 + locales.Length), config);
+    }
+
+    private static string LanguageName(string language)
+    {
+        try
+        {
+            var culture = System.Globalization.CultureInfo.GetCultureInfo(language);
+            while (!culture.IsNeutralCulture && culture.Parent.Name.Length > 0) culture = culture.Parent;
+            return culture.Name switch
+            {
+                "zh-Hans" => "简体中文",
+                "zh-Hant" => "繁體中文",
+                _ => culture.NativeName
+            };
+        }
+        catch (System.Globalization.CultureNotFoundException) { return language; }
     }
 
     private static IEnumerable<string> EnumerateSource(string root)
