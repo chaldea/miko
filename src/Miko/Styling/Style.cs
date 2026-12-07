@@ -590,6 +590,17 @@ public partial class Style
     /// </summary>
     public StyleProperty<List<BoxShadow>>? BoxShadow { get; set; }
 
+    // Keep an unset filter to one reference per ComputedStyle. Only a declared
+    // filter needs storage for the full value / variable / cascade keyword.
+    private object? _backdropFilter;
+
+    /// <summary>Ordered filters applied to pixels behind the element's border box.</summary>
+    public StyleProperty<List<BackdropEffect>>? BackdropFilter
+    {
+        get => (StyleProperty<List<BackdropEffect>>?)_backdropFilter;
+        set => _backdropFilter = value;
+    }
+
     // 溢出
     public StyleProperty<Overflow>? OverflowX { get; set; }
     public StyleProperty<Overflow>? OverflowY { get; set; }

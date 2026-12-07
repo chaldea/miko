@@ -39,7 +39,7 @@ public class CssCoverageTests
         ["background-color"] = "hsl(0 0% 50%)", ["background-image"] = "none", ["background-repeat"] = "repeat no-repeat",
         ["background-position"] = "right bottom", ["background-size"] = "cover",
         ["transform"] = "skew(10deg) matrix(1, 0, 0, 1, 0, 0)", ["transform-origin"] = "50% 0",
-        ["box-shadow"] = "1px 2px 3px 4px red", ["transition"] = "all 1s", ["transition-property"] = "width, height",
+        ["backdrop-filter"] = "glass(regular)", ["box-shadow"] = "1px 2px 3px 4px red", ["transition"] = "all 1s", ["transition-property"] = "width, height",
         ["transition-duration"] = "1s, 2s", ["transition-delay"] = "0s", ["transition-timing-function"] = "steps(4, end)",
         ["animation"] = "none", ["animation-name"] = "none", ["animation-duration"] = "1s", ["animation-delay"] = "-1s",
         ["animation-timing-function"] = "ease", ["animation-iteration-count"] = "infinite", ["animation-direction"] = "alternate",

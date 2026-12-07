@@ -154,6 +154,12 @@ public class RenderEngine
         if (_canvas == null || _painter == null)
             throw new InvalidOperationException("Canvas not set. Call SetCanvas first.");
 
+        // A backdrop may sample changed pixels outside the dirty region (blur and lens).
+        if (dirtyRegions.Count > 0 && ContainsBackdrop(layoutRoot))
+        {
+            Render(layoutRoot);
+            return;
+        }
         _dirtyRegions = dirtyRegions;
         _pendingDropdowns.Clear();
         _currentScrollOffsetX = 0;
@@ -173,6 +179,14 @@ public class RenderEngine
 
         FlushDropdowns();
         _dirtyRegions = null;
+    }
+
+    private static bool ContainsBackdrop(LayoutBox box)
+    {
+        if (box.ComputedStyle.BackdropFilter.RefValueOrNull() is { Count: > 0 }) return true;
+        foreach (var child in box.Children)
+            if (ContainsBackdrop(child)) return true;
+        return false;
     }
 
     private void FlushDropdowns()
@@ -288,7 +302,8 @@ public class RenderEngine
             byte alpha = (byte)(opacity * 255);
             // 必须传 bounds：否则 Skia 按整个裁剪区分配离屏层，成本与页面尺寸成正比
             // （800×5000 上 50 个半透明元素每帧约 226 ms vs 0.57 ms）。见 Painter.SaveLayerAlpha。
-            _painter.SaveLayerAlpha(alpha, ComputeLayerBounds(box), _layerPaint);
+            _painter.SaveLayerAlpha(alpha, ComputeLayerBounds(box), _layerPaint,
+                initializeWithPrevious: box.ComputedStyle.BackdropFilter.RefValueOrNull() is { Count: > 0 });
         }
 
         bool hasTransform = box.ComputedStyle.Transform.Functions.Count > 0;
@@ -305,6 +320,9 @@ public class RenderEngine
 
         if (isVisible)
         {
+            if (box.ComputedStyle.BackdropFilter.RefValueOrNull() is { Count: > 0 } effects)
+                RenderBackdrop(box, effects);
+
             // 1. 绘制盒阴影（在背景之前）
             RenderBoxShadow(box);
 
@@ -440,7 +458,7 @@ public class RenderEngine
         var style = box.ComputedStyle;
         // opacity < 1 与 transform 都建立层叠上下文，且本引擎都会为其 SaveLayer / Save+变换，
         // 后代无论如何都被关在那一层里，提取出去绘制会丢掉这些效果。
-        if (style.Opacity < 1f) return true;
+        if (style.Opacity < 1f || style.BackdropFilter.RefValueOrNull() is { Count: > 0 }) return true;
         if (style.Transform.Functions.Count > 0) return true;
         if (style.Position == Common.Position.Sticky) return true;
         return style.Position != Common.Position.Static && style.HasZIndex;
@@ -873,9 +891,22 @@ public class RenderEngine
             ? frags
             : new[] { box.BoxModel.BorderBox };
 
-    /// <summary>
-    /// 渲染盒阴影
-    /// </summary>
+    private void RenderBackdrop(LayoutBox box, List<BackdropEffect> effects)
+    {
+        var (tl, tr, br, bl) = ResolveBorderRadii(box);
+        foreach (var rect in PaintRects(box))
+        {
+            if (rect.Width <= 0 || rect.Height <= 0) continue;
+            var bounds = rect.ToSKRect();
+            using var filter = BackdropFilters.Create(effects, bounds);
+            using var replace = new SKPaint { BlendMode = SKBlendMode.Src };
+            _painter!.SaveClipRounded(rect, tl, tr, br, bl);
+            _canvas!.SaveLayer(new SKCanvasSaveLayerRec { Bounds = bounds, Backdrop = filter, Paint = replace });
+            _canvas.Restore();
+            _painter.Restore();
+        }
+    }
+
     private void RenderBoxShadow(LayoutBox box)
     {
         if (_painter == null) return;

@@ -16,6 +16,7 @@ namespace IonicDemo.Services
                 new("Action Sheet", icon, "/action-sheet"),
                 new("Alert", icon, "/alert"),
                 new("Avatar", icon, "/avatar"),
+                new("Backdrop filters", icon, "/backdrop"),
                 new("Badge", icon, "/badge"),
                 new("Breadcrumbs", icon, "/breadcrumbs"),
                 new("Button", icon, "/button"),

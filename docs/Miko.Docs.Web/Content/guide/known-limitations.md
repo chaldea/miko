@@ -42,7 +42,7 @@ the missing ones are `:focus-visible`, `:visited`, `::selection`, `::marker` and
 
 ### Visual effects
 
-- `filter` and `backdrop-filter`
+- `filter`
 - `object-fit` and `object-position` for images
 - `clip-path`
 - `text-shadow`

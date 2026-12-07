@@ -1248,9 +1248,12 @@ internal class Painter
     /// <para><paramref name="paint"/> 由调用方持有并复用，避免每帧每元素新建 <see cref="SKPaint"/>
     /// （native 资源，不 Dispose 即泄漏）。</para>
     /// </summary>
-    public int SaveLayerAlpha(byte alpha, RectF bounds, SKPaint paint)
+    public int SaveLayerAlpha(byte alpha, RectF bounds, SKPaint paint, bool initializeWithPrevious = false)
     {
         paint.Color = new SKColor(255, 255, 255, alpha);
+        if (initializeWithPrevious)
+            return _canvas.SaveLayer(new SKCanvasSaveLayerRec { Bounds = bounds.ToSKRect(), Paint = paint,
+                Flags = SKCanvasSaveLayerRecFlags.InitializeWithPrevious });
         return _canvas.SaveLayer(bounds.ToSKRect(), paint);
     }
 

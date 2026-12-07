@@ -156,3 +156,7 @@ Each warning points at the CSS in the `.razor` or `.razor.css` file.
 
 See [Known limitations](./known-limitations.md#css-subset) for the CSS features Miko's engine does
 not have at all.
+
+## Backdrop filters
+
+Apply functions in sequence, for example `backdrop-filter: blur(6px) sepia(90%)`. Miko supports `blur` in logical pixels and `invert`, `sepia`, `grayscale`, `saturate`, `contrast` and `brightness` with number or percentage arguments. Use `none` to clear the list. For the `glass()` function, see [Miko CSS extensions](./style-extensions.md).
