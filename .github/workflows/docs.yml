@@ -70,11 +70,14 @@ jobs:
                 const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: source.id });
                 if (run.workflow_id === workflow.id && run.conclusion === 'success' &&
                     ['push', 'workflow_dispatch'].includes(run.event)) {
+                  core.info(`Restoring ${artifact.name} from run ${run.id} at ${run.head_sha} (expires ${artifact.expires_at}).`);
                   core.setOutput('run_id', source.id);
+                  core.setOutput('source_sha', run.head_sha);
                   return;
                 }
               }
             }
+            core.info('No published translation artifact found for this branch.');
       - name: Restore translation cache
         if: steps.previous.outputs.run_id != ''
         uses: actions/download-artifact@v4
@@ -85,10 +88,39 @@ jobs:
           run-id: ${{ steps.previous.outputs.run_id }}
 
       - name: Snapshot restored translation index
+        id: snapshot
         run: |
           mkdir -p docs/Miko.Docs.Web/obj/miko-translations
           cd docs/Miko.Docs.Web/obj/miko-translations
           find . -type f -print0 | sort -z | xargs -0 -r sha256sum > "$RUNNER_TEMP/translations.before"
+          if [[ ! -d fragments ]] && compgen -G '*.json' > /dev/null; then
+            echo 'legacy=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Index legacy translation batches using the sources that produced them
+        if: steps.snapshot.outputs.legacy == 'true'
+        env:
+          SOURCE_SHA: ${{ steps.previous.outputs.source_sha }}
+          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          MIKO_DOCS_ENDPOINT: ${{ secrets.MODEL_API_URL }}
+          MIKO_DOCS_MODEL: ${{ secrets.MODEL_NAME }}
+        run: |
+          site=docs/Miko.Docs.Web
+          cache="$site/obj/miko-translations"
+          previous="$RUNNER_TEMP/published-docs"
+          mkdir -p "$previous/$site/obj"
+          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
+          git archive "$SOURCE_SHA" "$site" | tar -x -C "$previous"
+          cp -R "$cache" "$previous/$cache"
+          # Use the current tool with the published Markdown and menus. Only cache hits
+          # can be indexed here, even if the provider or template has since changed.
+          if ! env -u MIKO_DOCS_API_KEY dotnet run --project src/Miko.Docs -c Release -- build \
+            --project "$previous/$site" --output "$previous/site" --translate --base "${PAGES_BASE_PATH%/}/"; then
+            echo "::notice::Only matching legacy batches could be indexed. Publish will resolve remaining text."
+          fi
+          if [[ -d "$previous/$cache/fragments" ]]; then
+            cp -R "$previous/$cache/fragments" "$cache/"
+          fi
 
       - name: Restore completed batches from earlier build attempts
         uses: actions/cache/restore@v4

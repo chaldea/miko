@@ -12,6 +12,81 @@ public class TranslationEnvironment { }
 [Collection("Translation environment")]
 public class TranslationTests
 {
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Restored_cache_only_requests_changed_text_after_a_sidebar_edit(bool legacyArtifact)
+    {
+        using var first = new DocsTestDirectory();
+        using var next = new DocsTestDirectory();
+        var builder = WebApplication.CreateBuilder();
+        builder.WebHost.UseUrls("http://127.0.0.1:0");
+        await using var server = builder.Build();
+        var requested = new System.Collections.Concurrent.ConcurrentBag<string>();
+        server.MapPost("/chat/completions", (JsonElement body) =>
+        {
+            var messages = body.GetProperty("messages");
+            using var payload = JsonDocument.Parse(messages[1].GetProperty("content").GetString()!);
+            var texts = payload.RootElement.GetProperty("texts").Deserialize<string[]>()!;
+            foreach (var text in texts) requested.Add(text);
+            var content = JsonSerializer.Serialize(new { texts = texts.Select(text => "Translated " + text) });
+            return Results.Json(new { choices = new[] { new { message = new { content } } } });
+        });
+        await server.StartAsync();
+
+        void Build(string root, bool edited, bool removeGuideLabel = false)
+        {
+            var docs = Directory.CreateDirectory(Path.Combine(root, "docs")).FullName;
+            List<string> labels = edited ? ["Added label"] : [];
+            if (!removeGuideLabel) labels.Add("Guide");
+            File.WriteAllText(Path.Combine(root, "miko.docs.json"), JsonSerializer.Serialize(new
+            {
+                lang = "en-US", locales = new[] { "zh-CN" },
+                themeConfig = new { sidebar = labels.Select(text => new { text, link = "/guide.md" }) }
+            }));
+            var paragraphs = string.Join("\n\n", Enumerable.Range(1, 80).Select(i => $"Stable paragraph {i}"));
+            File.WriteAllText(Path.Combine(docs, "index.md"), "# Home\n\n" + paragraphs);
+            File.WriteAllText(Path.Combine(docs, "guide.md"), "# Guide\n\n" +
+                (edited ? "Updated paragraph" : "Original paragraph") + "\n\n" + paragraphs);
+            new SiteBuilder(true, server.Urls.Single(), "test").Build(root, Path.Combine(root, "site"));
+        }
+
+        var previous = Environment.GetEnvironmentVariable("MIKO_DOCS_API_KEY");
+        try
+        {
+            Environment.SetEnvironmentVariable("MIKO_DOCS_API_KEY", "local-test");
+            Build(first.Root, false);
+            Assert.Contains("Original paragraph", requested);
+            var cache = Path.Combine("obj", "miko-translations");
+            var depth = legacyArtifact ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories;
+            foreach (var source in Directory.EnumerateFiles(Path.Combine(first.Root, cache), "*.json", depth))
+            {
+                var restored = Path.Combine(next.Root, Path.GetRelativePath(first.Root, source));
+                Directory.CreateDirectory(Path.GetDirectoryName(restored)!);
+                File.Copy(source, restored);
+            }
+            requested.Clear();
+            if (legacyArtifact)
+            {
+                // CI indexes a pre-upgrade artifact against its own published revision.
+                Build(next.Root, false);
+                Assert.Empty(requested);
+            }
+            Build(next.Root, true);
+            Assert.Equal(new[] { "Added label", "Updated paragraph" }, requested.Order().ToArray());
+            var guide = File.ReadAllText(Path.Combine(next.Root, "site", "zh-CN", "guide", "index.html"));
+            Assert.Contains("Translated Stable paragraph 80", guide);
+            Assert.Contains("Translated Updated paragraph", guide);
+            Assert.DoesNotContain("Translated Original paragraph", guide);
+            requested.Clear();
+            Build(next.Root, true);
+            Assert.Empty(requested);
+            Build(next.Root, true, removeGuideLabel: true);
+            Assert.Equal(new[] { "Guide" }, requested.ToArray());
+        }
+        finally { Environment.SetEnvironmentVariable("MIKO_DOCS_API_KEY", previous); }
+    }
+
     [Fact]
     public async Task Adding_locale_translates_only_the_new_language()
     {
