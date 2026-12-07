@@ -16,6 +16,7 @@ internal sealed partial class CssPropertyTranslator
         AddShorthand(p, "transform", new[] { "Transform" }, (t, v, c) => t.Assign("Transform", t.Transform(c)));
         AddShorthand(p, "transform-origin", new[] { "TransformOrigin" }, (t, v, c) => t.Assign("TransformOrigin", t.TransformOrigin(c)));
         AddShorthand(p, "box-shadow", new[] { "BoxShadow" }, (t, v, c) => t.Assign("BoxShadow", t.BoxShadow(v)));
+        AddShorthand(p, "backdrop-filter", new[] { "BackdropFilter" }, (t, v, c) => t.Assign("BackdropFilter", t.BackdropFilter(c)));
         AddMotionProperties(p);
     }
 

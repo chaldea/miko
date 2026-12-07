@@ -1,0 +1,55 @@
+@page "/backdrop"
+
+<IonPage>
+    <IonHeader>
+        <IonToolbar>
+            <Start><IonBackButton DefaultHref="/"></IonBackButton></Start>
+            <ChildContent><IonTitle>Backdrop filters</IonTitle></ChildContent>
+        </IonToolbar>
+    </IonHeader>
+    <IonContent>
+        <div class="bd-gallery">
+            @foreach (var sample in Samples)
+            {
+                <div class="bd-row">
+                    <div class="bd-label">@sample.Label</div>
+                    <div class="bd-swatch">
+                        <div class="bd-stripe bd-coral"></div>
+                        <div class="bd-stripe bd-cream"></div>
+                        <div class="bd-stripe bd-teal"></div>
+                        <div class="@("bd-pane " + sample.Class)"></div>
+                    </div>
+                </div>
+            }
+        </div>
+    </IonContent>
+</IonPage>
+
+<style>
+    .bd-gallery { padding: 12px; background-color: #faf8f5; }
+    .bd-row { display: flex; align-items: center; margin-bottom: 8px; }
+    .bd-label { width: 76px; color: #25263a; font-size: 14px; }
+    .bd-swatch { flex-grow: 1; position: relative; height: 52px; overflow: hidden; background-color: #28345a; }
+    .bd-stripe { position: absolute; width: 16%; height: 90px; top: -18px; transform: rotate(18deg); }
+    .bd-coral { left: 15%; background-color: #ec695a; }
+    .bd-cream { left: 42%; background-color: #ffe3a2; }
+    .bd-teal { left: 69%; background-color: #4bc4bb; }
+    .bd-pane { position: absolute; top: 7px; bottom: 7px; left: 8%; right: 8%; border-radius: 12px; border: 1px solid rgba(255,255,255,.65); }
+    .bd-blur { backdrop-filter: blur(6px); }
+    .bd-invert { backdrop-filter: invert(80%); }
+    .bd-sepia { backdrop-filter: sepia(90%); }
+    .bd-regular { backdrop-filter: glass(regular); }
+    .bd-dark { backdrop-filter: glass(dark); }
+    .bd-tinted { backdrop-filter: glass(tinted); }
+    .bd-liquid { backdrop-filter: glass(liquid); }
+    .bd-custom { backdrop-filter: glass(4px, 140%, rgba(255,160,70,.32)); }
+</style>
+
+@code {
+    private static readonly (string Label, string Class)[] Samples =
+    {
+        ("Original", ""), ("Blur", "bd-blur"), ("Invert", "bd-invert"), ("Sepia", "bd-sepia"),
+        ("Regular", "bd-regular"), ("Dark", "bd-dark"), ("Tinted", "bd-tinted"),
+        ("Liquid", "bd-liquid"), ("Custom", "bd-custom")
+    };
+}

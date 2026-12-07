@@ -90,6 +90,10 @@
             "link": "/guide/css"
           },
           {
+            "text": "Miko CSS Extensions",
+            "link": "/guide/style-extensions"
+          },
+          {
             "text": "Layout",
             "link": "/guide/layout"
           },
