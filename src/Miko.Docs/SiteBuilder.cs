@@ -94,7 +94,7 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
             Text(page.Output, WithSwitcher(original, config.Lang));
             foreach (var locale in locales)
             {
-                var localized = translator.Translate(original, config.Lang, locale, navigation[locale]);
+                var localized = translator.Translate(original, page.Source, config.Lang, locale, navigation[locale]);
                 localized = localized.Replace($"<html lang=\"{MarkdownRenderer.E(config.Lang)}\">", $"<html lang=\"{locale}\">");
                 localized = Regex.Replace(localized, "href=\"([^\"#?]+)([#?][^\"]*)?\"", match =>
                 {
@@ -119,6 +119,7 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
         {
             try { Parallel.ForEach(pages, new ParallelOptions { MaxDegreeOfParallelism = config.Translation.MaxParallelPages }, RenderPage); }
             catch (AggregateException ex) { throw new InvalidDataException(ex.GetBaseException().Message, ex); }
+            translator.ReportCacheUsage();
         }
         foreach (var locale in locales)
             Text(locale + "/assets/search-index.json", JsonSerializer.Serialize(search.Where(entry => entry.Locale == locale)

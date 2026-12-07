@@ -29,18 +29,21 @@ internal sealed class SiteTranslation(string project, TranslationConfig settings
     private readonly string endpoint = endpointOverride ?? Environment.GetEnvironmentVariable("MIKO_DOCS_ENDPOINT") ?? settings.Endpoint;
     private readonly string model = modelOverride ?? Environment.GetEnvironmentVariable("MIKO_DOCS_MODEL") ?? settings.Model;
 
+    private int fragments;
+    private int newFragments;
+    private int requests;
+
+    public void ReportCacheUsage() =>
+        Console.WriteLine($"Miko.Docs translation cache: reused_fragments={fragments - newFragments} new_fragments={newFragments} model_requests={requests}");
+
     public Dictionary<string, string> TranslateNavigation(IEnumerable<string> labels, string sourceLanguage, string target)
     {
-        var result = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var batch in labels.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).Chunk(32))
-        {
-            var values = GetBatch(batch, sourceLanguage, target, navigation: true);
-            for (var i = 0; i < batch.Length; i++) result.Add(batch[i], values[i]);
-        }
-        return result;
+        var current = labels.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+        var translated = TranslateWords(current, sourceLanguage, target);
+        return current.ToDictionary(label => label, label => translated[label], StringComparer.Ordinal);
     }
 
-    public string Translate(string html, string sourceLanguage, string target, IReadOnlyDictionary<string, string> navigation)
+    public string Translate(string html, string page, string sourceLanguage, string target, IReadOnlyDictionary<string, string> navigation)
     {
         var spans = new List<(int Start, int Length, string Text)>();
         var end = 0;
@@ -53,23 +56,65 @@ internal sealed class SiteTranslation(string project, TranslationConfig settings
                 spans.Add((end + raw.IndexOf(trimmed, StringComparison.Ordinal), trimmed.Length, decoded));
             end = tag.Index + tag.Length;
         }
-        var words = spans.Select(s => s.Text).Distinct().ToArray();
-        var translated = new Dictionary<string, string>();
-        foreach (var batch in words.Chunk(32))
-        {
-            var missing = batch.Where(word => !navigation.ContainsKey(word)).ToArray();
-            if (missing.Length == 0) continue;
-
-            // Older builds cached navigation and page text together. Reuse their page text.
-            var values = missing.Length == batch.Length ? null : ReadCache(CachePath(BatchHash(batch, sourceLanguage, target, false)), batch.Length);
-            var keys = values is null ? missing : batch;
-            values ??= GetBatch(missing, sourceLanguage, target, navigation: false);
-            for (var i = 0; i < keys.Length; i++) translated[keys[i]] = values[i];
-        }
+        var translated = TranslateWords(spans.Select(s => s.Text).Distinct(StringComparer.Ordinal), sourceLanguage, target, page, navigation);
         var result = new StringBuilder(html);
         foreach (var span in Enumerable.Reverse(spans))
             result.Remove(span.Start, span.Length).Insert(span.Start, WebUtility.HtmlEncode(navigation.TryGetValue(span.Text, out var label) ? label : translated[span.Text]));
         return result.ToString();
+    }
+
+    private Dictionary<string, string> TranslateWords(IEnumerable<string> words, string source, string target, string? page = null,
+        IReadOnlyDictionary<string, string>? navigation = null)
+    {
+        var isNavigation = page is null;
+        // Keep a fragment's page/prompt context. Immutable files also let CI overlay a partial
+        // build checkpoint on a published artifact without replacing another batch's entries.
+        var scope = BatchHash([page ?? ""], source, target, isNavigation);
+        var directory = Paths.Within(project, "obj/miko-translations/fragments/" + scope);
+        Paths.NoLinks(directory);
+        var translated = ReadFragments(directory, source, target, isNavigation);
+        foreach (var batch in words.Chunk(32))
+        {
+            var keys = navigation is null ? batch : batch.Where(text => !navigation.ContainsKey(text)).ToArray();
+            Interlocked.Add(ref fragments, keys.Length);
+            var missing = keys.Where(text => !translated.ContainsKey(text)).ToArray();
+            if (missing.Length == 0) continue;
+
+            // Published v1 batches contain only ordered translations. Recover their source
+            // mapping while either historical grouping (with or without menu labels) matches.
+            var inputs = batch;
+            var values = keys.Length == batch.Length ? null : ReadBatch(inputs, source, target, isNavigation);
+            if (values is null && keys.Length != missing.Length)
+            {
+                inputs = keys;
+                values = ReadBatch(inputs, source, target, isNavigation);
+            }
+            if (values is null)
+            {
+                inputs = missing;
+                values = GetBatch(inputs, source, target, isNavigation);
+            }
+
+            for (var i = 0; i < inputs.Length; i++) translated.TryAdd(inputs[i], values[i]);
+            var hash = BatchHash(inputs, source, target, isNavigation);
+            WriteCache(Path.Combine(directory, hash + ".json"), inputs);
+        }
+        return translated;
+    }
+
+    private Dictionary<string, string> ReadFragments(string directory, string source, string target, bool navigation)
+    {
+        var result = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (!Directory.Exists(directory)) return result;
+        foreach (var file in Directory.EnumerateFiles(directory, "*.json").Order(StringComparer.Ordinal))
+        {
+            var inputs = ReadCache(file);
+            if (inputs is null || inputs.Length == 0 || inputs.Any(string.IsNullOrWhiteSpace)) continue;
+            var values = ReadBatch(inputs, source, target, navigation);
+            if (values is null) continue;
+            for (var i = 0; i < inputs.Length; i++) result.TryAdd(inputs[i], values[i]);
+        }
+        return result;
     }
 
     private string BatchHash(string[] batch, string sourceLanguage, string target, bool navigation)
@@ -78,44 +123,48 @@ internal sealed class SiteTranslation(string project, TranslationConfig settings
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { version = navigation ? 2 : 1, endpoint, model, sourceLanguage, target, batch })));
     }
 
-    private string CachePath(string hash)
-    {
-        var path = Paths.Within(project, "obj/miko-translations/" + hash + ".json");
-        Paths.NoLinks(path);
-        return path;
-    }
+    private string BatchPath(string hash) => Paths.Within(project, "obj/miko-translations/" + hash + ".json");
 
-    private static string[]? ReadCache(string path, int count)
+    private string[]? ReadBatch(string[] batch, string source, string target, bool navigation)
     {
-        if (!File.Exists(path)) return null;
-        try
-        {
-            var cached = JsonSerializer.Deserialize<string[]>(File.ReadAllText(path));
-            return Complete(cached, count) ? cached : null;
-        }
-        catch (JsonException) { return null; }
+        var values = ReadCache(BatchPath(BatchHash(batch, source, target, navigation)));
+        return Complete(values, batch.Length) ? values : null;
     }
 
     private string[] GetBatch(string[] batch, string source, string target, bool navigation)
     {
         var hash = BatchHash(batch, source, target, navigation);
-        return batches.GetOrAdd(hash, _ => new Lazy<string[]>(() => LoadBatch(CachePath(hash), batch, source, target, navigation))).Value;
+        return batches.GetOrAdd(hash, _ => new Lazy<string[]>(() =>
+        {
+            var path = BatchPath(hash);
+            var values = ReadCache(path);
+            if (Complete(values, batch.Length)) return values!;
+            Interlocked.Add(ref newFragments, batch.Length);
+            values = Request(batch, source, target, navigation);
+            WriteCache(path, values);
+            return values;
+        })).Value;
     }
 
-    private string[] LoadBatch(string path, string[] batch, string source, string target, bool navigation)
+    private static string[]? ReadCache(string path)
     {
-        var cached = ReadCache(path, batch.Length);
-        if (cached is not null) return cached;
-        var values = Request(batch, source, target, navigation);
+        Paths.NoLinks(path);
+        if (!File.Exists(path)) return null;
+        try { return JsonSerializer.Deserialize<string[]>(File.ReadAllText(path)); }
+        catch (JsonException) { return null; }
+    }
+
+    private static void WriteCache(string path, string[] entries)
+    {
+        Paths.NoLinks(path);
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         var temp = path + "." + Guid.NewGuid().ToString("N");
         try
         {
-            File.WriteAllText(temp, JsonSerializer.Serialize(values));
+            File.WriteAllText(temp, JsonSerializer.Serialize(entries));
             File.Move(temp, path, true);
         }
         finally { File.Delete(temp); }
-        return values;
     }
 
     private static bool Complete(string[]? values, int count) =>
@@ -136,6 +185,7 @@ internal sealed class SiteTranslation(string project, TranslationConfig settings
             try
             {
                 using var request = CreateRequest(texts, source, target, navigation, key);
+                Interlocked.Increment(ref requests);
                 using var response = Client.Send(request);
                 status = response.StatusCode;
                 if (!response.IsSuccessStatusCode)
