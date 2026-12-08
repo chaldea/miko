@@ -29,7 +29,7 @@
     {
         @Fixed
     }
-    <div class="@_innerScrollClass">
+    <div class="@_innerScrollClass" style="@_innerScrollStyle">
         @ChildContent
     </div>
     @if (_showTransitionShadow)
@@ -71,27 +71,23 @@
     [Parameter] public bool ScrollY { get; set; } = true;
 
     /// <summary>
-    /// If true, scrolling bounces past the bounds even when the content does not overflow
-    /// (Ionic <c>forceOverscroll</c>). When null, Ionic defaults it to true on iOS.
-    /// <para>
-    /// Stamps the <c>overscroll</c> marker class, which <see cref="ContentStyles"/> maps to
-    /// <c>overscroll-effect: elastic</c> (ISSUE-135). The bounce additionally requires an
-    /// <c>ElasticScrollBehavior</c> on the platform host — the Android / iOS / Simulator hosts
-    /// install one by default, a plain desktop host does not.
-    /// </para>
+    /// Enables overscroll feedback even for short content. When unset, iOS mode enables it by
+    /// default, and an explicit <see cref="OverscrollEffect"/> can enable it in either mode.
+    /// Set this to false to disable overscroll feedback.
     /// </summary>
     [Parameter] public bool? ForceOverscroll { get; set; }
 
+    /// <summary>
+    /// Selects the effect on the inner scroll container. The default effect is elastic when
+    /// overscroll is enabled. Effects require a host with elastic scroll behavior.
+    /// </summary>
+    [Parameter] public OverscrollEffect? OverscrollEffect { get; set; }
+
     private string _innerScrollClass = "inner-scroll";
+    private Style? _innerScrollStyle;
     private bool _fixedBefore;
     private bool _showTransitionShadow;
     private readonly IonRefresherContext _refresherContext = new();
-
-    /// <summary>
-    /// Ionic's <c>shouldForceOverscroll()</c>: the explicit <see cref="ForceOverscroll"/> when set,
-    /// otherwise true only in ios mode.
-    /// </summary>
-    private bool ShouldForceOverscroll => ForceOverscroll ?? (Mode == "ios");
 
     protected override void OnParametersSet()
     {
@@ -101,7 +97,11 @@
         // render in ios mode (they back the iOS page-push shadow).
         _showTransitionShadow = Mode == "ios";
 
-        var forceOverscroll = ShouldForceOverscroll;
+        bool forceOverscroll = ForceOverscroll ?? (Mode == "ios" || OverscrollEffect.HasValue);
+        bool overscrollEnabled = (ScrollX || ScrollY) && forceOverscroll;
+        _innerScrollStyle = overscrollEnabled && OverscrollEffect is { } effect
+            ? new Style { OverscrollEffect = effect }
+            : null;
 
         ClassMapper
             .Clear()
@@ -120,7 +120,7 @@
         var inner = "inner-scroll";
         if (ScrollX) inner += " scroll-x";
         if (ScrollY) inner += " scroll-y";
-        if ((ScrollX || ScrollY) && forceOverscroll) inner += " overscroll";
+        if (overscrollEnabled) inner += " overscroll";
         _innerScrollClass = inner;
     }
 

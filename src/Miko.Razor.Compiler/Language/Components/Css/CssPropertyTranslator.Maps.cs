@@ -106,6 +106,9 @@ internal sealed partial class CssPropertyTranslator
         baseline:Baseline top:Top middle:Middle bottom:Bottom text-top:TextTop text-bottom:TextBottom
         sub:Baseline:baseline super:Baseline:baseline");
 
+    internal static readonly Dictionary<string, string> OverscrollEffectMap =
+        Map("none:None elastic:Elastic stretch:Stretch glow:Glow");
+
     internal static readonly Dictionary<string, string> OverflowMap = Map(@"
         visible:Visible hidden:Hidden scroll:Scroll auto:Auto clip:Hidden:hidden overlay:Auto:auto");
 
@@ -158,6 +161,7 @@ internal sealed partial class CssPropertyTranslator
         yield return ("Miko.Common.UserSelect", UserSelectMap);
         yield return ("Miko.Common.VerticalAlign", VerticalAlignMap);
         yield return ("Miko.Common.Overflow", OverflowMap);
+        yield return ("Miko.Common.OverscrollEffect", OverscrollEffectMap);
         yield return ("Miko.Common.Direction", DirectionMap);
         yield return ("Miko.Common.WritingMode", WritingModeMap);
         yield return ("Miko.Common.TableLayoutAlgorithm", TableLayoutMap);

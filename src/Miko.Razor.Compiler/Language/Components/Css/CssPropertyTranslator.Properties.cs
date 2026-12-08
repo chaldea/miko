@@ -153,6 +153,7 @@ internal sealed partial class CssPropertyTranslator
         AddEnum(p, "visibility", "Visibility", C + "Visibility", VisibilityMap);
         AddEnum(p, "overflow-x", "OverflowX", C + "Overflow", OverflowMap);
         AddEnum(p, "overflow-y", "OverflowY", C + "Overflow", OverflowMap);
+        AddEnum(p, "overscroll-effect", "OverscrollEffect", C + "OverscrollEffect", OverscrollEffectMap);
         AddEnum(p, "table-layout", "TableLayout", C + "TableLayoutAlgorithm", TableLayoutMap);
         AddEnum(p, "scrollbar-width", "ScrollbarWidth", C + "ScrollbarWidth", ScrollbarWidthMap);
         AddEnum(p, "pointer-events", "PointerEvents", C + "PointerEvents", PointerEventsMap);

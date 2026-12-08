@@ -2008,6 +2008,40 @@ internal class Painter
         _canvas.Concat(in matrix);
     }
 
+    internal void DrawOverscrollGlow(RectF viewport, float overscroll, bool horizontal)
+    {
+        if (overscroll == 0f || viewport.Width <= 0f || viewport.Height <= 0f)
+            return;
+
+        var strength = Math.Clamp(MathF.Abs(overscroll) / 48f, 0f, 1f);
+        var axisSize = horizontal ? viewport.Width : viewport.Height;
+        var depth = Math.Min(axisSize * 0.2f, 28f) * strength;
+        var rect = viewport.ToSKRect();
+        bool leading = overscroll < 0f;
+        if (horizontal)
+        {
+            if (leading) rect.Right = rect.Left + depth;
+            else rect.Left = rect.Right - depth;
+        }
+        else
+        {
+            if (leading) rect.Bottom = rect.Top + depth;
+            else rect.Top = rect.Bottom - depth;
+        }
+
+        var outer = horizontal
+            ? new SKPoint(leading ? rect.Left : rect.Right, rect.Top)
+            : new SKPoint(rect.Left, leading ? rect.Top : rect.Bottom);
+        var inner = horizontal
+            ? new SKPoint(leading ? rect.Right : rect.Left, outer.Y)
+            : new SKPoint(outer.X, leading ? rect.Bottom : rect.Top);
+        var color = new SKColor(66, 133, 244, (byte)(144 * strength));
+        using var shader = SKShader.CreateLinearGradient(outer, inner,
+            [color, color.WithAlpha(0)], null, SKShaderTileMode.Clamp);
+        using var paint = new SKPaint { Shader = shader };
+        _canvas.DrawRect(rect, paint);
+    }
+
     /// <summary>
     /// 取用高质量字体对象（子像素定位 + 子像素抗锯齿边缘）。
     ///

@@ -94,8 +94,8 @@ internal static class ViewportObservers
             bool clips = style.OverflowX != Overflow.Visible || style.OverflowY != Overflow.Visible;
             if (clips)
             {
-                scrollX += box.ScrollLeft + box.OverscrollX;
-                scrollY += box.ScrollTop + box.OverscrollY;
+                scrollX += box.ScrollLeft + box.ElasticOffsetX;
+                scrollY += box.ScrollTop + box.ElasticOffsetY;
 
                 var pb = box.BoxModel.PaddingBox;
                 var rect = new RectF(

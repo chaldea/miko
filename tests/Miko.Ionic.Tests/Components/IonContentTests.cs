@@ -419,6 +419,35 @@ public class IonContentTests : IonicComponentTestBase
         scrollStyle.OverflowY.ShouldBe(Overflow.Auto);
     }
 
+    [Theory]
+    [InlineData(HostPlatform.Android, OverscrollEffect.Stretch)]
+    [InlineData(HostPlatform.Android, OverscrollEffect.Glow)]
+    [InlineData(HostPlatform.Ios, OverscrollEffect.None)]
+    [InlineData(HostPlatform.Ios, OverscrollEffect.Glow)]
+    public void Should_ApplyExplicitOverscrollEffectToInnerScroller(HostPlatform platform, OverscrollEffect effect)
+    {
+        UsePlatform(platform);
+        var cut = RenderContent(p => p.Add(nameof(IonContent.OverscrollEffect), effect), withStyles: true);
+
+        var scroll = cut.FindByClass("inner-scroll").ShouldHaveSingleItem();
+        cut.GetComputedStyle(scroll)!.OverscrollEffect.ShouldBe(effect);
+        cut.GetComputedStyle(cut.Root)!.OverscrollEffect.ShouldBe(OverscrollEffect.None);
+    }
+
+    [Fact]
+    public void Should_DisableExplicitOverscrollEffectWhenForceOverscrollIsFalse()
+    {
+        UsePlatform(HostPlatform.Ios);
+        var cut = RenderContent(p =>
+        {
+            p.Add(nameof(IonContent.ForceOverscroll), false);
+            p.Add(nameof(IonContent.OverscrollEffect), OverscrollEffect.Stretch);
+        }, withStyles: true);
+
+        var scroll = cut.FindByClass("inner-scroll").ShouldHaveSingleItem();
+        cut.GetComputedStyle(scroll)!.OverscrollEffect.ShouldBe(OverscrollEffect.None);
+    }
+
     // ---- Class stamping ----------------------------------------------------
 
     [Fact]
