@@ -341,13 +341,28 @@ public sealed class ElasticScrollBehaviorTests
         box.OverscrollY.ShouldBe(0f);
     }
 
+    [Theory]
+    [InlineData(OverscrollEffect.Stretch, false)]
+    [InlineData(OverscrollEffect.Glow, true)]
+    public void Should_ApplyConfiguredEffectAtInertialBoundary(OverscrollEffect effect, bool expected)
+    {
+        float peak = RunFlingToEnd(effect, out var box);
+
+        (peak > 0f).ShouldBe(expected);
+        box.ScrollTop.ShouldBe(MaxScrollTop(box));
+        box.HasOverscroll.ShouldBeFalse();
+    }
+
     /// <summary>
     /// 跑一次「快速甩动直到撞上内容尽头」，返回过程中观察到的最大拉伸幅度。
     /// 内容高度刻意压得比一次甩动的距离短，确保惯性一定会撞墙。
     /// </summary>
-    private static float RunFlingToEnd(bool elastic, out LayoutBox box)
+    private static float RunFlingToEnd(bool elastic, out LayoutBox box) =>
+        RunFlingToEnd(elastic ? OverscrollEffect.Elastic : OverscrollEffect.None, out box);
+
+    private static float RunFlingToEnd(OverscrollEffect effect, out LayoutBox box)
     {
-        var engine = CreateEngine(elastic: elastic, contentHeight: 260f);
+        var engine = CreateEngine(effect, contentHeight: 260f);
         box = engine.GetCurrentLayout()!;
         var behavior = new ElasticScrollBehavior(new InertialScrollBehavior());
 
@@ -605,7 +620,64 @@ public sealed class ElasticScrollBehaviorTests
             new HotReloadService(NullLogger<HotReloadService>.Instance),
             NullLogger<MikoInteractionController>.Instance, scrollBehavior: behavior);
 
-    private static MikoEngine CreateEngine(bool elastic = true, float contentHeight = 1000f)
+    [Theory]
+    [InlineData("stretch")]
+    [InlineData("glow")]
+    public void Should_RenderOverscrollEffectAndRestoreOnRelease(string effect)
+    {
+        using var surface = SKSurface.Create(new SKImageInfo(300, (int)ViewportH));
+        var root = new DivElement
+        {
+            Style = new Style
+            {
+                Width = Length.Px(300), Height = Length.Px(ViewportH),
+                OverflowY = Overflow.Auto, BackgroundColor = Color.White,
+                OverscrollEffect = effect == "stretch" ? OverscrollEffect.Stretch : OverscrollEffect.Glow,
+            },
+            Children =
+            {
+                new DivElement { Style = new Style { Height = Length.Px(50), BackgroundColor = Color.Red } },
+                new DivElement { Style = new Style { Height = Length.Px(400), BackgroundColor = Color.White } },
+            },
+        };
+        var engine = new MikoEngineBuilder().Build();
+        engine.Initialize(root, [], surface.Canvas, 300, ViewportH);
+        var behavior = new ElasticScrollBehavior();
+        var box = engine.GetCurrentLayout()!;
+
+        SKColor Pixel(int y)
+        {
+            using var image = surface.Snapshot();
+            using var pixels = image.PeekPixels();
+            return pixels.GetPixelColor(100, y);
+        }
+
+        engine.Render(surface.Canvas);
+        int sampleY = effect == "stretch" ? 50 : 2;
+        var original = Pixel(sampleY);
+        behavior.PointerDown(100, 100);
+        behavior.ScrollBy(engine, 100, 100, 0, -60).ShouldBeTrue();
+        engine.Render(surface.Canvas);
+
+        box.ScrollTop.ShouldBe(0f);
+        Pixel(sampleY).ShouldNotBe(original);
+        Pixel(35).ShouldBe(SKColors.Red);
+        Pixel(55).ShouldBe(SKColors.White);
+
+        behavior.PointerUp(100, 100);
+        for (int frame = 0; frame < 120 && behavior.HasPendingWork; frame++)
+            behavior.Update(engine, 1f / 60f);
+        engine.Render(surface.Canvas);
+
+        behavior.HasPendingWork.ShouldBeFalse();
+        box.HasOverscroll.ShouldBeFalse();
+        Pixel(sampleY).ShouldBe(original);
+    }
+
+    private static MikoEngine CreateEngine(bool elastic = true, float contentHeight = 1000f) =>
+        CreateEngine(elastic ? OverscrollEffect.Elastic : OverscrollEffect.None, contentHeight);
+
+    private static MikoEngine CreateEngine(OverscrollEffect effect, float contentHeight)
     {
         var root = new DivElement
         {
@@ -614,7 +686,7 @@ public sealed class ElasticScrollBehaviorTests
                 Width = Length.Px(300),
                 Height = Length.Px(ViewportH),
                 OverflowY = Overflow.Auto,
-                OverscrollEffect = elastic ? OverscrollEffect.Elastic : OverscrollEffect.None,
+                OverscrollEffect = effect,
             },
             Children = { new DivElement { Style = new Style { Height = Length.Px(contentHeight) } } },
         };

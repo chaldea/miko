@@ -39,6 +39,16 @@ public class CssPropertyTests
     }
 
     [Theory]
+    [InlineData("none", OverscrollEffect.None)]
+    [InlineData("elastic", OverscrollEffect.Elastic)]
+    [InlineData("stretch", OverscrollEffect.Stretch)]
+    [InlineData("glow", OverscrollEffect.Glow)]
+    public void Should_CompileOverscrollEffect(string keyword, OverscrollEffect expected)
+    {
+        V(BuildStyle($"overscroll-effect: {keyword}").OverscrollEffect).ShouldBe(expected);
+    }
+
+    [Theory]
     [InlineData("display: flow-root", "'flow-root' is not supported and is treated as 'block'")]
     [InlineData("cursor: grab", "treated as 'move'")]
     [InlineData("border-style: groove", "treated as 'solid'")]

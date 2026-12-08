@@ -99,9 +99,11 @@ The `Fixed` slot renders outside the scroll container, so its content stays in p
 ```
 <!-- /miko:example -->
 
-## Elastic overscroll
+## Overscroll effects
 
-With `ForceOverscroll`, dragging past the top or bottom edge stretches the content and springs it back on release, even when the content is shorter than the screen. It defaults to on in ios mode and off in md mode. The bounce needs the platform's elastic scroll behavior, which the Android, iOS, and simulator hosts install and a plain desktop host does not; it follows touch drags, not the mouse wheel.
+Use `OverscrollEffect` to select `Elastic`, `Stretch`, `Glow`, or `None`. For example, `<IonContent OverscrollEffect="OverscrollEffect.Glow">` shows a fading highlight at the scroll boundary.
+
+The default effect is `Elastic` when overscroll is enabled. With both parameters omitted, iOS mode enables overscroll and MD mode leaves it off. An explicit effect enables overscroll in either mode, and `ForceOverscroll="false"` disables it. These effects require a host with `ElasticScrollBehavior` and respond to gestures.
 
 <!-- miko:example examples/content/Overscroll.razor -->
 ```razor
@@ -132,7 +134,8 @@ Every component also accepts `Class` (extra CSS classes), `Style` (an inline `St
 | --- | --- | --- | --- |
 | `Color` | `string?` | `null` | Named palette color (Ionic `color`): `"primary"`, `"danger"`, …. Stamped as `ion-color` + `ion-color-*` classes the stylesheet maps to the scroll container's fill and text color. |
 | `FixedSlotPlacement` | `string` | `"after"` | Where the fixed slot sits relative to the scrollable content in the DOM (Ionic `fixedSlotPlacement`): `"after"` (default) or `"before"`. Ionic uses this to control keyboard focus order. |
-| `ForceOverscroll` | `bool?` | `null` | If true, scrolling bounces past the bounds even when the content does not overflow (Ionic `forceOverscroll`). When null, Ionic defaults it to true on iOS. Stamps the `overscroll` marker class, which `ContentStyles` maps to `overscroll-effect: elastic`. The bounce additionally requires an `ElasticScrollBehavior` on the platform host — the Android / iOS / Simulator hosts install one by default, a plain desktop host does not. |
+| `ForceOverscroll` | `bool?` | `null` | Enables overscroll feedback even for short content. When unset, iOS mode enables it by default, and an explicit [`OverscrollEffect`](#ioncontent) can enable it in either mode. Set this to false to disable overscroll feedback. |
+| `OverscrollEffect` | `OverscrollEffect?` | `null` | Selects the effect on the inner scroll container. The default effect is elastic when overscroll is enabled. Effects require a host with elastic scroll behavior. |
 | `ScrollX` | `bool` | `false` | If true, the content scrolls on the X axis (Ionic `scrollX`, default false). |
 | `ScrollY` | `bool` | `true` | If false, vertical scrolling is disabled (Ionic `scrollY`, default true). |
 
@@ -165,7 +168,7 @@ App stylesheet rules always win over Ionic's own rules (see [Theming](./theming.
 | `.ion-content .background-content` | The background layer behind the scroll container. |
 | `.ion-content .inner-scroll` | The scroll container holding the default slot. |
 | `.inner-scroll.scroll-y`, `.inner-scroll.scroll-x` | `ScrollY` / `ScrollX`: the axes that scroll. |
-| `.overscroll` | `ForceOverscroll` in effect (on the host and on `.inner-scroll`). |
+| `.overscroll` | Overscroll enabled by the mode or component parameters (on the host and on enabled scrollers). |
 | `.ion-slot-fixed` | Each top-level element of the `Fixed` slot. |
 | `.ion-color`, `.ion-color-{name}` | `Color` (e.g. `.ion-color-light`). |
 

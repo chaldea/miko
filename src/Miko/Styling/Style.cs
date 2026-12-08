@@ -608,7 +608,7 @@ public partial class Style
 
     /// <summary>
     /// 到达滚动边界后继续推动时的表现（ISSUE-135）。默认 <c>None</c>（硬停）；
-    /// <c>Elastic</c> 让内容随手指拉伸、松手回弹。需宿主装配 <c>ElasticScrollBehavior</c> 方能生效。
+    /// <c>Elastic</c> 平移内容，<c>Stretch</c> 缩放内容，<c>Glow</c> 在边缘显示光晕。需宿主装配 <c>ElasticScrollBehavior</c> 方能生效。
     /// </summary>
     public StyleProperty<OverscrollEffect>? OverscrollEffect { get; set; }
 

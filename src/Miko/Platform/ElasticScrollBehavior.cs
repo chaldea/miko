@@ -1,22 +1,12 @@
+using Miko.Common;
 using Miko.Core;
 using Miko.Layout;
 
 namespace Miko.Platform;
 
 /// <summary>
-/// 边界拉伸回弹（橡皮筋）。装饰另一个 <see cref="IScrollBehavior"/>：怎么滚由内层决定，
-/// 本类只接管内层<b>没能消费掉的越界余量</b>（ISSUE-135）。
-///
-/// <para>
-/// 只对开启了 <c>overscroll-effect: elastic</c> 的容器生效
-/// （<see cref="Styling.Style.OverscrollEffect"/>）。样式默认 <c>None</c>，因此把本类装在宿主上
-/// 不会改变任何既有页面的表现——没开启时它是纯透传。
-/// </para>
-///
-/// <para><b>位移是 paint-only 的</b>：拉伸量写在 <see cref="LayoutBox.OverscrollY"/> 上，不碰
-/// <c>ScrollTop</c>，因此不触发重排、不派发 scroll 事件、不移动滚动条、也不会被滚动状态恢复
-/// 携带到下一次重建。每帧推进用 <see cref="MikoEngine.RequestRepaint"/> 而非
-/// <c>InvalidateElement</c>——回弹期间每帧重排整棵树是没必要的开销。</para>
+/// 装饰滚动行为，将未消耗的边界余量转成 overscroll-effect 的视觉反馈。
+/// 越界状态只请求重绘，实际滚动位置仍由内层行为管理。
 /// </summary>
 public sealed class ElasticScrollBehavior : IScrollGestureBehavior
 {
@@ -46,6 +36,7 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
 
     /// <summary>当前被拉伸的容器。为 null 表示没有拉伸，也没有待回弹的弹簧。</summary>
     private LayoutBox? _box;
+    private MikoEngine? _engine;
 
     /// <summary>回弹速度（px/s）。手指按住期间恒为 0——跟手位移不需要速度状态。</summary>
     private float _velocityX, _velocityY;
@@ -112,7 +103,8 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
     {
         _dragging = false;
         _innerGesture?.PointerCancel();
-        // 取消意味着这次交互不作数：拉伸必须立刻消失，不能留在画面上。
+        // 取消手势时清除上一帧绘制的越界效果。
+        _engine?.RequestRepaint();
         ReleaseBox();
     }
 
@@ -120,20 +112,25 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
     {
         _x = x; _y = y;
 
+        if (_box != null && !IsBoxLive(_box))
+            ReleaseBox();
+
         bool unstretched = false;
         // 已有拉伸时，反方向的增量先用来消解拉伸，剩下的才交给内层滚动。
         // 少了这一步，从拉伸状态往回拖会先滚动内容、拉伸却还挂着，松手后画面又弹一下。
         if (_box != null)
         {
+            bool wasGlow = _box.ComputedStyle.OverscrollEffect == OverscrollEffect.Glow;
             var (restX, restY) = ConsumeByUnstretching(deltaX, deltaY);
             unstretched = restX != deltaX || restY != deltaY;
-            (deltaX, deltaY) = (restX, restY);
+            if (unstretched)
+                engine.RequestRepaint();
+
+            if (!wasGlow)
+                (deltaX, deltaY) = (restX, restY);
 
             if (unstretched && MathF.Abs(deltaX) <= 0.01f && MathF.Abs(deltaY) <= 0.01f)
-            {
-                engine.RequestRepaint();
                 return true;
-            }
         }
 
         var scrolled = _inner.ScrollBy(engine, x, y, deltaX, deltaY);
@@ -141,7 +138,7 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
 
         // 只有手指按住时才跟手拉伸。滚轮（没有 PointerDown/Up 生命周期）拉了就没有松手事件来
         // 触发回弹，会永久停在拉伸状态；惯性阶段的越界另走 Update 里的接管路径。
-        if (!_dragging || result.Box is not { IsElastic: true } box)
+        if (!_dragging || result.Box is not { HasOverscrollEffect: true } box)
             return scrolled || unstretched;
 
         float stretchX = result.HasRemainingX ? Damp(result.RemainingX, box.OverscrollX, StretchLimitX(box)) : 0f;
@@ -150,7 +147,7 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
         if (stretchX == 0f && stretchY == 0f)
             return scrolled || unstretched;
 
-        Adopt(box);
+        Adopt(engine, box);
         box.OverscrollX += stretchX;
         box.OverscrollY += stretchY;
         engine.RequestRepaint();
@@ -194,11 +191,13 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
         _innerGesture.Update(engine, dt);
 
         var result = engine.LastScrollResult;
-        if (result.Box is not { IsElastic: true } box) return;
+        if (result.Box is not { } box ||
+            box.ComputedStyle.OverscrollEffect is not (OverscrollEffect.Elastic or OverscrollEffect.Glow))
+            return;
         if (!result.HasRemainingX && !result.HasRemainingY) return;
 
         // 余量是「这一帧本该走却没走成的距离」，除以帧长即撞墙瞬间的速度。
-        Adopt(box);
+        Adopt(engine, box);
         if (result.HasRemainingX) _velocityX = result.RemainingX / dt;
         if (result.HasRemainingY) _velocityY = result.RemainingY / dt;
 
@@ -278,7 +277,7 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
         MathF.Abs(box.OverscrollX) < SettleDisplacement && MathF.Abs(_velocityX) < SettleVelocity &&
         MathF.Abs(box.OverscrollY) < SettleDisplacement && MathF.Abs(_velocityY) < SettleVelocity;
 
-    private void Adopt(LayoutBox box)
+    private void Adopt(MikoEngine engine, LayoutBox box)
     {
         // 换容器（手势移到了另一个滚动区）时，旧容器的拉伸要抹掉，否则会僵在画面上。
         if (!ReferenceEquals(_box, box))
@@ -287,12 +286,14 @@ public sealed class ElasticScrollBehavior : IScrollGestureBehavior
             _velocityX = 0; _velocityY = 0;
         }
         _box = box;
+        _engine = engine;
     }
 
     private void ReleaseBox()
     {
         ClearStretch(_box);
         _box = null;
+        _engine = null;
         _velocityX = 0; _velocityY = 0;
     }
 

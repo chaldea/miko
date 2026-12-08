@@ -267,7 +267,11 @@ public enum OverscrollEffect
     /// 橡皮筋：越界增量按阻尼转为内容的临时位移，松手后以弹簧回弹归零。
     /// 该位移只影响绘制与命中，不参与布局，也不改变 <c>scrollTop</c>/<c>scrollLeft</c>。
     /// </summary>
-    Elastic
+    Elastic,
+    /// <summary>拖动触边时沿越界轴拉伸内容，松手后恢复。</summary>
+    Stretch,
+    /// <summary>触边时在滚动区域的边缘绘制渐隐光晕。</summary>
+    Glow
 }
 
 /// <summary>

@@ -1071,7 +1071,7 @@ public partial class MikoEngine
         for (var current = element.Parent; current != null; current = current.Parent)
         {
             if (current.LayoutBox is { } b)
-                sum += b.ScrollTop + b.OverscrollY;
+                sum += b.ScrollTop + b.ElasticOffsetY;
         }
         return sum;
     }
@@ -1279,8 +1279,8 @@ public partial class MikoEngine
 
         // 与 RenderEngine.RenderChildrenWithOverflow 的 Translate 同源：子级的屏幕位置等于
         // 布局位置减去「滚动偏移 + 拉伸位移」。两处是孪生实现，改一处必须改另一处。
-        float childScrollOffsetX = scrollOffsetX + box.ScrollLeft + box.OverscrollX;
-        float childScrollOffsetY = scrollOffsetY + box.ScrollTop + box.OverscrollY;
+        float childScrollOffsetX = scrollOffsetX + box.ScrollLeft + box.ElasticOffsetX;
+        float childScrollOffsetY = scrollOffsetY + box.ScrollTop + box.ElasticOffsetY;
 
         // HitTest must respect z-index order like rendering does. Collect positioned descendants with
         // z-index (穿透 non-stacking-context ancestors like CollectZOrderedDescendants does), test them
@@ -2543,7 +2543,7 @@ public partial class MikoEngine
         // 开启了弹性、但内容没有溢出的容器（ISSUE-135）。这类容器不能滚动，却仍要能被拉伸回弹
         // ——iOS 上短内容页面照样有橡皮筋，Ionic 的 forceOverscroll 也是这个语义。
         // 只作为**兜底**：真正可滚动的祖先永远优先，否则内层短列表会抢走本该滚动外层的手势。
-        LayoutBox? elasticFallback = null;
+        LayoutBox? overscrollFallback = null;
 
         var current = target;
         while (current != null)
@@ -2563,16 +2563,16 @@ public partial class MikoEngine
                 if (canScrollY || canScrollX)
                     return box;
 
-                if (elasticFallback == null && box.IsElastic &&
+                if (overscrollFallback == null && box.HasOverscrollEffect &&
                     ((Math.Abs(deltaY) > 0.01f && overflowsY) || (Math.Abs(deltaX) > 0.01f && overflowsX)))
                 {
-                    elasticFallback = box;
+                    overscrollFallback = box;
                 }
             }
             current = current.Parent;
         }
 
-        return elasticFallback;
+        return overscrollFallback;
     }
 
     /// <summary>
@@ -2667,8 +2667,8 @@ public partial class MikoEngine
 
         // 轨道/滑块自身画在滚动平移之外（见 RenderEngine.RenderScrollbars），故其几何不含拉伸量；
         // 但下探子树时要与内容的实际绘制位置一致，因此这里计入拉伸（ISSUE-135）。
-        float childScrollOffsetX = scrollOffsetX + box.ScrollLeft + box.OverscrollX;
-        float childScrollOffsetY = scrollOffsetY + box.ScrollTop + box.OverscrollY;
+        float childScrollOffsetX = scrollOffsetX + box.ScrollLeft + box.ElasticOffsetX;
+        float childScrollOffsetY = scrollOffsetY + box.ScrollTop + box.ElasticOffsetY;
 
         foreach (var child in box.Children)
         {

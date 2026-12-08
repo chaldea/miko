@@ -29,7 +29,7 @@ public class CssCoverageTests
         ["text-overflow"] = "clip", ["vertical-align"] = "middle", ["direction"] = "ltr", ["writing-mode"] = "vertical-rl",
         ["font-weight"] = "lighter", ["font-family"] = "\"Segoe UI\", sans-serif", ["content"] = "\"→\"",
         ["word-break"] = "break-word", ["display"] = "block flex", ["position"] = "absolute", ["box-sizing"] = "content-box",
-        ["visibility"] = "collapse", ["overflow-x"] = "scroll", ["overflow-y"] = "clip", ["table-layout"] = "fixed",
+        ["visibility"] = "collapse", ["overflow-x"] = "scroll", ["overflow-y"] = "clip", ["overscroll-effect"] = "glow", ["table-layout"] = "fixed",
         ["scrollbar-width"] = "thin", ["pointer-events"] = "auto", ["user-select"] = "text", ["cursor"] = "url(x.png), pointer",
         ["z-index"] = "auto", ["order"] = "-1", ["opacity"] = "50%", ["aspect-ratio"] = "auto 16 / 9",
         ["flex-direction"] = "column", ["flex-wrap"] = "wrap-reverse", ["flex-grow"] = "2", ["flex-shrink"] = "0",

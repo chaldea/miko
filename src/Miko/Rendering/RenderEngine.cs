@@ -765,8 +765,8 @@ public class RenderEngine
 
         // 边界拉伸（ISSUE-135）与滚动偏移同向叠加：两者都是「内容相对裁剪窗口的位移」，
         // 区别只在于拉伸不进布局。裁剪矩形不含拉伸量——橡皮筋拉的是内容，不是容器本身。
-        float contentOffsetX = box.ScrollLeft + box.OverscrollX;
-        float contentOffsetY = box.ScrollTop + box.OverscrollY;
+        float contentOffsetX = box.ScrollLeft + box.ElasticOffsetX;
+        float contentOffsetY = box.ScrollTop + box.ElasticOffsetY;
 
         float prevScrollX = _currentScrollOffsetX;
         float prevScrollY = _currentScrollOffsetY;
@@ -785,14 +785,35 @@ public class RenderEngine
             _painter.Save();
             _painter.ClipRect(clipRect);
         }
+        var effect = box.ComputedStyle.OverscrollEffect;
+        bool drawGlow = effect == OverscrollEffect.Glow && box.HasOverscroll;
+        if (drawGlow)
+            _painter.Save();
+        if (effect == OverscrollEffect.Stretch && box.HasOverscroll && clipWidth > 0 && clipHeight > 0)
+        {
+            float anchorX = box.OverscrollX > 0 ? clipRect.Right : clipRect.X;
+            float anchorY = box.OverscrollY > 0 ? clipRect.Bottom : clipRect.Y;
+            const float stretchScaleFactor = 0.12f;
+            const float maxStretchScaleIncrease = 0.07f;
+            float scaleX = 1f + Math.Min(stretchScaleFactor * MathF.Abs(box.OverscrollX) / clipWidth, maxStretchScaleIncrease);
+            float scaleY = 1f + Math.Min(stretchScaleFactor * MathF.Abs(box.OverscrollY) / clipHeight, maxStretchScaleIncrease);
+            _painter.Translate(anchorX, anchorY);
+            _painter.Scale(scaleX, scaleY);
+            _painter.Translate(-anchorX, -anchorY);
+        }
         _painter.Translate(-contentOffsetX, -contentOffsetY);
 
         // 裁剪盒的后代不会被提取（CollectZOrderedDescendants 在会裁剪的祖先处停止下探），
         // 故这里一般 deferred 为空；仍传递以保持与非裁剪分支同一语义。
         RenderChildren(box, deferred);
+        if (drawGlow)
+        {
+            _painter.Restore();
+            _painter.DrawOverscrollGlow(clipRect, box.OverscrollX, horizontal: true);
+            _painter.DrawOverscrollGlow(clipRect, box.OverscrollY, horizontal: false);
+        }
 
         _painter.Restore();
-
         _currentScrollOffsetX = prevScrollX;
         _currentScrollOffsetY = prevScrollY;
     }

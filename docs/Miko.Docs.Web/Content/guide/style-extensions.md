@@ -36,3 +36,28 @@ new Style
 ```
 
 Open **Backdrop filters** in IonicDemo to compare each material with an unfiltered set of stripes.
+
+## Overscroll effects
+
+Set `overscroll-effect` on a container with `overflow: auto` or `overflow: scroll` to control the feedback when a gesture reaches its edge.
+
+```css
+.article {
+    overflow-y: auto;
+    overscroll-effect: stretch;
+}
+
+.messages {
+    overflow-y: auto;
+    overscroll-effect: glow;
+}
+```
+
+| Value | Effect |
+| --- | --- |
+| `none` | Stops at the edge without visual feedback. This is the default. |
+| `elastic` | Pulls content past the edge with resistance and springs back on release. Inertial scrolling can also bounce at the edge. |
+| `stretch` | Scales the content along the overscrolled axis while you drag, then returns it to its original size on release. |
+| `glow` | Draws a fading highlight along the edge reached by a drag or inertial scroll. |
+
+These effects run on hosts using `ElasticScrollBehavior` and apply to gesture scrolling. The effects leave `scrollTop` and `scrollLeft` within their normal range.
