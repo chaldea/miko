@@ -4,7 +4,7 @@ using Miko.Utils;
 
 namespace Miko.Components.Reader;
 
-internal sealed record BookTypography(string FontFamily, float FontSize, float LineSpacing, float ParagraphSpacing, float PageMargin);
+internal sealed record BookTypography(string FontFamily, float FontSize, float LineSpacing, float ParagraphSpacing, float PageMargin, bool FirstParagraphIsHeading = false);
 
 /// <summary>Measured lines and page boundaries, shared by scrolling and paged presentation.</summary>
 internal sealed class BookLayout
@@ -25,13 +25,16 @@ internal sealed class BookLayout
         var textStyle = new TextStyle(style.FontFamily, style.FontSize);
         foreach (string paragraph in text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n'))
         {
+            var paragraphStyle = paragraphOffset == 0 && style.FirstParagraphIsHeading
+                ? textStyle with { FontSize = style.FontSize * 1.45f, FontWeight = FontWeight.Bold }
+                : textStyle;
             int search = 0;
-            var wrapped = TextWrapper.WrapText(paragraph, style.FontFamily, style.FontSize, FontWeight.Normal,
+            var wrapped = TextWrapper.WrapText(paragraph, paragraphStyle.FontFamily, paragraphStyle.FontSize, paragraphStyle.FontWeight,
                 Math.Max(1, width - Margin * 2), WhiteSpace.PreWrap, breakLongWords: true);
             foreach (string value in wrapped)
             {
-                var line = graphics.CreateText(value, textStyle);
-                float lineHeight = Math.Max(line.Height, style.FontSize * style.LineSpacing);
+                var line = graphics.CreateText(value, paragraphStyle);
+                float lineHeight = Math.Max(line.Height, paragraphStyle.FontSize * style.LineSpacing);
                 if (Lines.Count > Pages[^1] && top - pageTop + lineHeight > ContentHeight)
                 {
                     Pages.Add(Lines.Count);

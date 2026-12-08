@@ -11,6 +11,8 @@ namespace Miko.Components.Reader;
 public sealed class BookReader : ReaderComponentBase
 {
     [Parameter] public string FontFamily { get; set; } = "serif";
+    /// <summary>Lay out the first paragraph of each text entry as a larger, bold chapter heading.</summary>
+    [Parameter] public bool FirstParagraphIsHeading { get; set; }
     [Parameter] public float FontSize { get; set; } = 20;
     /// <summary>Line height as a multiple of the font size.</summary>
     [Parameter] public float LineSpacing { get; set; } = 1.6f;
@@ -63,7 +65,7 @@ public sealed class BookReader : ReaderComponentBase
     private protected override void ApplyParameters()
     {
         _typography = new(string.IsNullOrWhiteSpace(FontFamily) ? "serif" : FontFamily,
-            Finite(FontSize, 20, 8, 96), Finite(LineSpacing, 1.6f, 1, 4), Finite(ParagraphSpacing, 12, 0, 100), Finite(PageMargin, 24, 0, 200));
+            Finite(FontSize, 20, 8, 96), Finite(LineSpacing, 1.6f, 1, 4), Finite(ParagraphSpacing, 12, 0, 100), Finite(PageMargin, 24, 0, 200), FirstParagraphIsHeading);
         _view.Mode = Mode;
     }
 
