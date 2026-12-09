@@ -23,4 +23,4 @@ builder.Services.AddMikoCharts();
 ```
 
 Components: `CartesianChart`, `PieChart`, `PolarChart`, `GeoMap`. See the
-[chart documentation](https://github.com/chaldea/miko/blob/main/docs/components/charts.md).
+[chart documentation](https://github.com/chaldea/miko/blob/main/docs/Miko.Docs.Web/Content/components/charts/index.md).

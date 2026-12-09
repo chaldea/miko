@@ -677,7 +677,7 @@ Built-in fallback chain: Arial → Segoe UI → Microsoft YaHei → SimSun → M
 
 ### Charts (Miko.Charts)
 
-`src/Miko.Charts` ports LiveCharts2 (MIT, notice in THIRD-PARTY-NOTICES.txt). User docs: `docs/Miko.Docs.Web/Content/components/charts.md`.
+`src/Miko.Charts` ports LiveCharts2 (MIT, notice in THIRD-PARTY-NOTICES.txt). User docs: `docs/Miko.Docs.Web/Content/components/charts/index.md`.
 
 - **`Core/` is LiveChartsCore copied unchanged** (namespaces `LiveChartsCore.*`, XAML-only `Generators/` files
   dropped). Keep it diffable against upstream: fix bugs in `MikoView/` where possible. `[MotionProperty]`
@@ -763,7 +763,7 @@ the app delivers compressed access units and the platform only decodes:
 
 ### Remote desktop (MikoVnc) and raw input
 
-`Miko.Components/Vnc` is a VNC client (issues/feat-components-vnc.md). User docs: `docs/Miko.Docs.Web/Content/components/vnc.md`;
+`Miko.Components/Vnc` is a VNC client (issues/feat-components-vnc.md). User docs: `docs/Miko.Docs.Web/Content/components/miko/vnc.md`;
 decision and verification record: `src/Miko.Components/Vnc/DESIGN.md`.
 
 - **Everything is managed, no package**: RFB 3.3–3.8 (`Protocol/VncClient`), None / VNC / Tight security,

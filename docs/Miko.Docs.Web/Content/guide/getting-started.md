@@ -51,12 +51,16 @@ dotnet new miko-razor --layout=full      -o MyApp   # showcase with a demo page 
 
 ## Working with an AI agent
 
-`--agent` adds an AI-agent setup next to the code: an index at `.miko/llms.txt`, this
-documentation under `.miko/docs/`, and the entry file of the chosen assistant.
+`--agent` adds the chosen assistant's project rules and configuration, plus the Miko documentation
+under `.miko/docs/`. The project rules point to `.miko/llms.txt`, the documentation index.
 
 ```bash
-dotnet new miko-razor --agent claude -o MyApp   # CLAUDE.md + .claude/  (claude | codex | cursor)
+dotnet new miko-razor --agent claude -o MyApp
+dotnet new miko-multiplatform --agent opencode -o MyApp
 ```
+
+Both templates accept `claude`, `codex`, `cursor`, `opencode`, `pi`, `kimi`, `qwen`,
+`gemini`, `grok`, and `copilot`. The default is `none`.
 
 ## Cross-platform apps
 

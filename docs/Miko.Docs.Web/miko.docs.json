@@ -160,212 +160,278 @@
           {
             "text": "Overlays",
             "link": "/components/ionic/overlays"
+          },
+          {
+            "text": "Components",
+            "collapsed": true,
+            "items": [
+              {
+                "text": "Accordion",
+                "link": "/components/ionic/accordion"
+              },
+              {
+                "text": "Action Sheet",
+                "link": "/components/ionic/action-sheet"
+              },
+              {
+                "text": "Alert",
+                "link": "/components/ionic/alert"
+              },
+              {
+                "text": "App and Page",
+                "link": "/components/ionic/app"
+              },
+              {
+                "text": "Avatar",
+                "link": "/components/ionic/avatar"
+              },
+              {
+                "text": "Back Button",
+                "link": "/components/ionic/back-button"
+              },
+              {
+                "text": "Badge",
+                "link": "/components/ionic/badge"
+              },
+              {
+                "text": "Breadcrumbs",
+                "link": "/components/ionic/breadcrumbs"
+              },
+              {
+                "text": "Button",
+                "link": "/components/ionic/button"
+              },
+              {
+                "text": "Card",
+                "link": "/components/ionic/card"
+              },
+              {
+                "text": "Checkbox",
+                "link": "/components/ionic/checkbox"
+              },
+              {
+                "text": "Chip",
+                "link": "/components/ionic/chip"
+              },
+              {
+                "text": "Content",
+                "link": "/components/ionic/content"
+              },
+              {
+                "text": "Datetime",
+                "link": "/components/ionic/datetime"
+              },
+              {
+                "text": "Floating Action Button",
+                "link": "/components/ionic/fab"
+              },
+              {
+                "text": "Footer",
+                "link": "/components/ionic/footer"
+              },
+              {
+                "text": "Grid",
+                "link": "/components/ionic/grid"
+              },
+              {
+                "text": "Header",
+                "link": "/components/ionic/header"
+              },
+              {
+                "text": "Icon",
+                "link": "/components/ionic/icon"
+              },
+              {
+                "text": "Infinite Scroll",
+                "link": "/components/ionic/infinite-scroll"
+              },
+              {
+                "text": "Input",
+                "link": "/components/ionic/input"
+              },
+              {
+                "text": "Input OTP",
+                "link": "/components/ionic/input-otp"
+              },
+              {
+                "text": "Item",
+                "link": "/components/ionic/item"
+              },
+              {
+                "text": "Label",
+                "link": "/components/ionic/label"
+              },
+              {
+                "text": "List",
+                "link": "/components/ionic/list"
+              },
+              {
+                "text": "Loading",
+                "link": "/components/ionic/loading"
+              },
+              {
+                "text": "Menu",
+                "link": "/components/ionic/menu"
+              },
+              {
+                "text": "Modal",
+                "link": "/components/ionic/modal"
+              },
+              {
+                "text": "Note",
+                "link": "/components/ionic/note"
+              },
+              {
+                "text": "Picker",
+                "link": "/components/ionic/picker"
+              },
+              {
+                "text": "Popover",
+                "link": "/components/ionic/popover"
+              },
+              {
+                "text": "Progress Bar",
+                "link": "/components/ionic/progress-bar"
+              },
+              {
+                "text": "Radio",
+                "link": "/components/ionic/radio"
+              },
+              {
+                "text": "Range",
+                "link": "/components/ionic/range"
+              },
+              {
+                "text": "Refresher",
+                "link": "/components/ionic/refresher"
+              },
+              {
+                "text": "Reorder",
+                "link": "/components/ionic/reorder"
+              },
+              {
+                "text": "Searchbar",
+                "link": "/components/ionic/searchbar"
+              },
+              {
+                "text": "Segment",
+                "link": "/components/ionic/segment"
+              },
+              {
+                "text": "Select",
+                "link": "/components/ionic/select"
+              },
+              {
+                "text": "Skeleton Text",
+                "link": "/components/ionic/skeleton-text"
+              },
+              {
+                "text": "Slides",
+                "link": "/components/ionic/slides"
+              },
+              {
+                "text": "Spinner",
+                "link": "/components/ionic/spinner"
+              },
+              {
+                "text": "Tabs",
+                "link": "/components/ionic/tabs"
+              },
+              {
+                "text": "Text",
+                "link": "/components/ionic/text"
+              },
+              {
+                "text": "Textarea",
+                "link": "/components/ionic/textarea"
+              },
+              {
+                "text": "Thumbnail",
+                "link": "/components/ionic/thumbnail"
+              },
+              {
+                "text": "Title",
+                "link": "/components/ionic/title"
+              },
+              {
+                "text": "Toast",
+                "link": "/components/ionic/toast"
+              },
+              {
+                "text": "Toggle",
+                "link": "/components/ionic/toggle"
+              },
+              {
+                "text": "Toolbar",
+                "link": "/components/ionic/toolbar"
+              }
+            ]
           }
         ]
       },
       {
-        "text": "Ionic Component Reference",
-        "collapsed": true,
+        "text": "Miko Components",
         "items": [
           {
-            "text": "Accordion",
-            "link": "/components/ionic/accordion"
+            "text": "Overview",
+            "link": "/components/miko/"
           },
           {
-            "text": "Action Sheet",
-            "link": "/components/ionic/action-sheet"
+            "text": "Camera",
+            "link": "/components/miko/camera"
           },
           {
-            "text": "Alert",
-            "link": "/components/ionic/alert"
+            "text": "Editor",
+            "link": "/components/miko/editor"
           },
           {
-            "text": "App and Page",
-            "link": "/components/ionic/app"
+            "text": "Map",
+            "link": "/components/miko/map"
           },
           {
-            "text": "Avatar",
-            "link": "/components/ionic/avatar"
+            "text": "Player",
+            "link": "/components/miko/player"
           },
           {
-            "text": "Back Button",
-            "link": "/components/ionic/back-button"
+            "text": "Reader",
+            "link": "/components/miko/reader"
           },
           {
-            "text": "Badge",
-            "link": "/components/ionic/badge"
+            "text": "Scanner",
+            "link": "/components/miko/scanner"
           },
           {
-            "text": "Breadcrumbs",
-            "link": "/components/ionic/breadcrumbs"
+            "text": "VNC",
+            "link": "/components/miko/vnc"
           },
           {
-            "text": "Button",
-            "link": "/components/ionic/button"
+            "text": "Webcam",
+            "link": "/components/miko/webcam"
+          }
+        ]
+      },
+      {
+        "text": "Charts",
+        "items": [
+          {
+            "text": "Overview",
+            "link": "/components/charts/"
           },
           {
-            "text": "Card",
-            "link": "/components/ionic/card"
+            "text": "Cartesian",
+            "link": "/components/charts/cartesian"
           },
           {
-            "text": "Checkbox",
-            "link": "/components/ionic/checkbox"
+            "text": "GeoMap",
+            "link": "/components/charts/geo-map"
           },
           {
-            "text": "Chip",
-            "link": "/components/ionic/chip"
+            "text": "Pie",
+            "link": "/components/charts/pie"
           },
           {
-            "text": "Content",
-            "link": "/components/ionic/content"
-          },
-          {
-            "text": "Datetime",
-            "link": "/components/ionic/datetime"
-          },
-          {
-            "text": "Floating Action Button",
-            "link": "/components/ionic/fab"
-          },
-          {
-            "text": "Footer",
-            "link": "/components/ionic/footer"
-          },
-          {
-            "text": "Grid",
-            "link": "/components/ionic/grid"
-          },
-          {
-            "text": "Header",
-            "link": "/components/ionic/header"
-          },
-          {
-            "text": "Icon",
-            "link": "/components/ionic/icon"
-          },
-          {
-            "text": "Infinite Scroll",
-            "link": "/components/ionic/infinite-scroll"
-          },
-          {
-            "text": "Input",
-            "link": "/components/ionic/input"
-          },
-          {
-            "text": "Input OTP",
-            "link": "/components/ionic/input-otp"
-          },
-          {
-            "text": "Item",
-            "link": "/components/ionic/item"
-          },
-          {
-            "text": "Label",
-            "link": "/components/ionic/label"
-          },
-          {
-            "text": "List",
-            "link": "/components/ionic/list"
-          },
-          {
-            "text": "Loading",
-            "link": "/components/ionic/loading"
-          },
-          {
-            "text": "Menu",
-            "link": "/components/ionic/menu"
-          },
-          {
-            "text": "Modal",
-            "link": "/components/ionic/modal"
-          },
-          {
-            "text": "Note",
-            "link": "/components/ionic/note"
-          },
-          {
-            "text": "Picker",
-            "link": "/components/ionic/picker"
-          },
-          {
-            "text": "Popover",
-            "link": "/components/ionic/popover"
-          },
-          {
-            "text": "Progress Bar",
-            "link": "/components/ionic/progress-bar"
-          },
-          {
-            "text": "Radio",
-            "link": "/components/ionic/radio"
-          },
-          {
-            "text": "Range",
-            "link": "/components/ionic/range"
-          },
-          {
-            "text": "Refresher",
-            "link": "/components/ionic/refresher"
-          },
-          {
-            "text": "Reorder",
-            "link": "/components/ionic/reorder"
-          },
-          {
-            "text": "Searchbar",
-            "link": "/components/ionic/searchbar"
-          },
-          {
-            "text": "Segment",
-            "link": "/components/ionic/segment"
-          },
-          {
-            "text": "Select",
-            "link": "/components/ionic/select"
-          },
-          {
-            "text": "Skeleton Text",
-            "link": "/components/ionic/skeleton-text"
-          },
-          {
-            "text": "Slides",
-            "link": "/components/ionic/slides"
-          },
-          {
-            "text": "Spinner",
-            "link": "/components/ionic/spinner"
-          },
-          {
-            "text": "Tabs",
-            "link": "/components/ionic/tabs"
-          },
-          {
-            "text": "Text",
-            "link": "/components/ionic/text"
-          },
-          {
-            "text": "Textarea",
-            "link": "/components/ionic/textarea"
-          },
-          {
-            "text": "Thumbnail",
-            "link": "/components/ionic/thumbnail"
-          },
-          {
-            "text": "Title",
-            "link": "/components/ionic/title"
-          },
-          {
-            "text": "Toast",
-            "link": "/components/ionic/toast"
-          },
-          {
-            "text": "Toggle",
-            "link": "/components/ionic/toggle"
-          },
-          {
-            "text": "Toolbar",
-            "link": "/components/ionic/toolbar"
+            "text": "Polar",
+            "link": "/components/charts/polar"
           }
         ]
       },
@@ -402,22 +468,6 @@
           {
             "text": "Component Libraries",
             "link": "/components/"
-          },
-          {
-            "text": "Charts",
-            "link": "/components/charts"
-          },
-          {
-            "text": "Network Camera",
-            "link": "/components/webcam"
-          },
-          {
-            "text": "Remote Desktop (VNC)",
-            "link": "/components/vnc"
-          },
-          {
-            "text": "Book and Comic Readers",
-            "link": "/components/reader"
           },
           {
             "text": "MCP Server",

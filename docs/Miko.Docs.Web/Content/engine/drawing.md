@@ -79,7 +79,7 @@ Both wrap native objects: create them once and reuse them across frames, change 
 properties between draws, and dispose them when you are done. `Transform(a, b, c, d, e, f)`
 concatenates an affine matrix to the current transform (the SVG / Canvas layout), and
 `ClipBounds` reports the current clip in the current coordinates, for example to lay a gradient
-across the area being drawn. [Charts](../components/charts.md) are drawn with exactly these.
+across the area being drawn. [Charts](../components/charts/index.md) are drawn with exactly these.
 
 - **Coordinates** are logical pixels. The host has already applied the device density;
   `context.DeviceScale` reports it, which helps when choosing a bitmap resolution.

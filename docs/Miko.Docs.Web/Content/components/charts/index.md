@@ -4,7 +4,7 @@
 step, financial (candlesticks), box, heat, pie, doughnut, gauge, polar (radar) and geographic
 heat maps. It is a port of [LiveCharts2](https://livecharts.dev) (MIT): the chart engine is
 LiveCharts' own, and the drawing goes through Miko's rendering abstractions
-([Custom Drawing](../engine/drawing.md)) instead of SkiaSharp, so charts render on every Miko
+([Custom Drawing](../../engine/drawing.md)) instead of SkiaSharp, so charts render on every Miko
 platform and use Miko's text pipeline (font fallback, right-to-left text, complex scripts).
 
 ## Setup
@@ -26,6 +26,8 @@ Then import the namespaces in `_Imports.razor`:
 
 ```razor
 @using Miko.Charts
+@using Miko.Common
+@using Miko.Styling
 @using LiveChartsCore
 @using LiveChartsCore.Defaults
 @using LiveChartsCore.Measure
@@ -45,85 +47,54 @@ builder.Services.AddMikoCharts(options =>
 ```
 
 LiveCharts keeps its settings per process, so the theme and font apply to every chart. Register
-custom fonts with `FontManager` before the first chart renders ([Fonts & Text](../guide/fonts.md)).
+custom fonts with `FontManager` before the first chart renders ([Fonts & Text](../../guide/fonts.md)).
 
 ## Components
 
 | Component | Draws | Main parameters |
 | --- | --- | --- |
-| `CartesianChart` | Series on x and y axes | `Series`, `XAxes`, `YAxes`, `Sections`, `ZoomMode`, `FindingStrategy` |
-| `PieChart` | Pie, doughnut and gauge series | `Series`, `InitialRotation`, `MaxAngle`, `MinValue`, `MaxValue`, `IsClockwise` |
-| `PolarChart` | Series on an angle and a radius axis | `Series`, `AngleAxes`, `RadiusAxes`, `TotalAngle`, `InnerRadius`, `InitialRotation` |
-| `GeoMap` | A world map with lands colored by value | `Series`, `ActiveMap`, `MapProjection`, `Stroke`, `Fill` |
+| [`CartesianChart`](./cartesian.md) | Series on x and y axes | `Series`, `XAxes`, `YAxes`, `Sections`, `ZoomMode`, `FindingStrategy` |
+| [`PieChart`](./pie.md) | Pie, doughnut and gauge series | `Series`, `InitialRotation`, `MaxAngle`, `MinValue`, `MaxValue`, `IsClockwise` |
+| [`PolarChart`](./polar.md) | Series on an angle and a radius axis | `Series`, `AngleAxes`, `RadiusAxes`, `TotalAngle`, `InnerRadius`, `InitialRotation` |
+| [`GeoMap`](./geo-map.md) | A world map with lands colored by value | `Series`, `ActiveMap`, `MapProjection`, `Stroke`, `Fill` |
 
-Every chart (not `GeoMap`) also takes `Title`, `VisualElements`, `LegendPosition`,
-`TooltipPosition`, `Legend`, `Tooltip`, the legend and tooltip paints, `DrawMargin`,
-`AnimationsSpeed`, `EasingFunction`, `ChartTheme` and `Background`, and raises
-`DataPointerDown`, `HoveredPointsChanged` and `UpdateFinished`.
+## Shared chart parameters
+
+`CartesianChart`, `PieChart`, and `PolarChart` share the parameters below. Each component page covers its axes or geometry. [GeoMap](./geo-map.md#parameters) has its own parameter set.
+
+| Parameter | Type | Default | Use |
+| --- | --- | --- | --- |
+| `Series` | `IEnumerable<ISeries>?` | `null` | Series to plot, in drawing order. The series type must match the chart. |
+| `VisualElements` | `IEnumerable<IChartElement>?` | `null` | Additional chart elements such as labels, shapes, or needles. |
+| `Title` | `IChartElement?` | `null` | Visual element for the title, for example a LabelVisual. |
+| `LegendPosition` | `LegendPosition` | `Hidden` | Position of the series legend. Choose Top or Right to show series names. |
+| `TooltipPosition` | `TooltipPosition` | `Auto` | Position of the tooltip. Hidden disables it. |
+| `Legend` | `IChartLegend?` | `null` | Supplies a custom legend implementation. Initially the view uses its default legend. |
+| `Tooltip` | `IChartTooltip?` | `null` | Supplies a custom tooltip implementation. Initially the view uses its default tooltip. |
+| `LegendTextPaint` | `Paint?` | `null` | Paint for legend labels. Uses the theme when omitted. |
+| `LegendBackgroundPaint` | `Paint?` | `null` | Paint for the legend panel. Uses the theme when omitted. |
+| `TooltipTextPaint` | `Paint?` | `null` | Paint for tooltip labels. Uses the theme when omitted. |
+| `TooltipBackgroundPaint` | `Paint?` | `null` | Paint for the tooltip panel. Uses the theme when omitted. |
+| `DrawMargin` | `LiveChartsCore.Measure.Margin?` | `null` | Space around the plot. Automatic sizing accounts for axes and legend. |
+| `AnimationsSpeed` | `TimeSpan?` | `null` | Transition duration. Falls back to the registered chart options and then the global settings. |
+| `EasingFunction` | `Func<float, float>?` | `global setting` | Transition easing curve. Set to null to disable animations. |
+| `ChartTheme` | `Theme?` | `null` | LiveCharts theme for this chart. When omitted the chart follows the global theme. |
+| `Background` | `Color` | `Transparent` | Color behind the plot, expressed as a Miko color. |
+| `Class` | `string?` | `null` | Appends classes to the miko-chart canvas. |
+| `Style` | `Style?` | `null` | Inline style for the chart canvas, including width and height. |
+| `DataPointerDown` | `EventCallback<IEnumerable<ChartPoint>>` | `unset` | Receives the hit points when the pointer goes down on plotted data. |
+| `HoveredPointsChanged` | `EventCallback<ChartHoverChange>` | `unset` | Reports changes to the set of points under the pointer. |
+| `UpdateFinished` | `EventCallback` | `unset` | Runs after a chart update has been measured. |
+
+Legend and tooltip positions in the table are the initial library defaults. An app that configures `LiveCharts.DefaultSettings` can change them. Set `DarkTheme` during [registration](#setup) for dark axis, legend, and tooltip colors. Set `Background` for the actual canvas surface. To customize a single series, supply its `Fill` or `Stroke` as shown under [Paints](#paints).
 
 A chart fills the width of its parent and is 300 pixels high. Size it with `Style` or `Class`:
 
 ```razor
 <CartesianChart Series="@_series" Style="@(new Style { Height = Length.Px(220) })" />
-```
-
-## A line chart
-
-```razor
-<CartesianChart Series="@_series" XAxes="@_xAxes" LegendPosition="LegendPosition.Top" />
 
 @code {
-    private readonly ISeries[] _series =
-    [
-        new ColumnSeries<double>([42, 55, 61, 48, 70, 82]) { Name = "Revenue" },
-        new LineSeries<double>([38, 41, 52, 50, 60, 74]) { Name = "Target", Fill = null },
-    ];
-
-    private readonly Axis[] _xAxes = [new Axis { Labels = ["Jan", "Feb", "Mar", "Apr", "May", "Jun"] }];
-}
-```
-
-Series and axes are LiveCharts objects: `LineSeries<T>`, `ColumnSeries<T>`, `RowSeries<T>`,
-`ScatterSeries<T>`, `StepLineSeries<T>`, `StackedAreaSeries<T>`, `StackedColumnSeries<T>`,
-`StackedRowSeries<T>`, `StackedStepAreaSeries<T>`, `CandlesticksSeries<T>`, `BoxSeries<T>`,
-`HeatSeries<T>`, `PieSeries<T>`, `PolarLineSeries<T>`, `HeatLandSeries`, and `Axis`,
-`DateTimeAxis`, `TimeSpanAxis`, `LogaritmicAxis`, `PolarAxis`. Their properties are the ones
-documented by LiveCharts, so the [LiveCharts samples](https://livecharts.dev/docs/blazor/2.0.0/samples.lines.basic)
-apply: replace `LiveChartsCore.SkiaSharpView` with `LiveChartsCore.MikoView` and `SKColor` with
-`LvcColor`.
-
-## Pie, doughnut and gauge
-
-```razor
-<PieChart Series="@_slices" LegendPosition="LegendPosition.Right" />
-
-@code {
-    private readonly ISeries[] _slices =
-    [
-        new PieSeries<double>([42]) { Name = "Desktop", InnerRadius = 50 },
-        new PieSeries<double>([33]) { Name = "Android", InnerRadius = 50 },
-        new PieSeries<double>([25]) { Name = "iOS", InnerRadius = 50 },
-    ];
-}
-```
-
-`InnerRadius` turns a pie into a doughnut. A gauge is a pie of one value over a maximum;
-`GaugeGenerator` (in `LiveChartsCore.MikoView.Extensions`) builds the value and the background
-series:
-
-```razor
-<PieChart Series="@_gauge" InitialRotation="135" MaxAngle="270" MinValue="0" MaxValue="100" />
-
-@code {
-    private readonly ObservableValue _load = new(64);
-    private PieSeries<ObservableValue>[] _gauge = null!;
-
-    protected override void OnInitialized()
-    {
-        _gauge = GaugeGenerator.BuildSolidGauge(
-            new GaugeItem(_load, s => { s.InnerRadius = 60; s.DataLabelsPosition = PolarLabelsPosition.ChartCenter; }),
-            new GaugeItem(GaugeItem.Background, s => s.InnerRadius = 60));
-    }
+    private readonly ISeries[] _series = [new ColumnSeries<double>([12, 18, 15])];
 }
 ```
 
@@ -176,45 +147,6 @@ new LineSeries<double>(values)
 new Axis { LabelsPaint = new SolidColorPaint(new LvcColor(90, 90, 90)) { FontFamily = "Courier New" } };
 ```
 
-## Interaction
-
-- **Tooltips** show the points under the pointer, on hover with a mouse and on press with touch.
-  `TooltipPosition="TooltipPosition.Hidden"` turns them off; `FindingStrategy` chooses which
-  points a cartesian chart reports.
-- **Clicks**: `DataPointerDown` receives the points under the pointer.
-- **Panning**: with a `ZoomMode` that includes panning (`ZoomAndPanMode.X`, `Y`, `Both`), a drag
-  pans the axes. A drag with the secondary mouse button draws a zoom section.
-- **Zooming**: Miko has no wheel event yet, so the wheel does not zoom. Call
-  `CartesianChart.Zoom(ZoomDirection.ZoomIn)` from a button, through an `@ref`.
-
-```razor
-<CartesianChart @ref="_chart" Series="@_series" ZoomMode="ZoomAndPanMode.X" />
-<button @onclick="() => _chart?.Zoom(ZoomDirection.ZoomIn)">Zoom in</button>
-
-@code {
-    private CartesianChart? _chart;
-}
-```
-
-## Maps
-
-```razor
-<GeoMap Series="@_heat" />
-
-@code {
-    private readonly HeatLandSeries[] _heat =
-    [
-        new HeatLandSeries
-        {
-            Lands = [new HeatLand { Name = "chn", Value = 12 }, new HeatLand { Name = "usa", Value = 9 }],
-        },
-    ];
-}
-```
-
-Lands are named by their ISO 3166-1 alpha-3 code. The world map is bundled; `Maps.GetMapFromStreamReader`
-loads another GeoJSON map. A drag pans the map.
-
 ## Rendering a chart to an image
 
 `InMemoryCartesianChart`, `InMemoryPieChart` and `InMemoryPolarChart` (in
@@ -240,6 +172,6 @@ chart.SaveImage("chart.png");                // or: using var surface = chart.Ge
   an `SKPath` uses `Miko.Graphics.GraphicsPath` instead.
 - There is no XAML: the chart properties are component parameters, and LiveCharts' commands
   (`DataPointerDownCommand` …) are `EventCallback` parameters.
-- The wheel does not zoom (see [Interaction](#interaction)).
+- The wheel does not zoom (see [Cartesian interaction](./cartesian.md#interaction)).
 
 `Miko.Charts` is a preview package: its API may change before 1.0.

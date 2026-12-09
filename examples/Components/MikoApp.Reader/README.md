@@ -42,4 +42,4 @@ dotnet test tests/Miko.Components.Tests/Miko.Components.Tests.csproj --filter Fu
 
 `--verify` 不打开窗口，使用真实引擎在带安全区的 390 × 844 手机视口执行点击、书架往返、设置和目录导航，并输出 `shelf.png`、`book.png`、`book-controls.png`、`book-settings.png`、`book-appearance.png`、`book-dark.png`、`book-contents.png`、`comic.png`、`comic-settings.png`、`comic-zoom.png` 和 `shelf-desktop.png`。
 
-数据源接口、支持格式与限制见 [阅读器文档](../../../docs/Miko.Docs.Web/Content/components/reader.md)。
+数据源接口、支持格式与限制见 [阅读器文档](../../../docs/Miko.Docs.Web/Content/components/miko/reader.md)。

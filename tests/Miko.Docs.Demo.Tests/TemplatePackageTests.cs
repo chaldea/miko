@@ -107,11 +107,31 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
             .ShouldBeEmpty();
     }
 
+    private static readonly Dictionary<string, (string Entry, string Config)> AgentFiles = new()
+    {
+        ["claude"] = ("CLAUDE.md", ".claude/skills/miko/SKILL.md"),
+        ["codex"] = ("AGENTS.md", ".codex/config.md"),
+        ["cursor"] = ("AGENTS.md", ".cursor/rules/miko.mdc"),
+        ["opencode"] = ("AGENTS.md", ".opencode/skills/miko/SKILL.md"),
+        ["pi"] = ("AGENTS.md", ".pi/skills/miko/SKILL.md"),
+        ["kimi"] = ("AGENTS.md", ".kimi-code/skills/miko/SKILL.md"),
+        ["qwen"] = ("QWEN.md", ".qwen/skills/miko/SKILL.md"),
+        ["gemini"] = ("GEMINI.md", ".gemini/skills/miko/SKILL.md"),
+        ["grok"] = ("AGENTS.md", ".grok/skills/miko/SKILL.md"),
+        ["copilot"] = ("AGENTS.md", ".github/copilot-instructions.md"),
+    };
+
+    public static TheoryData<string, string> AgentTemplates()
+    {
+        var cases = new TheoryData<string, string>();
+        foreach (var template in new[] { "miko-razor", "miko-multiplatform" })
+        foreach (var agent in AgentFiles.Keys)
+            cases.Add(template, agent);
+        return cases;
+    }
+
     [Theory]
-    [InlineData("miko-razor", "claude")]
-    [InlineData("miko-razor", "codex")]
-    [InlineData("miko-razor", "cursor")]
-    [InlineData("miko-multiplatform", "claude")]
+    [MemberData(nameof(AgentTemplates))]
     public void Should_scaffold_complete_agent_reference(string template, string agent)
     {
         var app = fixture.Scaffold(template, agent);
@@ -129,13 +149,12 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
         Directory.EnumerateFiles(Path.Combine(app, ".miko"), "*.razor", SearchOption.AllDirectories).ShouldBeEmpty(
             "doc examples must not ship: the app would compile them");
 
-        var entry = agent switch
-        {
-            "claude" => "CLAUDE.md",
-            "codex" => "AGENTS.md",
-            _ => Path.Combine(".cursor", "rules", "miko.mdc"),
-        };
-        File.Exists(Path.Combine(app, entry)).ShouldBeTrue();
+        var (entry, config) = AgentFiles[agent];
+        foreach (var path in AgentFiles.Values.SelectMany(files => new[] { files.Entry, files.Config }).Distinct())
+            File.Exists(Path.Combine(app, path)).ShouldBe(path == entry || path == config, path);
+
+        File.ReadAllText(Path.Combine(app, entry)).ShouldContain(".miko/llms.txt");
+        File.ReadAllText(Path.Combine(app, config)).ShouldContain(".miko/llms.txt");
 
         // Every relative link in every shipped Markdown file resolves inside the app.
         var broken = new List<string>();
@@ -277,13 +296,19 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
         program.Contains("using Miko.McpServer;").ShouldBe(expected);
     }
 
-    [Fact]
-    public void Should_not_scaffold_agent_files_by_default()
+    [Theory]
+    [InlineData("miko-razor")]
+    [InlineData("miko-multiplatform")]
+    public void Should_not_scaffold_agent_files_by_default(string template)
     {
-        var app = fixture.Scaffold("miko-razor", "none");
+        var app = fixture.ScaffoldNamed(template, "DefaultApp");
 
         Directory.Exists(Path.Combine(app, ".miko")).ShouldBeFalse();
-        File.Exists(Path.Combine(app, "CLAUDE.md")).ShouldBeFalse();
-        File.Exists(Path.Combine(app, "AGENTS.md")).ShouldBeFalse();
+        foreach (var (entry, config) in AgentFiles.Values)
+        {
+            File.Exists(Path.Combine(app, entry)).ShouldBeFalse(entry);
+            File.Exists(Path.Combine(app, config)).ShouldBeFalse(config);
+        }
+        File.Exists(Path.Combine(app, ".mcp.json")).ShouldBeFalse();
     }
 }
