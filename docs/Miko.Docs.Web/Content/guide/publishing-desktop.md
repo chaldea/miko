@@ -29,6 +29,43 @@ dotnet publish MyApp.Desktop.csproj -c Release -r linux-x64 --self-contained
 
 The output includes the .NET runtime. No installation required on the target machine.
 
+## Installers and archives
+
+Add the build-time `Miko.Packaging` package to the desktop executable project.
+
+```bash
+dotnet add MyApp.Desktop.csproj package Miko.Packaging --prerelease
+```
+
+Publishing runs the packager after the app is published. It selects a format from the target runtime identifier (RID). When you omit the RID, it uses the SDK host RID.
+
+| Target RID | Default | Available formats |
+| --- | --- | --- |
+| `win-x64`, `win-arm64` | MSI | `msi`, `zip` |
+| `osx-x64`, `osx-arm64` | DMG | `dmg`, `pkg` |
+| `linux-x64`, `linux-arm64` | DEB | `deb`, `rpm`, `tar.gz` |
+
+```bash
+dotnet publish MyApp.Desktop.csproj -c Release -r win-x64 --self-contained true
+dotnet publish MyApp.Desktop.csproj -c Release -r osx-arm64 --self-contained true
+dotnet publish MyApp.Desktop.csproj -c Release -r linux-x64 --self-contained true -p:MikoPackageFormats=rpm
+```
+
+Look for `<AssemblyName>-<Version>-<RID>.<format>` under `bin/Release/net11.0/<RID>/packages/`, beside `publish/`. Set `MikoPackageOutputDirectory` to place the packages elsewhere outside the publish tree. The packages include the published apphost, dependencies, and assets. A framework-dependent publish still requires the matching runtime on the target machine.
+
+To generate multiple formats, set `MikoPackageFormats` in the desktop project. For Linux, you can also set package dependencies and an application identifier.
+
+```xml
+<PropertyGroup Condition="'$(RuntimeIdentifier)' == 'linux-x64'">
+  <MikoPackageFormats>deb;rpm;tar.gz</MikoPackageFormats>
+  <MikoPackageId>org.example.myapp</MikoPackageId>
+  <MikoDebDepends>libc6</MikoDebDepends>
+  <MikoRpmRequires>glibc</MikoRpmRequires>
+</PropertyGroup>
+```
+
+MSI installs into Program Files, DEB and RPM install into `/opt/<MikoPackageId>`, and PKG installs an app bundle into `/Applications`. The DMG contains a PKG installer. ZIP and tar.gz preserve the publish directory layout. The generated installers are unsigned. A custom MSBuild signing target can run with `AfterTargets="MikoPackageDesktop"` and consume the files in `@(MikoDesktopPackage)`.
+
 ## Platform-specific notes
 
 ### Windows
@@ -39,7 +76,7 @@ Both templates include `app.ico` (the Miko icon at 16–256 pixels), embedded in
 
 ### macOS
 
-The output is a native Mach-O executable. For a proper `.app` bundle:
+The output is a native Mach-O executable. To assemble an `.app` bundle by hand:
 
 1. Create `MyApp.app/Contents/MacOS/` and `MyApp.app/Contents/Resources/`
 2. Copy the published executable and DLLs into `MacOS/`
@@ -90,7 +127,7 @@ The templates reference them only from the Simulator head project, which is not 
 
 For end users, distribute:
 
-- The Desktop startup project published as shown above (framework-dependent or self-contained)
+- The installer or archive from `packages/`, or the full `publish/` directory
 - **Do not** include the Simulator project or MCP server in distributed builds
 
 Release builds of the Desktop head do not reference DevTools (the `Condition` shown above), so nothing has to be removed by hand.

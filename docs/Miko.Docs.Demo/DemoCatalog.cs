@@ -234,7 +234,7 @@ public static class DemoCatalog
         string description,
         Dictionary<string, object?>? preset = null,
         DemoScene[]? scenes = null) where T : ComponentBase, new()
-        => DemoDescriptorFactory.For<T>(id, DemoCategory.Charts, description, "components/charts.md",
+        => DemoDescriptorFactory.For<T>(id, DemoCategory.Charts, description, "components/charts/index.md",
             title: title, scenes: scenes, presetParameters: preset, showMode: false);
 
     private static DemoDescriptor Component<[DynamicallyAccessedMembers(DemoDescriptor.ComponentActivation)] T>(

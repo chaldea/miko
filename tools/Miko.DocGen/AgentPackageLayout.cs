@@ -17,11 +17,9 @@ public static class AgentPackageLayout
     public static readonly IReadOnlyList<string> ExcludedAgentFiles = ["README.md"];
 
     /// <summary>
-    /// Pages under <c>docs/Miko.Docs.Web/Content/</c> that do not ship: the documentation landing page (hero layout, no
-    /// content) and the Ionic theming design notes (implementation detail; the usage lives in
-    /// <c>components/ionic/theming.md</c>).
+    /// The documentation landing page uses the site-only hero layout.
     /// </summary>
-    public static readonly IReadOnlyList<string> ExcludedDocs = ["index.md", "ionic-theme.md"];
+    public static readonly IReadOnlyList<string> ExcludedDocs = ["index.md"];
 
     /// <summary>The shipped files: app-relative path → repo-relative path, '/'-separated.</summary>
     public static IReadOnlyDictionary<string, string> Files(string repoRoot)

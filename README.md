@@ -203,13 +203,12 @@ with the `--agent` option and the agent gets everything it needs to write and de
 dotnet new miko-multiplatform --layout=tabs --agent claude -o MyApp
 ```
 
-`--agent` accepts `claude`, `codex`, or `cursor` (default `none`). Each scaffolds two things:
+`--agent` accepts `claude`, `codex`, `cursor`, `opencode`, `pi`, `kimi`, `qwen`, `gemini`,
+`grok`, or `copilot`. The default is `none`.
 
-**1. The Miko docs, for the agent.** `.miko/` holds the rules an agent must follow, an
-`llms.txt` index, and the complete Miko documentation of the version the app was created with —
-including a page per Ionic component with every parameter, event, slot, and theme token —
-plus the matching assistant config (`.claude/` + `CLAUDE.md`, `.codex/` + `AGENTS.md`, or
-`.cursor/`). The agent knows Miko's constraints — typed C# styles, the real element and
+**1. The Miko docs, for the agent.** `.miko/` holds the project rules, an `llms.txt` index,
+and the complete Miko documentation for the template version. The template also generates the
+selected assistant's project rules file and configuration directory. The agent knows Miko's constraints — typed C# styles, the real element and
 attribute set, the exact component APIs — before it writes UI.
 
 **2. A live MCP debug server.** The simulator head exposes the running app over the

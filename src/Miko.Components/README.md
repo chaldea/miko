@@ -107,7 +107,7 @@ builder.Services.AddMikoWebcam(o => { o.AppKey = "…"; o.AppSecret = "…"; });
 <MikoWebcam Device="@(WebcamDevice.ParseEzopen("ezopen://VERIFYCODE@open.ys7.com/SERIAL/1.live", out _))" Texts="@WebcamTexts.Chinese" />
 ```
 
-The picture streams straight from the camera on the local network over RTSP (user `admin`, the verification code as password) and is decoded by the platform (VideoToolbox on macOS / iOS, MediaCodec on Android), with no Ezviz native SDK. The paid cloud HLS relay is used only with `EnableCloudRelay`. `AddMikoRtsp()` makes any `<video src="rtsp://…">` play. See [Network Camera](../../docs/components/webcam.md) and [design](Webcam/DESIGN.md).
+The picture streams straight from the camera on the local network over RTSP (user `admin`, the verification code as password) and is decoded by the platform (VideoToolbox on macOS / iOS, MediaCodec on Android), with no Ezviz native SDK. The paid cloud HLS relay is used only with `EnableCloudRelay`. `AddMikoRtsp()` makes any `<video src="rtsp://…">` play. See [Network Camera](../../docs/Miko.Docs.Web/Content/components/miko/webcam.md) and [design](Webcam/DESIGN.md).
 
 ## Remote Desktop (VNC)
 
@@ -117,7 +117,7 @@ The picture streams straight from the camera on the local network over RTSP (use
 <MikoVnc Host="192.168.1.20" Texts="@VncTexts.Chinese" />
 ```
 
-The protocol is managed code (`VncClient`): RFB 3.3–3.8; None, VNC and Tight security; Raw, CopyRect, RRE, Hextile, Zlib, ZRLE and Tight with JPEG. zlib and DES are managed too, with no native package. See [Remote Desktop](../../docs/components/vnc.md) and [design](Vnc/DESIGN.md).
+The protocol is managed code (`VncClient`): RFB 3.3–3.8; None, VNC and Tight security; Raw, CopyRect, RRE, Hextile, Zlib, ZRLE and Tight with JPEG. zlib and DES are managed too, with no native package. See [Remote Desktop](../../docs/Miko.Docs.Web/Content/components/miko/vnc.md) and [design](Vnc/DESIGN.md).
 
 ## Book and Comic Readers
 
@@ -134,7 +134,7 @@ Books support typography, page margins, themes, eye care, measured pagination an
 
 The [reader example](../../examples/Components/MikoApp.Reader/README.md) provides a shared bookshelf with Desktop, Android and iOS launch projects. Selecting an ebook or comic opens the matching reader with built-in settings; returning to the shelf retains its settings and chapter/page index for the session.
 
-EPUB currently reflows chapter text without publication CSS or illustrations. PDFs preserve original pages by default, including scans; `ReaderFileOptions.ReflowPdf` enables extracted text and adjustable typography, without OCR. See [readers](../../docs/Miko.Docs.Web/Content/components/reader.md), [design](Reader/DESIGN.md) and [examples](../../examples/Components/README.md).
+EPUB currently reflows chapter text without publication CSS or illustrations. PDFs preserve original pages by default, including scans; `ReaderFileOptions.ReflowPdf` enables extracted text and adjustable typography, without OCR. See [readers](../../docs/Miko.Docs.Web/Content/components/miko/reader.md), [design](Reader/DESIGN.md) and [examples](../../examples/Components/README.md).
 
 ## Platform Backends
 

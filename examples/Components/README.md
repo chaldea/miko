@@ -10,7 +10,7 @@ dotnet build examples/Components/MikoApp.Reader.Android -t:Run
 dotnet build examples/Components/MikoApp.Reader.iOS -t:Run -r iossimulator-arm64
 ```
 
-Mobile commands require the matching workload/SDK and emulator or device; iOS also requires macOS/Xcode. `--verify` exercises shelf navigation and settings using real touch events, then writes phone and desktop screenshots without a window. See the [sample README](MikoApp.Reader/README.md) for launch details and [reader documentation](../../docs/Miko.Docs.Web/Content/components/reader.md) for provider APIs, settings and format limitations.
+Mobile commands require the matching workload/SDK and emulator or device; iOS also requires macOS/Xcode. `--verify` exercises shelf navigation and settings using real touch events, then writes phone and desktop screenshots without a window. See the [sample README](MikoApp.Reader/README.md) for launch details and [reader documentation](../../docs/Miko.Docs.Web/Content/components/miko/reader.md) for provider APIs, settings and format limitations.
 
 # Player Examples
 

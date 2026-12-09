@@ -68,15 +68,19 @@
       "defaultValue": "none",
       "choices": [
         { "choice": "none",   "description": "No agent config (default)." },
-        { "choice": "claude", "description": "Claude Code: .claude/, .miko/ docs, CLAUDE.md." },
-        { "choice": "codex",  "description": "Codex: .codex/, .miko/ docs, AGENTS.md." },
-        { "choice": "cursor", "description": "Cursor: .cursor/, .miko/ docs." }
+        { "choice": "claude", "description": "Claude Code: .claude/, CLAUDE.md, .miko/ docs." },
+        { "choice": "codex", "description": "Codex: .codex/, AGENTS.md, .miko/ docs." },
+        { "choice": "cursor", "description": "Cursor: .cursor/, AGENTS.md, .miko/ docs." },
+        { "choice": "opencode", "description": "OpenCode: .opencode/, AGENTS.md, .miko/ docs." },
+        { "choice": "pi", "description": "Pi: .pi/, AGENTS.md, .miko/ docs." },
+        { "choice": "kimi", "description": "Kimi Code: .kimi-code/, AGENTS.md, .miko/ docs." },
+        { "choice": "qwen", "description": "Qwen Code: .qwen/, QWEN.md, .miko/ docs." },
+        { "choice": "gemini", "description": "Gemini CLI: .gemini/, GEMINI.md, .miko/ docs." },
+        { "choice": "grok", "description": "Grok Build: .grok/, AGENTS.md, .miko/ docs." },
+        { "choice": "copilot", "description": "GitHub Copilot: .github/, AGENTS.md, .miko/ docs." }
       ]
     },
-    "agentNone":   { "type": "computed", "value": "(agent == \"none\")" },
-    "agentClaude": { "type": "computed", "value": "(agent == \"claude\")" },
-    "agentCodex":  { "type": "computed", "value": "(agent == \"codex\")" },
-    "agentCursor": { "type": "computed", "value": "(agent == \"cursor\")" }
+    "agentNone":   { "type": "computed", "value": "(agent == \"none\")" }
   },
   "sources": [
     {
@@ -101,26 +105,51 @@
         },
         {
           "condition": "(agentNone)",
-          "exclude": [
-            ".miko/**",
-            ".claude/**",
-            ".codex/**",
-            ".cursor/**",
-            "CLAUDE.md",
-            "AGENTS.md"
-          ]
+          "exclude": [ ".miko/**" ]
         },
         {
-          "condition": "(!agentClaude)",
+          "condition": "(agent != \"claude\")",
           "exclude": [ ".claude/**", "CLAUDE.md" ]
         },
         {
-          "condition": "(!agentCodex)",
-          "exclude": [ ".codex/**", "AGENTS.md" ]
+          "condition": "(agent != \"codex\")",
+          "exclude": [ ".codex/**" ]
         },
         {
-          "condition": "(!agentCursor)",
+          "condition": "(agent != \"cursor\")",
           "exclude": [ ".cursor/**" ]
+        },
+        {
+          "condition": "(agent != \"opencode\")",
+          "exclude": [ ".opencode/**" ]
+        },
+        {
+          "condition": "(agent != \"pi\")",
+          "exclude": [ ".pi/**" ]
+        },
+        {
+          "condition": "(agent != \"kimi\")",
+          "exclude": [ ".kimi-code/**" ]
+        },
+        {
+          "condition": "(agent != \"qwen\")",
+          "exclude": [ ".qwen/**", "QWEN.md" ]
+        },
+        {
+          "condition": "(agent != \"gemini\")",
+          "exclude": [ ".gemini/**", "GEMINI.md" ]
+        },
+        {
+          "condition": "(agent != \"grok\")",
+          "exclude": [ ".grok/**" ]
+        },
+        {
+          "condition": "(agent != \"copilot\")",
+          "exclude": [ ".github/copilot-instructions.md" ]
+        },
+        {
+          "condition": "(agentNone || agent == \"claude\" || agent == \"qwen\" || agent == \"gemini\")",
+          "exclude": [ "AGENTS.md" ]
         },
         {
           "condition": "(useBlank)",

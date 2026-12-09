@@ -83,6 +83,22 @@ public class TranslationTests
             Assert.Empty(requested);
             Build(next.Root, true, removeGuideLabel: true);
             Assert.Equal(new[] { "Guide" }, requested.ToArray());
+
+            requested.Clear();
+            var site = Path.Combine(next.Root, "site");
+            var removedPage = Path.Combine(next.Root, "docs", "guide.md");
+            var englishGuide = Path.Combine(site, "guide", "index.html");
+            var chineseGuide = Path.Combine(site, "zh-CN", "guide", "index.html");
+            Assert.True(File.Exists(englishGuide));
+            Assert.True(File.Exists(chineseGuide));
+
+            File.Delete(removedPage);
+            new SiteBuilder(true, server.Urls.Single(), "test").Build(next.Root, site);
+
+            Assert.Empty(requested);
+            Assert.False(File.Exists(englishGuide));
+            Assert.False(File.Exists(chineseGuide));
+            Assert.True(File.Exists(Path.Combine(site, "zh-CN", "index.html")));
         }
         finally { Environment.SetEnvironmentVariable("MIKO_DOCS_API_KEY", previous); }
     }

@@ -7,8 +7,7 @@ every page, maintained once.
 - `.miko/llms.txt` — the agent's entry point: an index (in the [llms.txt](https://llmstxt.org)
   format) of the shipped docs, with the component list generated from `docs/components/ionic/`.
 - `.miko/rules.md` — the rules every assistant gets; inlined into each entry file below.
-- `CLAUDE.md`, `AGENTS.md`, `.claude/skills/miko/SKILL.md`, `.codex/config.md`,
-  `.cursor/rules/miko.mdc` — per-assistant entry files pointing at `.miko/llms.txt`.
+- Each assistant has a project rules file and a configuration directory listed below.
 - `.claude/settings.local.json` — a Claude Code permissions preset that enables and pre-approves
   the `miko` MCP server and nothing else (shell, edit and write permissions stay the user's
   decision); `.mcp.json` — points Claude Code at the Miko MCP debug server
@@ -24,7 +23,7 @@ into both template content roots:
 | Source | Lands in the generated app at |
 | --- | --- |
 | `agent/**` (except this README) | the app root (`CLAUDE.md`, `.miko/llms.txt`, …) |
-| `docs/**/*.md` (except `index.md`, `ionic-theme.md`) | `.miko/docs/` |
+| `docs/**/*.md` (except the root `index.md`) | `.miko/docs/` |
 
 The mapping is mirrored by `tools/Miko.DocGen/AgentPackageLayout.cs`;
 `tests/Miko.Docs.Demo.Tests` packs the templates, scaffolds an app from the package, and checks that
@@ -39,10 +38,24 @@ dotnet new miko-razor --agent codex  -o MyApp
 dotnet new miko-razor --agent cursor -o MyApp
 ```
 
-`none` (default) adds nothing; `claude` adds `.claude/`, `.mcp.json`, `CLAUDE.md`; `codex` adds
-`.codex/`, `AGENTS.md`; `cursor` adds `.cursor/`. Every non-`none` value also adds `.miko/`
-(rules, index, and docs). The MCP wiring ships only with `--agent claude` on the multiplatform
-template (which has the simulator head that hosts the MCP server).
+Both templates support these values.
+
+| `--agent` | Project rules | Configuration directory |
+| --- | --- | --- |
+| `claude` | `CLAUDE.md` | `.claude/` |
+| `codex` | `AGENTS.md` | `.codex/` |
+| `cursor` | `AGENTS.md` | `.cursor/` |
+| `opencode` | `AGENTS.md` | `.opencode/` |
+| `pi` | `AGENTS.md` | `.pi/` |
+| `kimi` | `AGENTS.md` | `.kimi-code/` |
+| `qwen` | `QWEN.md` | `.qwen/` |
+| `gemini` | `GEMINI.md` | `.gemini/` |
+| `grok` | `AGENTS.md` | `.grok/` |
+| `copilot` | `AGENTS.md` | `.github/copilot-instructions.md` |
+
+Every selection in the table includes `.miko/` with the index, rules, and docs.
+The default value is `none`. With `miko-multiplatform --agent claude`, the template also
+generates the Claude Code MCP client configuration for the simulator.
 
 ## Editing
 

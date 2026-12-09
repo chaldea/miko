@@ -102,7 +102,7 @@ in the repository.
 
 ## Charts
 
-`MikoApp.Charts` is a gallery of the [chart components](./components/charts.md): a live line chart
+`MikoApp.Charts` is a gallery of the [chart components](./components/charts/index.md): a live line chart
 with panning and zoom, columns with a legend and a click handler, doughnut, gauge, stacked area,
 scatter, candlesticks, radar and a world heat map.
 

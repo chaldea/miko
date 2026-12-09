@@ -56,6 +56,7 @@ Miko renders Razor components natively with SkiaSharp. It looks like web develop
 - [Events](docs/guide/events.md): event directives, handler properties, capture / bubbling.
 - [Async & Lifecycle](docs/guide/async.md): `OnInitializedAsync`, async handlers, `EventCallback`, `StateHasChanged`.
 - [Native Capabilities](docs/guide/native.md): camera, clipboard, filesystem, geolocation, … through `Miko.Native`.
+- [Publishing Desktop Apps](docs/guide/publishing-desktop.md): publishing and creating installers or archives with `Miko.Packaging`.
 - [MCP Server](docs/mcp-server.md): inspect and drive the running simulator from an agent.
 
 ## Ionic components
@@ -117,13 +118,30 @@ Miko renders Razor components natively with SkiaSharp. It looks like web develop
 - [Toolbar](docs/components/ionic/toolbar.md): `IonToolbar` — A toolbar is a horizontal bar that holds a title, buttons, and other controls for the current screen, usually placed in an `IonHeader` or `IonFooter`.
 <!-- /miko:component-index -->
 
+## Miko Components
+
+- [Overview](docs/components/miko/index.md): package setup and component selection.
+- [Camera](docs/components/miko/camera.md): device viewfinder, preview, and still capture.
+- [Editor](docs/components/miko/editor.md): editable text, formatting, and diffs.
+- [Map](docs/components/miko/map.md): provider registration, camera binding, and markers.
+- [Player](docs/components/miko/player.md): native video playback and danmaku.
+- [Reader](docs/components/miko/reader.md): book and comic readers for local and remote content.
+- [Scanner](docs/components/miko/scanner.md): QR and barcode scanning.
+- [VNC](docs/components/miko/vnc.md): remote desktop sessions and the headless VNC client.
+- [Webcam](docs/components/miko/webcam.md): network camera providers, controls, and RTSP video.
+
+## Charts
+
+- [Overview](docs/components/charts/index.md): setup, data updates, paints, and image rendering.
+- [Cartesian](docs/components/charts/cartesian.md): line and column series, axes, and zoom.
+- [GeoMap](docs/components/charts/geo-map.md): geographic heat maps.
+- [Pie](docs/components/charts/pie.md): pie charts, doughnuts, and gauges.
+- [Polar](docs/components/charts/polar.md): radar charts and angle and radius axes.
+
 ## Engine and reference
 
 - [Pipeline Overview](docs/engine/overview.md): DOM → style → layout → paint.
 - [Using the Engine Directly](docs/engine/direct-api.md): building the element tree in C# without Razor.
 - [Custom Drawing](docs/engine/drawing.md): `IDrawingContext`, `<canvas>` painting, paths and paints, offscreen surfaces and graphics devices.
-- [Charts](docs/components/charts.md): `Miko.Charts` — `CartesianChart`, `PieChart`, `PolarChart`, `GeoMap` (LiveCharts2 port), `AddMikoCharts()`.
-- [Remote Desktop](docs/components/vnc.md): `MikoVnc` (Miko.Components) — VNC client (RFB 3.3–3.8, VNC / Tight auth, Tight / ZRLE / Hextile…), password dialog, connect form, keys bar, touch gestures; `VncClient` for headless use.
-- [Network Camera](docs/components/webcam.md): `MikoWebcam` (Miko.Components) — live picture, pan / tilt disk, snapshot / privacy / flip; `IWebcamProvider` (Ezviz built in, `AddMikoWebcam()`); `rtsp://` in `<video>` (`AddMikoRtsp()`); private protocols via `IEncodedVideoSourceFactory`.
 - [Packages](docs/packages.md): the NuGet packages and platform hosts.
 - [Examples](docs/examples.md): the sample apps in the Miko repository.
