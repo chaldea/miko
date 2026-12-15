@@ -623,6 +623,9 @@ public class RenderTreeBuilder
         {
             case "class": element.Class = value; break;
             case "id": element.Id = value; break;
+            case var attribute when Element.IsAccessibilityAttribute(attribute):
+                element.SetAccessibilityAttribute(attribute, value);
+                break;
             case "dir": element.Dir = value; break;
             case "href" when element is AnchorElement anchor:
                 anchor.Href = value; break;

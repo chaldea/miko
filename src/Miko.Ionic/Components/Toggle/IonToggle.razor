@@ -21,7 +21,7 @@
    The checked slide is a transform on .toggle-icon-wrapper (translateX = track-width - handle-width),
    with a CSS transition so the knob animates. See ToggleStyles. *@
 <div class="@ClassMapper.Class" style="@Style">
-    <label class="toggle-wrapper" @onclick="HandleClick">
+    <label class="toggle-wrapper" role="switch" aria-checked="@Checked" aria-disabled="@Disabled" @onclick="HandleClick">
         <input type="checkbox" class="toggle-native" />
         <div class="label-text-wrapper">
             @ChildContent

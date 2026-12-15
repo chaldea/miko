@@ -302,8 +302,7 @@ internal static class MikoElements
 
     /// <summary>
     /// Resolves an attribute to a typed slot on the given tag's element type, or <c>null</c> when
-    /// there is no such slot — the legacy path then handles it exactly as before, including
-    /// silently dropping attributes the runtime never supported (<c>role</c>, <c>aria-*</c>, …).
+    /// there is no such slot — the legacy path then handles it exactly as before, including accessibility attributes.
     /// </summary>
     public static Slot? GetSlot(string tagName, string attributeName)
     {
@@ -322,13 +321,12 @@ internal static class MikoElements
     }
 
     /// <summary>
-    /// Attributes that are dropped on purpose, without a diagnostic: accessibility and custom
-    /// data attributes (<c>aria-*</c>, <c>role</c>, <c>data-*</c>) are carried over verbatim when
-    /// markup is ported from HTML or Ionic, and have no rendering effect in any engine.
+    /// Dynamic accessibility attributes use the builder fallback. Custom data attributes
+    /// remain silently ignored.
     /// </summary>
-    public static bool IsSilentlyIgnoredAttribute(string attributeName)
+    public static bool UsesAttributeFallback(string attributeName)
         => attributeName != null
-        && (attributeName == "role"
+        && (attributeName is "role" or "alt" or "title" or "hidden" or "tabindex"
             || attributeName.StartsWith("aria-", StringComparison.Ordinal)
             || attributeName.StartsWith("data-", StringComparison.Ordinal));
 

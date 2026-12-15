@@ -36,10 +36,48 @@ lifetimes; Miko wraps video textures and translates media events. The host owns 
 and disposes it before releasing EGL. One surface/application per process is currently supported.
 
 The example `build.ps1` scripts wrap standard `dotnet publish` and `dotnet run` commands.
-Packages restore from NuGet; neither a sibling repository nor a local preview feed is required.
+The base host restores from NuGet. See below for testing the unreleased accessibility API.
 HAPs use the standard `bin/<configuration>/net11.0-ohos/<rid>/publish/` output directory.
 See the [Framework documentation](https://github.com/chaldea/openharmony-net/tree/master/src/OpenHarmony.Framework)
 for API and extension contracts.
+
+## Accessibility
+
+`HarmonyAccessibility` implements `OpenHarmony.Accessibility.AccessibilityNodeProvider`.
+It maps Miko snapshots to `AccessibilityNodeInfo` in physical pixels, forwards invalidations
+and routes clicks through the interaction controller. Framework handles the XComponent
+callbacks, queries, focus, events and surface teardown. Applications using Miko need no
+additional accessibility registration.
+
+The released 11.0.1 package can still build and run the base host. It lacks the managed
+provider and native exports, so that build omits virtual accessibility nodes. Replacing
+only the native library is insufficient. To try the API locally with the installed 11.0.1
+workload, build both native ABIs and pack the matching bindings and Framework. From
+the Miko checkout on macOS with PowerShell and the HarmonyOS command-line tools installed:
+
+```sh
+export OHOS_COMMAND_LINE_TOOLS="$HOME/.Huawei/command-line-tools"
+feed="$PWD/packages"
+version=11.0.4-local.$(date +%s)
+(
+  set -e
+  cd ../openharmony-net
+  pwsh -File tools/build-framework-native.ps1 \
+    -NativeSdk "$OHOS_COMMAND_LINE_TOOLS/sdk/default/openharmony/native"
+  dotnet pack src/OpenHarmony.NDK.Bindings -p:OpenHarmonyPackageVersion="$version" -o "$feed"
+  dotnet pack src/OpenHarmony.Framework -p:OpenHarmonyPackageVersion="$version" -o "$feed"
+)
+export OpenHarmonyFrameworkVersion="$version"
+dotnet test tests/Miko.HarmonyOS.Tests
+dotnet run --project examples/Ionic/IonicDemo.HarmonyOS -p:OpenHarmonyAbi=arm64-v8a
+```
+
+The repository detects a single Framework version in `packages/`. Set
+`-p:OpenHarmonyFrameworkVersion=<version>` to select another build for both the
+workload reference and desktop tests. Use a new version when repacking changed sources
+to avoid the NuGet cache. The package defines `OPENHARMONY_SURFACE_ACCESSIBILITY`
+when it supplies the API. The workload runtime and graphics assets stay at 11.0.1.
+Use `x86_64` for an x64 emulator. See the [system query checks](../../docs/ISSUE-179-validation.md).
 
 ## Dependencies and scope
 
@@ -62,7 +100,7 @@ player. Local files and HTTP(S) sources use AVPlayer; its supported discrete pla
 selected by nearest match. The current emulator retains the previous picture during a paused seek
 and shows the target frame on resume. Framework exposes the complete texture matrix; the current Miko adapter handles the tested vertical flip, not arbitrary rotation/crop transforms. Camera capture and optional `Miko.Native` services are not implemented;
 applications using `Miko.Native` can register its explicit unsupported defaults.
-IME composition/preedit, clipboard actions, accessibility and hardware keyboard shortcuts are
+IME composition/preedit, clipboard actions and hardware keyboard shortcuts are
 not yet mapped. Navigation state is recreated if the OS destroys the surface/process.
 
 See [ISSUE-170 validation](../../docs/ISSUE-170-validation.md) for device checks and the IME

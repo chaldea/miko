@@ -1,4 +1,5 @@
 <Project>
+  <Import Project="../Directory.Build.targets" />
 
   <!--
     Razor projects under examples/ compile with the in-repo Miko.Razor.Compiler instead of the Razor

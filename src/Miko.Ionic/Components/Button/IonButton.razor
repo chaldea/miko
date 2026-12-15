@@ -22,7 +22,7 @@
 <div class="@ClassMapper.Class" style="@Style">
     @if (string.IsNullOrEmpty(Href))
     {
-        <button class="button-native" @onclick="HandleClick">
+        <button class="button-native" aria-disabled="@Disabled" @onclick="HandleClick">
             <span class="button-inner">
                 @if (IconOnly is not null)
                 {
@@ -42,7 +42,7 @@
     }
     else
     {
-        <a class="button-native" href="@Href" @onclick="HandleClick">
+        <a class="button-native" href="@Href" aria-disabled="@Disabled" @onclick="HandleClick">
             <span class="button-inner">
                 @if (IconOnly is not null)
                 {

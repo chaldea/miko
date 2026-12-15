@@ -24,7 +24,7 @@ namespace Miko.Android;
 /// 引擎初始化、按像素密度缩放的渲染、动画/热重载帧推进，以及触摸输入转发。
 /// GL 上下文与帧缓冲由 <see cref="MikoGLRenderer"/> 管理（GLES 2，RGBA8888 + 8 位模板）。
 /// </summary>
-public class MikoSurfaceView : GLSurfaceView
+public partial class MikoSurfaceView : GLSurfaceView
 {
     private readonly MikoAppContext _context;
     private readonly MikoInteractionController _controller;
@@ -77,6 +77,7 @@ public class MikoSurfaceView : GLSurfaceView
 
         _context = appContext;
         _controller = appContext.Controller;
+        ImportantForAccessibility = ImportantForAccessibility.Yes;
         _inputMethod = new AndroidInputMethod(this, _controller);
         _controller.AttachInputMethod(_inputMethod);
         // Android scrolling is finger-driven, so it needs inertia the desktop wheel path does not.
@@ -460,6 +461,7 @@ public class MikoSurfaceView : GLSurfaceView
     protected override void OnAttachedToWindow()
     {
         base.OnAttachedToWindow();
+        _controller.Engine.Accessibility.Invalidated += AccessibilityInvalidated;
         if (_activity is not null && _lifecycle is null)
         {
             _lifecycle = new LifecycleCallbacks(this, _activity);
@@ -488,6 +490,7 @@ public class MikoSurfaceView : GLSurfaceView
             _backRegistry.Changed -= OnBackHandlersChanged;
             SyncBackCallback();
         }
+        _controller.Engine.Accessibility.Invalidated -= AccessibilityInvalidated;
         base.OnDetachedFromWindow();
     }
 

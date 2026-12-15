@@ -40,6 +40,18 @@ public class MikoViewController : UIViewController
         _context = context;
     }
 
+    // UIKit treats a UITextInput view as a single text editor. Host virtual elements
+    // on its parent so that keyboard support does not hide the rest of the page.
+    private sealed class AccessibilityContainer : UIView
+    {
+        internal MikoMetalView? Surface { get; set; }
+
+        [Export("accessibilityElements")]
+        public NSObject[] GetVirtualElements() => Surface?.GetMikoAccessibilityElements() ?? [];
+    }
+
+    public override void LoadView() => View = new AccessibilityContainer();
+
     public override void ViewDidLoad()
     {
         base.ViewDidLoad();
@@ -48,6 +60,11 @@ public class MikoViewController : UIViewController
         {
             AutoresizingMask = UIViewAutoresizing.FlexibleWidth | UIViewAutoresizing.FlexibleHeight
         };
+        if (View is AccessibilityContainer container)
+        {
+            container.Surface = _metalView;
+            _metalView.AccessibilityElementsHidden = true;
+        }
         View!.AddSubview(_metalView);
 
         // 把视图控制器交给 Native 能力层。服务容器在 MikoAppBuilder.Build() 时就已构建，

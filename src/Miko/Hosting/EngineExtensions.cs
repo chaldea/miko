@@ -67,6 +67,7 @@ public static class EngineExtensions
         services.TryAddSingleton<IGraphicsFactory>(SkiaGraphicsFactory.Instance);
 
         services.TryAddSingleton<MikoEngine>();
+        services.TryAddSingleton<IAccessibilityManager>(sp => sp.GetRequiredService<MikoEngine>().Accessibility);
 
         // 组件 <style> / .razor.css 编译出的样式规则（ISSUE-161），按容器（应用）一份。
         services.TryAddSingleton<ComponentStyleRegistry>();

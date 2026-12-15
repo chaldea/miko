@@ -172,6 +172,31 @@ public sealed class MikoInteractionController
     /// <summary>底层引擎，平台实现层用其进行渲染。</summary>
     public MikoEngine Engine => _engine;
 
+    /// <summary>Native accessibility queries may arrive off the render thread.</summary>
+    public AccessibilityTree GetAccessibilityTree()
+    {
+        lock (_sync) return _engine.Accessibility.GetTree();
+    }
+
+    public bool PerformAccessibilityAction(int id, bool focusOnly = false)
+    {
+        lock (_sync)
+        {
+            var manager = _engine.AccessibilityManager;
+            var node = manager.GetTree().Find(id);
+            if (node == null || node.Disabled || !(focusOnly ? node.Focusable : node.Clickable)
+                || manager.Resolve(id) is not { } target) return false;
+            _engine.ScrollIntoViewIfNeeded(target);
+            if (focusOnly) SetFocusCore(target);
+            else HandleClick(target, node.Bounds.X + node.Bounds.Width / 2,
+                node.Bounds.Y + node.Bounds.Height / 2, accessibility: true);
+            return true;
+        }
+    }
+
+    public void PostAccessibilityAction(int id, bool focusOnly = false) =>
+        _dispatcher.Post(() => PerformAccessibilityAction(id, focusOnly));
+
     /// <summary>Installs a host-specific scroll implementation.</summary>
     public void SetScrollBehavior(IScrollBehavior? behavior)
     {
@@ -957,10 +982,10 @@ public sealed class MikoInteractionController
         return Cursor.Default;
     }
 
-    private void HandleClick(Element target, float x, float y)
+    private void HandleClick(Element target, float x, float y, bool accessibility = false)
     {
         // Check if click is on an open select's dropdown area first
-        var dropdownHit = HitTestSelectDropdown(x, y);
+        var dropdownHit = accessibility ? null : HitTestSelectDropdown(x, y);
         if (dropdownHit.HasValue)
         {
             var (selectElement, optionIndex) = dropdownHit.Value;
