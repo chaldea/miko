@@ -4,6 +4,7 @@ using Miko.DevTools;
 #endif
 //+:cnd:noEmit
 using Miko.Windowing;
+using Miko.Windowing.Native;
 using MikoMultiplatformApp;
 
 namespace MikoMultiplatformApp.Desktop;
@@ -15,6 +16,7 @@ public static class Program
     {
         var context = App.CreateContext(builder =>
         {
+            builder.UseDesktopNative();
 //-:cnd:noEmit
 #if DEBUG
             // F12 opens the DevTools inspector (DOM, styles, resources, logs). It is a

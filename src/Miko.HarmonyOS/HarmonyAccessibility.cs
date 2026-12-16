@@ -1,4 +1,3 @@
-#if OPENHARMONY_SURFACE_ACCESSIBILITY
 using Miko.Core;
 using Miko.Platform;
 using OpenHarmony.Accessibility;
@@ -60,4 +59,3 @@ internal sealed class HarmonyAccessibility : AccessibilityNodeProvider, IDisposa
         };
     }
 }
-#endif

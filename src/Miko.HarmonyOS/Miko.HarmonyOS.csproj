@@ -1,11 +1,10 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <TargetFrameworks>net11.0-ohos;net11.0</TargetFrameworks>
+    <TargetFramework>net11.0-ohos</TargetFramework>
     <OpenHarmonySurface>true</OpenHarmonySurface>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
-    <IsPackable>true</IsPackable>
     <Description>HarmonyOS XComponent / OpenGL ES host for Miko.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -14,8 +13,12 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Miko/Miko.csproj" />
-    <PackageReference Include="Chaldea.OpenHarmony.Framework" Version="11.0.1" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <ProjectReference Include="../Miko.Native/Miko.Native.csproj" />
     <InternalsVisibleTo Include="Miko.HarmonyOS.Tests" />
     <None Include="README.md" Pack="true" PackagePath="/" />
   </ItemGroup>
+  <!-- The Framework package supplies the native library for the consuming app's ABI. -->
+  <ItemDefinitionGroup>
+    <Content Pack="false" />
+  </ItemDefinitionGroup>
 </Project>

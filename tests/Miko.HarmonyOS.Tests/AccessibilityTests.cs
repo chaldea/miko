@@ -1,4 +1,3 @@
-#if OPENHARMONY_SURFACE_ACCESSIBILITY
 using Miko.Common;
 using Miko.Core;
 using Miko.Core.DomElements;
@@ -67,4 +66,3 @@ public class AccessibilityTests
         provider.CreateRootNode()!.Children.ShouldBeEmpty();
     }
 }
-#endif

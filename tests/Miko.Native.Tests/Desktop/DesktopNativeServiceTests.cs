@@ -45,6 +45,7 @@ public class DesktopNativeServiceTests
 
         provider.GetRequiredService<IAppService>().ShouldBeOfType<DesktopAppService>();
         provider.GetRequiredService<IBrowserService>().ShouldBeOfType<DesktopBrowserService>();
+        provider.GetRequiredService<ICameraService>().ShouldBeOfType<DesktopCameraService>();
         provider.GetRequiredService<IClipboardService>().ShouldBeOfType<DesktopClipboardService>();
         provider.GetRequiredService<IDeviceService>().ShouldBeOfType<DesktopDeviceService>();
         provider.GetRequiredService<IFilesystemService>().ShouldBeOfType<DesktopFilesystemService>();
@@ -60,7 +61,6 @@ public class DesktopNativeServiceTests
 
         // 桌面没有这些系统栈，保留 Null 实现——调用时抛 PlatformNotSupportedException，
         // 而不是返回假数据（issue 平台实现要求第 1 条）。
-        provider.GetRequiredService<ICameraService>().ShouldBeOfType<NullCameraService>();
         provider.GetRequiredService<IGeolocationService>().ShouldBeOfType<NullGeolocationService>();
         provider.GetRequiredService<ILocalNotificationService>().ShouldBeOfType<NullLocalNotificationService>();
         provider.GetRequiredService<IPushNotificationService>().ShouldBeOfType<NullPushNotificationService>();
@@ -215,10 +215,10 @@ public class DesktopNativeServiceTests
     }
 
     [Fact]
-    public async Task Screen_reader_speak_is_not_supported_without_a_tts_engine()
+    public async Task Screen_reader_does_not_silently_ignore_a_requested_language()
     {
         await Should.ThrowAsync<PlatformNotSupportedException>(
-            () => new DesktopScreenReaderService().SpeakAsync(new SpeakOptions { Value = "hi" }));
+            () => new DesktopScreenReaderService().SpeakAsync(new SpeakOptions { Value = "hi", Language = "es" }));
     }
 
     [Fact]

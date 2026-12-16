@@ -2,8 +2,13 @@ using Microsoft.Extensions.DependencyInjection;
 using Miko.Hosting;
 using Miko.Native;
 using Miko.Native.App;
+using Miko.Native.FilePicker;
 using Miko.Native.Browser;
 using Miko.Native.Clipboard;
+using Miko.Native.Camera;
+using Miko.Native.Filesystem;
+using Miko.Native.Motion;
+using Miko.Native.LocalNotifications;
 using Miko.Native.Device;
 using Miko.Native.Geolocation;
 using Miko.Native.Haptics;
@@ -25,8 +30,13 @@ public static class BrowserNativeServiceExtensions
     {
         ArgumentNullException.ThrowIfNull(builder);
         builder.Services.AddMikoNative();
+        builder.Services.ReplaceNative<IFilePickerService, BrowserFilePickerService>();
         builder.Services.ReplaceNative<IAppService, BrowserAppService>();
         builder.Services.ReplaceNative<IBrowserService, BrowserBrowserService>();
+        builder.Services.ReplaceNative<ICameraService, BrowserCameraService>();
+        builder.Services.ReplaceNative<IFilesystemService, BrowserFilesystemService>();
+        builder.Services.ReplaceNative<IMotionService, BrowserMotionService>();
+        builder.Services.ReplaceNative<ILocalNotificationService, BrowserLocalNotificationService>();
         builder.Services.ReplaceNative<IClipboardService, BrowserClipboardService>();
         builder.Services.ReplaceNative<IDeviceService, BrowserDeviceService>();
         builder.Services.ReplaceNative<IGeolocationService, BrowserGeolocationService>();

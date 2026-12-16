@@ -257,9 +257,12 @@ internal sealed class AndroidLocalNotificationService : NativeServiceBase, ILoca
             granted ? PermissionState.Granted : PermissionState.Denied));
     }
 
-    /// <summary>权限请求需要 Activity 的 <c>OnRequestPermissionsResult</c> 回调，宿主未接线。</summary>
-    public Task<NotificationPermissionStatus> RequestPermissionsAsync()
-        => UnsupportedAsync<NotificationPermissionStatus>();
+    public async Task<NotificationPermissionStatus> RequestPermissionsAsync()
+    {
+        if (OperatingSystem.IsAndroidVersionAtLeast(33))
+            await _hostContext.RequireHost<AndroidNativeHost>().RequestPermissionsAsync(Manifest.Permission.PostNotifications);
+        return await CheckPermissionsAsync();
+    }
 
     public Task<ExactAlarmPermissionStatus> ChangeExactNotificationSettingAsync()
     {
@@ -427,7 +430,7 @@ internal sealed class AndroidPushNotificationService : NativeServiceBase, IPushN
         return new PushPermissionStatus(status.Display);
     }
 
-    public Task<PushPermissionStatus> RequestPermissionsAsync() => UnsupportedAsync<PushPermissionStatus>();
+    public async Task<PushPermissionStatus> RequestPermissionsAsync() => new((await _channels.RequestPermissionsAsync()).Display);
 
     /// <summary>需要应用侧的 FirebaseMessagingService 才能产生这些事件。</summary>
     public event Action<PushToken>? OnRegistration { add { } remove { } }

@@ -2,8 +2,10 @@ using Microsoft.Extensions.DependencyInjection;
 using Miko.Hosting;
 using Miko.Native;
 using Miko.Native.App;
+using Miko.Native.FilePicker;
 using Miko.Native.Browser;
 using Miko.Native.Clipboard;
+using Miko.Native.Camera;
 using Miko.Native.Device;
 using Miko.Native.Filesystem;
 using Miko.Native.Keyboard;
@@ -26,12 +28,12 @@ public static class DesktopNativeServiceExtensions
     /// 写在前还是写在后都不影响结果（ISSUE-129 契约）。
     /// </para>
     /// <para>
-    /// 桌面**实现**：App（应用信息）、Browser（系统浏览器）、Clipboard（Windows）、
-    /// Device、Filesystem、Keyboard、Network、ScreenReader（Windows 检测）。
+    /// 桌面**实现**：App（应用信息）、Browser（系统浏览器）、Camera（媒体选择）、Clipboard（文本）、
+    /// Device、FilePicker、Filesystem、Keyboard、Network、ScreenReader（朗读、Windows 检测）。
     /// </para>
     /// <para>
     /// 桌面**不支持**（保留 <c>Null*</c>，调用即抛 <see cref="PlatformNotSupportedException"/>）：
-    /// Camera、Geolocation、LocalNotification、PushNotification，以及仅移动端的
+    /// Geolocation、LocalNotification、PushNotification，以及仅移动端的
     /// Haptics、Motion、SplashScreen、StatusBar、Toast。
     /// </para>
     /// </summary>
@@ -46,8 +48,10 @@ public static class DesktopNativeServiceExtensions
         builder.UseOrientation(_ => new DesktopOrientationService());
         // 触觉反馈（ISSUE-149）刻意不注册：桌面没有触觉硬件，保留核心的 NullHapticFeedback。
 
+        services.ReplaceNative<IFilePickerService, DesktopFilePickerService>();
         services.ReplaceNative<IAppService, DesktopAppService>();
         services.ReplaceNative<IBrowserService, DesktopBrowserService>();
+        services.ReplaceNative<ICameraService, DesktopCameraService>();
         services.ReplaceNative<IClipboardService, DesktopClipboardService>();
         services.ReplaceNative<IDeviceService, DesktopDeviceService>();
         services.ReplaceNative<IFilesystemService, DesktopFilesystemService>();

@@ -32,6 +32,20 @@ public sealed class AndroidNativeHost
     /// <summary>startActivityForResult 的结果中继。</summary>
     public AndroidActivityResultRelay ActivityResults { get; }
 
+    internal async Task RequestPermissionsAsync(params string[] permissions)
+    {
+        var activity = RequireActivity();
+        if (permissions.All(permission =>
+            activity.CheckSelfPermission(permission) == global::Android.Content.PM.Permission.Granted)) return;
+
+        // The platform permission dialog has its own callback. Reuse the relay's request
+        // allocation and Activity recreation cancellation, then query the actual grant state.
+        var (code, result) = ActivityResults.Register();
+        try { activity.RequestPermissions(permissions, code); }
+        catch { ActivityResults.Cancel(code); throw; }
+        if (!(await result).IsOk) throw new OperationCanceledException();
+    }
+
     /// <summary>取得 Activity，缺失时抛出说明性异常（视图未挂在 Activity 上）。</summary>
     public Activity RequireActivity() => Activity ?? throw new InvalidOperationException(
         "This capability needs an Activity, but the Miko view was created with a non-Activity Context.");

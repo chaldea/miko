@@ -2,7 +2,15 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>CFBundleDisplayName</key>
+	<key>NSCameraUsageDescription</key>
+    <string>Capture a photo in the Native example.</string>
+    <key>NSPhotoLibraryUsageDescription</key>
+    <string>Select an image in the Native example.</string>
+    <key>NSLocationWhenInUseUsageDescription</key>
+    <string>Show the current position in the Native example.</string>
+    <key>NSMotionUsageDescription</key>
+    <string>Show an acceleration sample in the Native example.</string>
+    <key>CFBundleDisplayName</key>
 	<string>IonicDemo</string>
 	<key>CFBundleIdentifier</key>
 	<string>com.miko.ionicdemo</string>

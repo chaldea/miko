@@ -338,6 +338,61 @@ let openedBrowser = null;
 let networkSubscribed = false;
 let fallbackDeviceId;
 
+function selectFiles(multiple, accept, capture) {
+    return new Promise((resolve, reject) => {
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.multiple = multiple;
+        input.accept = accept;
+        if (capture) input.capture = capture;
+        input.onchange = () => resolve(Array.from(input.files));
+        input.oncancel = () => resolve([]);
+        try {
+            if (input.showPicker) input.showPicker();
+            else input.click();
+        } catch (error) { reject(error); }
+    });
+}
+
+async function cameraPermission(request) {
+    if (!navigator.mediaDevices?.getUserMedia) return 'unsupported';
+    if (!request) {
+        try { return (await navigator.permissions.query({ name: 'camera' })).state; }
+        catch { return 'prompt'; }
+    }
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+        stream.getTracks().forEach(track => track.stop());
+        return 'granted';
+    } catch (error) {
+        if (error.name === 'NotAllowedError') return 'denied';
+        throw error;
+    }
+}
+
+const notifications = new Map();
+function removeNotification(id) {
+    if (!id) {
+        for (const item of notifications.values()) item.close();
+        notifications.clear();
+    } else {
+        notifications.get(id)?.close();
+        notifications.delete(id);
+    }
+}
+
+function onAcceleration(event) {
+    const a = event.acceleration, g = event.accelerationIncludingGravity, r = event.rotationRate;
+    nativeCallbacks.Acceleration(a?.x ?? 0, a?.y ?? 0, a?.z ?? 0, g?.x ?? 0, g?.y ?? 0, g?.z ?? 0,
+        r?.alpha ?? 0, r?.beta ?? 0, r?.gamma ?? 0, event.interval);
+    requestFrame();
+}
+
+function onOrientation(event) {
+    nativeCallbacks.Orientation(event.alpha ?? 0, event.beta ?? 0, event.gamma ?? 0);
+    requestFrame();
+}
+
 function locationPath() {
     return location.hash.startsWith('#/') ? decodeURI(location.hash.slice(1)) : '/';
 }
@@ -540,6 +595,28 @@ const assembly = await getAssemblyExports('Miko.Browser');
 callbacks = assembly.Miko.Browser.BrowserCallbacks;
 nativeCallbacks = assembly.Miko.Browser.Native.BrowserNativeCallbacks;
 setModuleImports('miko-browser-native', {
+    selectFiles,
+    fileSlice: async (file, start, count) => new Uint8Array(await file.slice(start, start + count).arrayBuffer()),
+    copyBytes: bytes => bytes,
+    mediaUrl: file => URL.createObjectURL(file),
+    releaseMedia: url => URL.revokeObjectURL(url),
+    cameraPermission,
+    notificationPermission: async request => !window.Notification ? 'unsupported' :
+        request ? Notification.requestPermission() : Notification.permission,
+    notify: (id, title, body) => {
+        const tag = String(id);
+        removeNotification(tag);
+        const item = new Notification(title, { body, tag });
+        notifications.set(tag, item);
+        item.onclose = () => { if (notifications.get(tag) === item) notifications.delete(tag); };
+    },
+    removeNotification,
+    motion: (acceleration, enabled) => {
+        const type = acceleration ? 'devicemotion' : 'deviceorientation';
+        if (!('on' + type in window)) return false;
+        window[enabled ? 'addEventListener' : 'removeEventListener'](type, acceleration ? onAcceleration : onOrientation);
+        return true;
+    },
     getLocationPath: locationPath,
     setLocationPath: path => { location.hash = path; },
     replaceLocationPath: path => history.replaceState(null, '', `${location.pathname}${location.search}#${path}`),

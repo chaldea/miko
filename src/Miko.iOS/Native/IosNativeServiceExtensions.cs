@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Miko.Hosting;
 using Miko.Native;
 using Miko.Native.App;
+using Miko.Native.FilePicker;
 using Miko.Native.Browser;
 using Miko.Native.Camera;
 using Miko.Native.Clipboard;
@@ -58,6 +59,7 @@ public static class IosNativeServiceExtensions
         // 组件面向的系统栏显隐——视频全屏时隐藏状态栏、自动隐藏 Home 指示条。
         builder.UseSystemBars(sp => new IosSystemBarsService(sp.GetRequiredService<INativeHostContext>()));
 
+        services.ReplaceNative<IFilePickerService, IosFilePickerService>();
         services.ReplaceNative<IAppService, IosAppService>();
         services.ReplaceNative<IBrowserService, IosBrowserService>();
         services.ReplaceNative<ICameraService, IosCameraService>();

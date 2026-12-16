@@ -11,6 +11,8 @@ public enum DevicePlatform
 
     /// <summary>Web / 桌面。</summary>
     Web,
+
+    HarmonyOS,
 }
 
 /// <summary>设备操作系统。</summary>
@@ -30,6 +32,8 @@ public enum OperatingSystem
 
     /// <summary>未知系统。</summary>
     Unknown,
+
+    HarmonyOS,
 }
 
 /// <summary>应用可用的设备标识。</summary>

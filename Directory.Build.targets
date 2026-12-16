@@ -1,27 +1,20 @@
 <Project>
-  <!-- Actions uses a mapped source for integration builds and release defaults for tags.
-       Locally, prefer packages/ and then the sibling OpenHarmony checkout. -->
-  <PropertyGroup Condition="'$(GITHUB_ACTIONS)' != 'true' and
-                            ('$(OpenHarmonySurface)' == 'true' or '$(MSBuildProjectName)' == 'Miko.HarmonyOS.Tests')">
-    <_HarmonyFeed>$(OpenHarmonyFrameworkFeed)</_HarmonyFeed>
-    <_HarmonyFeed Condition="'$(_HarmonyFeed)' == ''">$(MSBuildThisFileDirectory)packages</_HarmonyFeed>
-    <_FrameworkPattern>Chaldea.OpenHarmony.Framework.*.nupkg</_FrameworkPattern>
-    <_FrameworkPattern Condition="'$(OpenHarmonyFrameworkVersion)' != ''">Chaldea.OpenHarmony.Framework.$(OpenHarmonyFrameworkVersion).nupkg</_FrameworkPattern>
-    <_LocalFrameworks Condition="Exists('$(_HarmonyFeed)')">$([System.IO.Directory]::GetFiles('$(_HarmonyFeed)', '$(_FrameworkPattern)'))</_LocalFrameworks>
+  <!-- Keep the local mapping scoped to OHOS. Actions supplies its own config and exact version. -->
+  <PropertyGroup Condition="'$(TargetPlatformIdentifier)' == 'ohos' and '$(GITHUB_ACTIONS)' != 'true'">
+    <OpenHarmonyFrameworkFeed Condition="'$(HOME)' == '' and '$(OpenHarmonyFrameworkFeed)' == ''">$(USERPROFILE)/projects/openharmony-net/artifacts/packages</OpenHarmonyFrameworkFeed>
+    <RestoreConfigFile Condition="'$(OpenHarmonyFrameworkFeed)' == ''">$(MSBuildThisFileDirectory)NuGet.HarmonyOS.config</RestoreConfigFile>
+    <RestoreAdditionalProjectSources Condition="'$(OpenHarmonyFrameworkFeed)' != ''">$(RestoreAdditionalProjectSources);$(OpenHarmonyFrameworkFeed)</RestoreAdditionalProjectSources>
+    <_HarmonyVersion>11.*-*</_HarmonyVersion>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(_HarmonyFeed)' != '' and '$(_LocalFrameworks)' == '' and '$(OpenHarmonyFrameworkFeed)' == ''">
-    <_HarmonyFeed>$(MSBuildThisFileDirectory)../openharmony-net/artifacts/packages</_HarmonyFeed>
-    <_LocalFrameworks Condition="Exists('$(_HarmonyFeed)')">$([System.IO.Directory]::GetFiles('$(_HarmonyFeed)', '$(_FrameworkPattern)'))</_LocalFrameworks>
+  <PropertyGroup Condition="'$(OpenHarmonyFrameworkVersion)' != ''">
+    <_HarmonyVersion>[$(OpenHarmonyFrameworkVersion)]</_HarmonyVersion>
   </PropertyGroup>
-
-  <!-- Multiple builds require an explicit selection. -->
-  <PropertyGroup Condition="'$(_LocalFrameworks)' != '' and !$(_LocalFrameworks.Contains(';'))">
-    <OpenHarmonyFrameworkVersion Condition="'$(OpenHarmonyFrameworkVersion)' == ''">$([System.IO.Path]::GetFileNameWithoutExtension('$(_LocalFrameworks)').Replace('Chaldea.OpenHarmony.Framework.', ''))</OpenHarmonyFrameworkVersion>
-    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(_HarmonyFeed)</RestoreAdditionalProjectSources>
-  </PropertyGroup>
-
-  <!-- Override both the workload's implicit reference and the desktop test reference. -->
-  <ItemGroup Condition="'$(OpenHarmonySurface)' == 'true' and '$(OpenHarmonyFrameworkVersion)' != ''">
-    <PackageReference Update="Chaldea.OpenHarmony.Framework" Version="[$(OpenHarmonyFrameworkVersion)]" />
+  <ItemGroup Condition="'$(OpenHarmonySurface)' == 'true' and '$(_HarmonyVersion)' != ''">
+    <PackageReference Update="Chaldea.OpenHarmony.Framework" Version="$(_HarmonyVersion)" />
   </ItemGroup>
+
+  <!-- The workload treats every OHOS project as a self-contained app by default. -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'Miko.HarmonyOS'">
+    <IsPackable>true</IsPackable>
+  </PropertyGroup>
 </Project>

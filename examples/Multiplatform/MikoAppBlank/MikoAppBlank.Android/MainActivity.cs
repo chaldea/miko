@@ -45,7 +45,7 @@ public class MainActivity : Activity
         SetContentView(_view);
     }
 
-    // Capabilities that start a system Intent (camera, gallery, photo editing) get their result
+    // Capabilities that start a system Intent (documents, camera, gallery, photo editing) get their result
     // here, not as a return value. Without this forwarding they would wait forever.
     protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
     {
@@ -53,6 +53,12 @@ public class MainActivity : Activity
             return;
 
         base.OnActivityResult(requestCode, resultCode, data);
+    }
+
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, global::Android.Content.PM.Permission[] grantResults)
+    {
+        if (_view != null && MikoAndroidApp.HandlePermissionResult(_view, requestCode, grantResults)) return;
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
     }
 
     // Give an open overlay (menu / modal / action sheet) first refusal on the hardware back

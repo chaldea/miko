@@ -2,6 +2,7 @@
 using Miko.DevTools;
 #endif
 using Miko.Windowing;
+using Miko.Windowing.Native;
 using IonicDemo;
 
 namespace IonicDemo.Desktop;
@@ -13,6 +14,7 @@ public static class Program
     {
         var context = App.CreateContext(builder =>
         {
+            builder.UseDesktopNative();
 #if DEBUG
             builder.AddDevTools();
 #endif
