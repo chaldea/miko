@@ -12,6 +12,47 @@ Miko 是一个原生、跨平台的 UI 渲染引擎，使用 Razor 作为布局 
 - 操作系统：Windows / macOS / Linux / Android / iOS（支持 SkiaSharp 的平台）
 - 移动端开发需要安装相应的工作负载（`dotnet workload install android` / `dotnet workload install ios`）
 
+## OpenHarmony 集成构建
+
+[PR 验证](.github/workflows/pr-validation.yml) 和 [集成发布](.github/workflows/publish-integration.yml) 共用环境准备步骤，从
+GitHub Packages 选择最新的 `Chaldea.OpenHarmony.Workload` 集成版本。安装工具在上游最后发布，
+它的版本号同时用于 SDK、模板、两个 NativeAOT 运行时、Framework 和 NDK.Bindings。
+[集成还原配置](.github/integration.config) 将 `Chaldea.OpenHarmony.*` 限定到本次下载的目录，
+其他依赖继续使用 nuget.org。缺包时 CI 会失败，避免误用旧 API。
+
+PR 验证负责编译解决方案和运行测试。`chaldea/miko` 的 `main` 推送触发集成打包，在同一台 macOS 运行器上直接发布到 GitHub Packages，
+版本为 `<VersionPrefix>-ci.<run_number>.<run_attempt>`。PR 只有读取权限。
+正式发布继续使用 [Publish NuGet](.github/workflows/publish-nuget.yml) 和正式的 OpenHarmony 包。
+
+### 首次启用与跨仓库权限
+
+1. 先合并 `chaldea/openharmony-net` 的工作流，等待 **Publish integration packages** 完成首次发布。
+   如组织限制创建包，请由组织管理员在 **Settings → Packages** 允许创建私有包。
+2. 在 [chaldea 的包列表](https://github.com/orgs/chaldea/packages) 找到下列七个包。
+   逐个进入 **Package settings → Manage Actions access → Add repository**，
+   添加 `chaldea/miko`，选择 **Read**。同一组织下的仓库也要检查此项。
+   - `Chaldea.OpenHarmony.Workload`、`Chaldea.OpenHarmony.Sdk`、`Chaldea.OpenHarmony.Templates`
+   - `Chaldea.OpenHarmony.Runtime.NativeAot.arm64-v8a`、`Chaldea.OpenHarmony.Runtime.NativeAot.x86_64`
+   - `Chaldea.OpenHarmony.Framework`、`Chaldea.OpenHarmony.NDK.Bindings`
+3. 重跑 Miko 的 **PR Validation**，核对安装工具和 Framework 版本。首次合并后在包列表确认
+   `Miko.HarmonyOS` 和 `Miko.Templates` 的集成版本。若同名包已存在且推送返回 403，
+   检查该包是否授予发布仓库 **Write**。工作流使用各自的 `GITHUB_TOKEN`，无需配置个人令牌。
+   参见 [GitHub 包访问权限](https://docs.github.com/en/packages/learn-github-packages/configuring-a-packages-access-control-and-visibility)。
+
+### 本地使用制品
+
+已有 HarmonyOS 工作负载时，本地无需访问 GitHub Packages。将同版本的 Framework 和 NDK.Bindings
+两个 `.nupkg` 放入 `packages/`，或直接使用相邻的 `../openharmony-net/artifacts/packages/`。
+目录中有多个版本时，显式指定构建版本。也可以用 `OpenHarmonyFrameworkFeed` 指定其他绝对路径。
+
+```sh
+# 将版本换成本机制品的版本号
+dotnet test tests/Miko.HarmonyOS.Tests -p:OpenHarmonyFrameworkVersion=11.0.0-ci.181.1
+```
+
+本地制品只覆盖 Framework 及其依赖，保留当前工作负载。
+在相邻的 OpenHarmony 仓库运行 `./build.ps1 -Target PackTools -Version <版本号>` 可生成这些包，详见 [OpenHarmony 维护说明](https://github.com/chaldea/openharmony-net/blob/main/docs/maintainers.md)。
+
 ## 解决方案结构
 
 项目使用单个解决方案文件：
