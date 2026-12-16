@@ -12,7 +12,11 @@ public class AnchorElement : Element
     /// <summary>
     /// 链接目标 URL
     /// </summary>
-    public string? Href { get; set; }
+    public string? Href
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 
     /// <summary>
     /// 链接打开方式（_self, _blank, _parent, _top）
@@ -43,7 +47,11 @@ public class InputElement : Element, ITextEditable
     /// <summary>
     /// 输入框类型，默认为 Text
     /// </summary>
-    public InputType Type { get; set; } = InputType.Text;
+    public InputType Type
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    } = InputType.Text;
 
     /// <summary>
     /// input 在文本类类型（text / password / search / number）下接受键盘文本编辑；
@@ -58,7 +66,11 @@ public class InputElement : Element, ITextEditable
     /// （<see cref="IsEditable"/> 为 false，也不弹出软键盘）。ISSUE-153 之前 Ionic 用
     /// <c>pointer-events: none</c> 代替它，于是只读输入框连焦点都拿不到。
     /// </summary>
-    public bool ReadOnly { get; set; }
+    public bool ReadOnly
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 
     /// <summary>
     /// HTML <c>maxlength</c>：用户输入最多到这么多个 UTF-16 码元（与浏览器一致），超出部分在插入时
@@ -83,7 +95,7 @@ public class InputElement : Element, ITextEditable
         get => _value;
         set
         {
-            _value = value;
+            SetUserValue(value);
             DeclaredValue = value;
         }
     }
@@ -98,32 +110,57 @@ public class InputElement : Element, ITextEditable
     internal string? DeclaredValue { get; private set; }
 
     /// <summary>用户键入路径：只改值，不动声明值。</summary>
-    private void SetUserValue(string? value) => _value = value;
+    private void SetUserValue(string? value)
+    {
+        if (_value == value) return;
+        _value = value;
+        Owner?.InvalidateAccessibility();
+    }
 
     /// <summary>
     /// 占位符文本
     /// </summary>
-    public string? Placeholder { get; set; }
+    public string? Placeholder
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 
     /// <summary>
     /// 是否选中（用于 Checkbox 和 Radio）
     /// </summary>
-    public bool Checked { get; set; }
+    public bool Checked
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 
     /// <summary>
     /// 最小值（用于 Range）
     /// </summary>
-    public float Min { get; set; } = 0;
+    public float Min
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    } = 0;
 
     /// <summary>
     /// 最大值（用于 Range）
     /// </summary>
-    public float Max { get; set; } = 100;
+    public float Max
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    } = 100;
 
     /// <summary>
     /// 当前数值（用于 Range）
     /// </summary>
-    public float NumericValue { get; set; } = 50;
+    public float NumericValue
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    } = 50;
 
     /// <summary>
     /// 光标位置：<see cref="Value"/> 中的 UTF-16 码元索引（见 <see cref="ITextEditable"/> 的单位说明）。
@@ -251,6 +288,7 @@ public class TextAreaElement : Element, ITextEditable
     {
         if (_value == value) return;
         _value = value;
+        Owner?.InvalidateAccessibility();
         // 自动长高时文本决定盒子高度：值一变就必须重排。只记内容账——没有选择器读 textarea 的值，
         // 计算样式不受影响（见 MutationTracker.BumpContent）。不长高时值只影响绘制，照旧不记账。
         if (AutoGrow) BumpContentVersion();
@@ -280,7 +318,11 @@ public class TextAreaElement : Element, ITextEditable
     public bool IsEditable => !IsDisabled && !ReadOnly;
 
     /// <summary>见 <see cref="InputElement.ReadOnly"/>。</summary>
-    public bool ReadOnly { get; set; }
+    public bool ReadOnly
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 
     /// <summary>见 <see cref="InputElement.MaxLength"/>。</summary>
     public int? MaxLength { get; set; }
@@ -293,7 +335,11 @@ public class TextAreaElement : Element, ITextEditable
     /// <summary>
     /// 占位符文本
     /// </summary>
-    public string? Placeholder { get; set; }
+    public string? Placeholder
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 
     /// <summary>
     /// 可见行数（默认 2，与浏览器一致），用于自动高度计算
@@ -405,6 +451,7 @@ public class SelectElement : Element
             if (_selectedIndex != value)
             {
                 _selectedIndex = value;
+                Owner?.InvalidateAccessibility();
                 IsDirty = true;
             }
         }
@@ -462,6 +509,7 @@ public class SelectElement : Element
             if (_isOpen != value)
             {
                 _isOpen = value;
+                Owner?.InvalidateAccessibility();
                 IsDirty = true;
             }
         }
@@ -572,7 +620,11 @@ public class OptGroupElement : Element
     /// <summary>
     /// 分组标签
     /// </summary>
-    public string? Label { get; set; }
+    public string? Label
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 }
 
 /// <summary>
@@ -585,12 +637,20 @@ public class OptionElement : Element
     /// <summary>
     /// 选项值（如果未设置，则使用 TextContent）
     /// </summary>
-    public string? Value { get; set; }
+    public string? Value
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 
     /// <summary>
     /// 是否选中
     /// </summary>
-    public bool Selected { get; set; }
+    public bool Selected
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 }
 
 /// <summary>
@@ -603,5 +663,9 @@ public class LabelElement : Element
     /// <summary>
     /// 关联的表单控件 ID
     /// </summary>
-    public string? For { get; set; }
+    public string? For
+    {
+        get;
+        set => SetAccessibleValue(ref field, value);
+    }
 }

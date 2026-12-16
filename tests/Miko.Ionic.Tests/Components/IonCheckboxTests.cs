@@ -25,6 +25,16 @@ public class IonCheckboxTests : IonicComponentTestBase
     // ---- DOM contract ------------------------------------------------------
 
     [Fact]
+    public void MixedAndDisabledStateAreOnTheClickTarget()
+    {
+        var cut = RenderCheckbox(Context, p => p.Add(nameof(IonCheckbox.Indeterminate), true).Add(nameof(IonCheckbox.Disabled), true));
+        var wrapper = cut.FindByClass("checkbox-wrapper").Single();
+        wrapper.Role.ShouldBe("checkbox");
+        wrapper.GetAccessibilityAttribute("aria-checked").ShouldBe("mixed");
+        wrapper.GetAccessibilityAttribute("aria-disabled").ShouldBe("true");
+    }
+
+    [Fact]
     public void IonCheckbox_RendersDomContract()
     {
         var cut = RenderCheckbox(Context, label: "I agree to the terms");

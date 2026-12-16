@@ -46,6 +46,8 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
     {
         _context = appContext;
         _controller = appContext.Controller;
+        IsAccessibilityElement = false;
+        _controller.Engine.Accessibility.Invalidated += AccessibilityInvalidated;
         _inputMethod = new IosInputMethod(this, _controller);
         _controller.AttachInputMethod(_inputMethod);
         // Touch scrolling needs inertia; the default friction already matches UIScrollView's
@@ -279,6 +281,7 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
         if (disposing)
         {
             // 视频帧源持有本设备上的 GPU 图像，须先于设备释放（与桌面宿主关闭时的顺序一致）。
+            _controller.Engine.Accessibility.Invalidated -= AccessibilityInvalidated;
             _controller.Engine.DisposeMediaSessions();
             _controller.Engine.GraphicsDevice = null;
             _gpu.Dispose();

@@ -20,7 +20,8 @@
    template background image (checkmark / remove icon) tinted by --checkmark-color and faded from 0→1
    opacity on the checked/indeterminate state. *@
 <div class="@ClassMapper.Class" style="@Style">
-    <label class="checkbox-wrapper" @onclick="HandleClick">
+    <label class="checkbox-wrapper" role="checkbox" aria-disabled="@Disabled"
+           aria-checked="@(Indeterminate ? "mixed" : Checked ? "true" : "false")" @onclick="HandleClick">
         <input type="checkbox" class="checkbox-native" />
         <div class="label-text-wrapper">
             @ChildContent

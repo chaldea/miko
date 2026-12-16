@@ -1,0 +1,18 @@
+@page "/accessibility"
+<IonPage>
+    <IonContent>
+        <h1>Accessibility</h1>
+        <div role="presentation">
+            <button aria-label="@(_saved ? "Saved" : "Save document")" @onclick="Save">Save</button>
+            <input type="checkbox" aria-label="Remember choice" />
+            <input type="text" aria-label="Display name" value="Miko" />
+            <button disabled aria-label="Unavailable">Disabled</button>
+            <span aria-hidden="true">Decorative marker</span>
+        </div>
+    </IonContent>
+</IonPage>
+
+@code {
+    private bool _saved;
+    private void Save() => _saved = true;
+}

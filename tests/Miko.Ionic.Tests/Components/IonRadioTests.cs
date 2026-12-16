@@ -222,6 +222,8 @@ public class IonRadioTests : IonicComponentTestBase
 
         // Click the second radio's wrapper — it asks the group to select "b".
         var secondWrapper = cut.FindByClass("ion-radio")[1].FindByClass("radio-wrapper").Single();
+        secondWrapper.Role.ShouldBe("radio");
+        secondWrapper.GetAccessibilityAttribute("aria-checked").ShouldBe("false");
         secondWrapper.OnClick!.Invoke(new MouseEventArgs { Target = secondWrapper });
 
         changed.ShouldBe("b");

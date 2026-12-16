@@ -24,8 +24,8 @@
    no ring and shows a checkmark glyph, supplied here as a template background image (tinted by the
    computed --color-checked) exactly like IonCheckbox's mark. The md styles hide that image and paint
    .radio-inner as a filled dot instead. *@
-<div class="@ClassMapper.Class" style="@Style" role="radio">
-    <label class="radio-wrapper" @onclick="HandleClick">
+<div class="@ClassMapper.Class" style="@Style">
+    <label class="radio-wrapper" role="radio" aria-checked="@Checked" aria-disabled="@IsDisabled" @onclick="HandleClick">
         <input type="radio" class="radio-native" />
         <div class="label-text-wrapper">
             @ChildContent

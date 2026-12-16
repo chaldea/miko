@@ -30,6 +30,9 @@ namespace Miko.Core;
 /// </summary>
 public sealed class MutationTracker
 {
+    internal Action? AccessibilityChanged;
+    internal void InvalidateAccessibility() => AccessibilityChanged?.Invoke();
+
     private long _version;
     private long _styleVersion;
 
@@ -57,6 +60,7 @@ public sealed class MutationTracker
         // 不会出现「总数算进去了、样式没算进去」而把一次样式变更误当成局部变更。
         Interlocked.Increment(ref _styleVersion);
         Interlocked.Increment(ref _version);
+        InvalidateAccessibility();
     }
 
     /// <summary>
@@ -67,6 +71,7 @@ public sealed class MutationTracker
         lock (_inlineGate)
             (_inlineStyleChanged ??= new List<Element>()).Add(element);
         Interlocked.Increment(ref _version);
+        InvalidateAccessibility();
     }
 
     /// <summary>
@@ -74,7 +79,11 @@ public sealed class MutationTracker
     /// 只影响布局（文字内容、内禀尺寸）。调用方必须能证明这一点：选择器与级联都不读取
     /// 这次改动的数据。拿不准时一律用 <see cref="Bump"/>，多算一次样式只是慢，少算一次就是错。
     /// </summary>
-    internal void BumpContent() => Interlocked.Increment(ref _version);
+    internal void BumpContent()
+    {
+        Interlocked.Increment(ref _version);
+        InvalidateAccessibility();
+    }
 
     /// <summary>取走并清空自上次调用以来登记的行内样式变更元素；没有时返回 null。</summary>
     internal List<Element>? TakeInlineStyleChanges()

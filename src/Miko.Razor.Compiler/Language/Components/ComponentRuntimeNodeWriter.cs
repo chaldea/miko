@@ -1327,9 +1327,8 @@ internal class ComponentRuntimeNodeWriter : ComponentNodeWriter
             return;
         }
 
-        // 已知标签上没有槽位的属性：运行时 switch 同样不认识它，属性被丢弃。此前没有任何
-        // 提示（ISSUE-153 问题 3），这里在编译期报告。
-        if (_currentElement.IsTyped && !MikoElements.IsSilentlyIgnoredAttribute(key))
+        // Report unknown attributes, but keep runtime ARIA attributes on the builder path.
+        if (_currentElement.IsTyped && !MikoElements.UsesAttributeFallback(key))
         {
             context.AddDiagnostic(ComponentDiagnosticFactory.Create_UnsupportedElementAttribute(
                 source, key, _currentElement.TagName));

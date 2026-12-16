@@ -42,6 +42,8 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Managed D-Bus transport for Linux AT-SPI. No native runtime assets. -->
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
     <PackageReference Include="Silk.NET.Input" Version="2.23.0" />

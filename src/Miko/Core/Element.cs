@@ -9,7 +9,7 @@ namespace Miko.Core;
 /// <summary>
 /// 元素基类
 /// </summary>
-public abstract class Element
+public abstract partial class Element
 {
     /// <summary>
     /// 本元素所属引擎的变更计数器（ISSUE-129）。由引擎在 <c>Initialize</c> / 每帧渲染时
@@ -374,6 +374,11 @@ public abstract class Element
     /// </summary>
     internal void AdoptStateFrom(Element source)
     {
+        if (_accessibility != null || source._accessibility != null)
+        {
+            _accessibility = source._accessibility == null ? null : new(source._accessibility, StringComparer.OrdinalIgnoreCase);
+            BumpMutationVersion();
+        }
         Id = source.Id;
         Class = source.Class;
         Dir = source.Dir;
@@ -402,6 +407,7 @@ public abstract class Element
         OnKeyUp = source.OnKeyUp;
         OnInput = source.OnInput;
         OnWheel = source.OnWheel;
+        if (_eventListeners.Count != 0 || source._eventListeners.Count != 0) Owner?.InvalidateAccessibility();
         _eventListeners.Clear();
         _eventListeners.AddRange(source._eventListeners);
 
@@ -439,7 +445,7 @@ public abstract class Element
     private readonly List<EventListener> _eventListeners = new();
 
     // 便捷事件处理器属性
-    public MikoEventHandler<MouseEventArgs>? OnClick { get; set; }
+    public MikoEventHandler<MouseEventArgs>? OnClick { get; set => SetAccessibleValue(ref field, value); }
     public MikoEventHandler<MouseEventArgs>? OnMouseEnter { get; set; }
     public MikoEventHandler<MouseEventArgs>? OnMouseLeave { get; set; }
     public MikoEventHandler<MouseEventArgs>? OnMouseDown { get; set; }
@@ -469,6 +475,7 @@ public abstract class Element
             EventType = eventType,
             Handler = handler
         });
+        if (eventType == EventTypes.Click) Owner?.InvalidateAccessibility();
     }
 
     /// <summary>
@@ -476,7 +483,8 @@ public abstract class Element
     /// </summary>
     public void RemoveEventListener<T>(string eventType, MikoEventHandler<T> handler) where T : MikoEventArgs
     {
-        _eventListeners.RemoveAll(l => l.EventType == eventType && l.Handler.Equals(handler));
+        if (_eventListeners.RemoveAll(l => l.EventType == eventType && l.Handler.Equals(handler)) > 0 &&
+            eventType == EventTypes.Click) Owner?.InvalidateAccessibility();
     }
 
     /// <summary>非泛型重载：处理器类型只在运行时可知（组件宿主监听器，见 ComponentBase）。</summary>
@@ -487,6 +495,7 @@ public abstract class Element
             EventType = eventType,
             Handler = handler
         });
+        if (eventType == EventTypes.Click) Owner?.InvalidateAccessibility();
     }
 
     internal bool HasEventListener(string eventType, Delegate handler)
@@ -644,7 +653,14 @@ public abstract class Element
     /// 定义自己的 <see cref="Element"/> 子类，重写本方法即可让属性选择器认得它们的属性。</para>
     /// </summary>
     public virtual bool TryGetAttributeValue(string name, out object? value)
-        => ElementAttributeAccessor.TryGetValue(this, name, out value);
+    {
+        if (GetAccessibilityAttribute(name) is { } attribute)
+        {
+            value = attribute;
+            return true;
+        }
+        return ElementAttributeAccessor.TryGetValue(this, name, out value);
+    }
 
     /// <summary>
     /// 添加子元素（追加到末尾）。与 <c>Children.Add</c> 完全相同：已有父节点的元素被移动过来，

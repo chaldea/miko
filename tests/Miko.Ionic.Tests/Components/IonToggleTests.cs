@@ -36,6 +36,8 @@ public class IonToggleTests : IonicComponentTestBase
 
         var wrapper = cut.FindByClass("toggle-wrapper").Single();
         wrapper.TagName.ShouldBe("label");
+        wrapper.Role.ShouldBe("switch");
+        wrapper.GetAccessibilityAttribute("aria-checked").ShouldBe("false");
 
         var input = cut.FindByClass("toggle-native").Single();
         input.TagName.ShouldBe("input");

@@ -32,12 +32,48 @@ public class LayoutBox
     public LayoutType Type { get; set; }
 
     // 滚动状态
-    public float ScrollTop { get; set; }
-    public float ScrollLeft { get; set; }
+    public float ScrollTop
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Element?.Owner?.InvalidateAccessibility();
+        }
+    }
+    public float ScrollLeft
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Element?.Owner?.InvalidateAccessibility();
+        }
+    }
 
     // 瞬时越界量，负值对应左侧或顶部。与实际滚动位置分开存储。
-    public float OverscrollX { get; set; }
-    public float OverscrollY { get; set; }
+    public float OverscrollX
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Element?.Owner?.InvalidateAccessibility();
+        }
+    }
+    public float OverscrollY
+    {
+        get;
+        set
+        {
+            if (field == value) return;
+            field = value;
+            Element?.Owner?.InvalidateAccessibility();
+        }
+    }
 
     /// <summary>本容器是否开启了橡皮筋越界效果。</summary>
     public bool IsElastic => ComputedStyle.OverscrollEffect == OverscrollEffect.Elastic;

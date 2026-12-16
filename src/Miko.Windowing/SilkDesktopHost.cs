@@ -46,6 +46,7 @@ public sealed class SilkDesktopHost
     private IInputContext? _inputContext;
     private SilkWindowGraphics? _graphics;
     private GraphicsDevice? _device;
+    private DesktopAccessibility? _accessibility;
 
     // 本帧画布缩放系数（窗口坐标 → 表面像素），由渲染线程在帧开始时从后端读取。
     private float _scale = 1f;
@@ -101,6 +102,8 @@ public sealed class SilkDesktopHost
     {
         var options = WindowOptions.Default with
         {
+            // UIA must subclass the HWND before it is shown for the first time.
+            IsVisible = !OperatingSystem.IsWindows(),
             Title = _context.Options.Title,
             Size = new Vector2D<int>(_context.Options.Width, _context.Options.Height),
             // macOS 的 Metal 后端需要不带 GL 上下文的窗口。
@@ -138,11 +141,13 @@ public sealed class SilkDesktopHost
             AfterEvents = _inputMethod.ApplyPendingState,
             MainThreadIteration = () =>
             {
+                _accessibility?.Flush();
                 PumpKeyRepeat();
                 ApplyPendingCursor();
             },
         };
-        runner.Run();
+        try { runner.Run(); }
+        finally { _accessibility?.Dispose(); }
 
         _inputContext?.Dispose();
         _window.Reset();
@@ -159,6 +164,8 @@ public sealed class SilkDesktopHost
         _graphics = SilkWindowGraphics.Create(_window!);
 
         _inputMethod.SetWindowHandle(_window!.Native?.Win32?.Hwnd ?? IntPtr.Zero);
+        _accessibility = DesktopAccessibility.Attach(_window!, _controller, _logger);
+        if (OperatingSystem.IsWindows()) _window!.IsVisible = true;
         _inputContext = _window!.CreateInput();
         foreach (var mouse in _inputContext.Mice)
         {

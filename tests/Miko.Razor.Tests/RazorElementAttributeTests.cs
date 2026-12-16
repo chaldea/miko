@@ -24,6 +24,16 @@ public class RazorElementAttributeTests : IDisposable
         => _ctx.Render<ElementAttributeSlotsFixture>().FindByClass(className).ShouldHaveSingleItem().ShouldBeOfType<T>();
 
     [Fact]
+    public void AccessibilityAttributes_KeepExpressionsAndFalseValues()
+    {
+        var element = Single<DivElement>("slot-a11y");
+        element.Role.ShouldBe("switch");
+        element.AriaLabel.ShouldBe("ltr");
+        element.GetAccessibilityAttribute("aria-checked").ShouldBe("false");
+        element.GetAccessibilityAttribute("tabindex").ShouldBe("0");
+    }
+
+    [Fact]
     public void Dir_ReachesTheElement_AndSetsItsDirection()
     {
         Single<ParagraphElement>("slot-dir").Dir.ShouldBe("rtl");
@@ -151,7 +161,7 @@ public class RazorElementAttributeTests : IDisposable
     public void UnsupportedAttribute_IsReported()
     {
         var messages = Diagnostics("RZ10100", "UnsupportedMarkupFixture.razor");
-        messages.ShouldContain(m => m.Contains("'tabindex'") && m.Contains("<input>"));
+        messages.ShouldContain(m => m.Contains("'unsupported-probe'") && m.Contains("<input>"));
     }
 
     [Fact]

@@ -132,7 +132,16 @@ public partial class MikoEngine
     }
 
     private Element? _root;
-    private LayoutBox? _currentLayout;
+    private LayoutBox? _currentLayout
+    {
+        get;
+        set
+        {
+            if (ReferenceEquals(field, value)) return;
+            field = value;
+            _mutations.InvalidateAccessibility();
+        }
+    }
     private float _viewportWidth;
     private float _viewportHeight;
 
@@ -290,6 +299,7 @@ public partial class MikoEngine
         _overlayScrollbars.BeginFrame();
 
         _root = root;
+        _mutations.InvalidateAccessibility();
         _styleSheets = styleSheets;
         _viewportWidth = viewportWidth;
         _viewportHeight = viewportHeight;

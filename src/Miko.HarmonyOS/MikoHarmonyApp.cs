@@ -18,9 +18,17 @@ public static class MikoHarmonyApp
     {
         private readonly HarmonyHost _host = new(app);
         private string? _renderedRoute;
+#if OPENHARMONY_SURFACE_ACCESSIBILITY
+        private readonly HarmonyAccessibility _accessibility = new(app.Controller);
+        public override OpenHarmony.Accessibility.AccessibilityNodeProvider AccessibilityNodeProvider => _accessibility;
+#endif
+
         public override void OnCreated() => _host.CreateGraphics(GraphicsContext.GetProcAddress);
         public override bool OnFrame(SurfaceFrame frame)
         {
+#if OPENHARMONY_SURFACE_ACCESSIBILITY
+            _accessibility.Density = frame.Density;
+#endif
             if (!_host.Render(frame.Width, frame.Height, frame.Density, frame.Seconds)) return false;
             if (_renderedRoute != _host.CurrentRoute)
             {
@@ -29,7 +37,13 @@ public static class MikoHarmonyApp
             }
             return true;
         }
-        public override void OnDestroyed() => _host.Dispose();
+        public override void OnDestroyed()
+        {
+#if OPENHARMONY_SURFACE_ACCESSIBILITY
+            _accessibility.Dispose();
+#endif
+            _host.Dispose();
+        }
         public override void OnTouch(int action, int id, float x, float y) => _host.Touch(action, id, x, y);
         public override bool OnBack() => _host.Back();
         public override void OnActiveChanged(bool active) => _host.SetActive(active);
