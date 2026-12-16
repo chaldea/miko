@@ -1,0 +1,50 @@
+name: Set up Miko integration build
+description: Install the .NET workloads and a matching set of OpenHarmony packages from GitHub.
+runs:
+  using: composite
+  steps:
+    - name: Setup .NET
+      uses: actions/setup-dotnet@v4
+      with:
+        # The SDK pinned in global.json (11.0.1xx, latest patch), matching the workloads below.
+        global-json-file: global.json
+
+    # The installer is published last. Resolve it once, then fetch only matching
+    # packages from GitHub. Never pass registry credentials to the solution build.
+    - name: Fetch latest OpenHarmony integration build
+      env:
+        NuGetPackageSourceCredentials_GitHub: Username=${{ github.actor }};Password=${{ github.token }}
+      shell: bash
+      run: |
+        feed="$GITHUB_WORKSPACE/artifacts/openharmony"
+        echo "OpenHarmonyFrameworkFeed=$feed" >> "$GITHUB_ENV"
+        config=.github/github-packages.config
+        dotnet tool install Chaldea.OpenHarmony.Workload --tool-path artifacts/tool \
+          --version '*-ci.*' --no-http-cache --configfile "$config"
+        version=$(artifacts/tool/ohos --version)
+        if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-ci\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::Expected an OpenHarmony CI build, got $version"
+          exit 1
+        fi
+        echo "Using OpenHarmony $version from GitHub Packages"
+        echo "OpenHarmonyFrameworkVersion=$version" >> "$GITHUB_ENV"
+        dotnet package download --prerelease --configfile "$config" -o "$feed" \
+          "Chaldea.OpenHarmony.Sdk@$version" "Chaldea.OpenHarmony.Templates@$version" \
+          "Chaldea.OpenHarmony.Runtime.NativeAot.arm64-v8a@$version" \
+          "Chaldea.OpenHarmony.Runtime.NativeAot.x86_64@$version" \
+          "Chaldea.OpenHarmony.Framework@$version" "Chaldea.OpenHarmony.NDK.Bindings@$version"
+
+    # setup-dotnet installs the SDK, not the native WebAssembly toolchain required by the demo.
+    - name: Install mobile and WebAssembly workloads
+      shell: bash
+      run: dotnet workload install android ios wasm-tools
+
+    - name: Set up HarmonyOS SDK
+      uses: ErBWs/setup-ohos@v2
+      with:
+        version: '6.1.1.280'
+        cache: false
+
+    - name: Install HarmonyOS workload
+      shell: bash
+      run: artifacts/tool/ohos workload install --source "$OpenHarmonyFrameworkFeed"

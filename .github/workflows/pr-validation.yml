@@ -1,6 +1,6 @@
 name: PR Validation
 
-# Validate that pull requests targeting main compile successfully.
+# Validate PRs against the latest OpenHarmony integration packages.
 # Configure this workflow as a required status check in branch protection
 # so failures block merging.
 
@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: read
+  packages: read
 
 jobs:
   build:
@@ -21,32 +22,15 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
-
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
         with:
-          # The SDK pinned in global.json (11.0.1xx, latest patch), matching the workloads below.
-          global-json-file: global.json
+          persist-credentials: false
 
-      # setup-dotnet installs the SDK, not the native WebAssembly toolchain required by the demo.
-      - name: Install mobile and WebAssembly workloads
-        run: dotnet workload install android ios wasm-tools
-
-      - name: Set up HarmonyOS SDK
-        uses: ErBWs/setup-ohos@v2
-        with:
-          version: '6.1.1.280'
-          cache: false
-
-      - name: Install HarmonyOS workload
-        run: |
-          dotnet tool install -g Chaldea.OpenHarmony.Workload
-          ohos workload install
+      - uses: ./.github/actions/setup-integration
 
       # Build the whole solution. miko.slnx includes the mobile libraries and browser demo,
       # which the macOS runner can compile thanks to the workloads above.
       - name: Build solution (Release)
-        run: dotnet build miko.slnx -c Release
+        run: dotnet build miko.slnx -c Release -p:RestoreConfigFile="$PWD/.github/integration.config"
 
       # Run every test project in the solution, not just Miko.Tests. `dotnet test` on the
       # solution picks up the projects carrying Microsoft.NET.Test.Sdk and skips the rest,

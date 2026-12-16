@@ -1,0 +1,49 @@
+name: Publish integration packages
+on:
+  push:
+    branches: [ main ]
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    if: github.repository == 'chaldea/miko'
+    runs-on: macos-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-integration
+
+      - name: Resolve Miko integration version
+        run: |
+          version=$(dotnet msbuild src/Miko/Miko.csproj -getProperty:Version \
+            -p:VersionSuffix="ci.$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT")
+          echo "MIKO_VERSION=$version" >> "$GITHUB_ENV"
+
+      - name: Pack integration libraries and templates
+        run: |
+          dotnet pack miko.slnx -c Release -p:RestoreConfigFile="$PWD/.github/integration.config" -p:Version="$MIKO_VERSION" \
+            -p:RepositoryUrl=https://github.com/chaldea/miko -o artifacts/packages
+          # Both net11.0 and net11.0-ohos must carry the selected Framework.
+          nuspec=$(unzip -p "artifacts/packages/Miko.HarmonyOS.$MIKO_VERSION.nupkg" '*.nuspec')
+          test "$(grep -Fc 'id="Chaldea.OpenHarmony.Framework" version="['"$OpenHarmonyFrameworkVersion"']"' <<< "$nuspec")" -eq 2
+          # Keep template references on the same build as the libraries.
+          find templates -name '*.csproj' -exec sed -i '' -E \
+            's#(Include="Miko(\.[A-Za-z.]+)?" Version=")[^"]+(")#\1'"$MIKO_VERSION"'\3#g' {} +
+          dotnet pack templates/Miko.Templates.csproj -c Release -p:Version="$MIKO_VERSION" -o artifacts/packages
+
+      - name: Push to GitHub Packages
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          NuGetPackageSourceCredentials_GitHub: Username=${{ github.actor }};Password=${{ github.token }}
+        run: |
+          for package in "$PWD"/artifacts/packages/*."$MIKO_VERSION".nupkg; do
+            test -f "$package"
+            dotnet nuget push "$package" --configfile .github/github-packages.config \
+              --source GitHub --api-key "$GITHUB_TOKEN" --no-symbols --skip-duplicate
+          done
