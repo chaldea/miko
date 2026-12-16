@@ -55,7 +55,7 @@ Miko renders Razor components natively with SkiaSharp. It looks like web develop
 - [Localization & Right-to-Left](docs/guide/localization.md): `IStringLocalizer` + `.resx`, switching language at run time, `dir` / `Direction`, mixed-direction text, complex scripts.
 - [Events](docs/guide/events.md): event directives, handler properties, capture / bubbling.
 - [Async & Lifecycle](docs/guide/async.md): `OnInitializedAsync`, async handlers, `EventCallback`, `StateHasChanged`.
-- [Native Capabilities](docs/guide/native.md): camera, clipboard, filesystem, geolocation, … through `Miko.Native`.
+- [Native Capabilities](docs/native/index.md): camera, clipboard, filesystem, geolocation, … through `Miko.Native`.
 - [Publishing Desktop Apps](docs/guide/publishing-desktop.md): publishing and creating installers or archives with `Miko.Packaging`.
 - [MCP Server](docs/mcp-server.md): inspect and drive the running simulator from an agent.
 

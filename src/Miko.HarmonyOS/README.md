@@ -28,7 +28,8 @@ The Framework package provides
 Its prebuilt native library and provider-owned ArkTS Stage shell are packaged automatically;
 Miko contains only C# adapters. The `net11.0-ohos` workload also references Framework implicitly.
 Applications no longer reference `Player.Sdk` or manually select NativeAOT/runtime properties.
-The adapter targets `net11.0-ohos` for applications and `net11.0` for desktop tests.
+The adapter targets only `net11.0-ohos`, which can reference the `net11.0` Miko libraries.
+Tests use that same adapter with the desktop test runner and desktop graphics assets.
 
 All host callbacks, graphics work and media commands run on the UI thread. Framework drains its
 platform dispatcher before Miko renders, including idle frames. It owns native callback and window
@@ -36,7 +37,7 @@ lifetimes; Miko wraps video textures and translates media events. The host owns 
 and disposes it before releasing EGL. One surface/application per process is currently supported.
 
 The example `build.ps1` scripts wrap standard `dotnet publish` and `dotnet run` commands.
-The base host restores from NuGet. See below for testing the unreleased accessibility API.
+Prepare the [local Framework packages](#local-framework-packages) before building the examples.
 HAPs use the standard `bin/<configuration>/net11.0-ohos/<rid>/publish/` output directory.
 See the [Framework documentation](https://github.com/chaldea/openharmony-net/tree/master/src/OpenHarmony.Framework)
 for API and extension contracts.
@@ -49,35 +50,38 @@ and routes clicks through the interaction controller. Framework handles the XCom
 callbacks, queries, focus, events and surface teardown. Applications using Miko need no
 additional accessibility registration.
 
-The released 11.0.1 package can still build and run the base host. It lacks the managed
-provider and native exports, so that build omits virtual accessibility nodes. Replacing
-only the native library is insufficient. To try the API locally with the installed 11.0.1
-workload, build both native ABIs and pack the matching bindings and Framework. From
-the Miko checkout on macOS with PowerShell and the HarmonyOS command-line tools installed:
+## Local Framework packages
+
+The host requires accessibility, DocumentViewPicker and PlatformServices. The workload's
+original 11.0.1 Framework lacks these APIs. Local builds use
+`~/projects/openharmony-net/artifacts/packages` for `Chaldea.OpenHarmony.*`.
+PR and integration builds use a matching set from GitHub Packages.
+
+If the feed needs updating, run these commands from the Miko checkout on macOS
+with PowerShell and the HarmonyOS command-line tools installed. Use a fresh package
+version for every build so NuGet cannot reuse a cached package with different contents.
 
 ```sh
 export OHOS_COMMAND_LINE_TOOLS="$HOME/.Huawei/command-line-tools"
-feed="$PWD/packages"
-version=11.0.4-local.$(date +%s)
+version=11.0.5-local.$(date +%s)
 (
   set -e
-  cd ../openharmony-net
+  cd "$HOME/projects/openharmony-net"
   pwsh -File tools/build-framework-native.ps1 \
     -NativeSdk "$OHOS_COMMAND_LINE_TOOLS/sdk/default/openharmony/native"
-  dotnet pack src/OpenHarmony.NDK.Bindings -p:OpenHarmonyPackageVersion="$version" -o "$feed"
-  dotnet pack src/OpenHarmony.Framework -p:OpenHarmonyPackageVersion="$version" -o "$feed"
+  dotnet pack src/OpenHarmony.NDK.Bindings -p:OpenHarmonyPackageVersion="$version" -o artifacts/packages
+  dotnet pack src/OpenHarmony.Framework -p:OpenHarmonyPackageVersion="$version" -o artifacts/packages
 )
-export OpenHarmonyFrameworkVersion="$version"
+dotnet restore tests/Miko.HarmonyOS.Tests --force-evaluate
 dotnet test tests/Miko.HarmonyOS.Tests
 dotnet run --project examples/Ionic/IonicDemo.HarmonyOS -p:OpenHarmonyAbi=arm64-v8a
 ```
 
-The repository detects a single Framework version in `packages/`. Set
-`-p:OpenHarmonyFrameworkVersion=<version>` to select another build for both the
-workload reference and desktop tests. Use a new version when repacking changed sources
-to avoid the NuGet cache. The package defines `OPENHARMONY_SURFACE_ACCESSIBILITY`
-when it supplies the API. The workload runtime and graphics assets stay at 11.0.1.
-Use `x86_64` for an x64 emulator. See the [system query checks](../../docs/ISSUE-179-validation.md).
+NuGet selects the highest 11.x version, including prereleases. Run `dotnet restore
+--force-evaluate` on an existing app after adding newer packages. To pin a build,
+set `OpenHarmonyFrameworkVersion` to the exact version. For a custom feed, also set
+`OpenHarmonyFrameworkFeed` to its absolute path. Use `x86_64` for an x64 emulator.
+See the [system query checks](../../docs/ISSUE-179-validation.md).
 
 ## Dependencies and scope
 
@@ -98,10 +102,18 @@ builder.UseHarmonyOSVideo();
 See the [Anime HarmonyOS example](../../examples/App/Anime/Anime.HarmonyOS/README.md) for a runnable
 player. Local files and HTTP(S) sources use AVPlayer; its supported discrete playback speeds are
 selected by nearest match. The current emulator retains the previous picture during a paused seek
-and shows the target frame on resume. Framework exposes the complete texture matrix; the current Miko adapter handles the tested vertical flip, not arbitrary rotation/crop transforms. Camera capture and optional `Miko.Native` services are not implemented;
-applications using `Miko.Native` can register its explicit unsupported defaults.
+and shows the target frame on resume. Framework exposes the complete texture matrix; the current Miko adapter handles the tested vertical flip, not arbitrary rotation/crop transforms. See the Native setup below for system capability adapters.
 IME composition/preedit, clipboard actions and hardware keyboard shortcuts are
 not yet mapped. Navigation state is recreated if the OS destroys the surface/process.
 
 See [ISSUE-170 validation](../../docs/ISSUE-170-validation.md) for device checks and the IME
 verification limitation on the current emulator.
+
+## Native capabilities
+
+Import `Miko.HarmonyOS.Native` and pass `b => b.UseHarmonyNative()` to the shared
+`App.CreateContext` factory. Managed callbacks, native libraries and the Stage shell must come from
+the same Framework build (callback ABI 2). Rebuild the HAP after updating the package.
+
+Launch IonicDemo and open **Native capabilities**. See the [capability guide](../../docs/Miko.Docs.Web/Content/native/index.md)
+for supported members, platform limitations and permission setup.

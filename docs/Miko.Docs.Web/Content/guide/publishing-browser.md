@@ -114,10 +114,11 @@ copied to the canvas as unpremultiplied RGBA pixels; there is no PNG encode/deco
 
 Call `UseBrowserNative()` in the Browser head. It registers only APIs the browser can provide: app
 lifecycle and language, external browser windows, clipboard, device information and language,
-geolocation, network status, vibration, keyboard visibility, and speech synthesis. Some members are
+geolocation, network status, vibration, keyboard visibility, speech synthesis, file and media selection,
+in-memory files, device motion and immediate notifications. Some members are
 necessarily partial — for example the web has no screen-reader detection API, and browsers cannot
 minimize or exit the application. Unsupported members throw `PlatformNotSupportedException`.
 
 Clipboard, geolocation, vibration, and popup behavior also depend on browser policy. Use HTTPS (or
 `localhost`), call permission-gated APIs from a user gesture, handle denial, and observe the target
-site's CORS rules for `HttpClient` and remote images. See [Native Capabilities](./native.md).
+site's CORS rules for `HttpClient` and remote images. See [Native Capabilities](../native/index.md).

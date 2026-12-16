@@ -396,7 +396,7 @@ var app = builder.Build();           // returns a MikoAppContext
 | `AddResourceAssembly(Assembly)` | Make an assembly's embedded resources loadable through `res://` paths. |
 | `AddIonic(...)` | Register the Ionic component library (`Miko.Ionic`, see [Ionic components](../components/ionic/index.md)). |
 | `AddDevTools(...)` | Runtime DOM / layout, console and resource inspector (`Miko.DevTools`). |
-| `AddMikoNative()` | Register the native capability interfaces (`Miko.Native`, see [Native Capabilities](./native.md)). |
+| `AddMikoNative()` | Register the native capability interfaces (`Miko.Native`, see [Native Capabilities](../native/index.md)). |
 | `Build()` | Build the platform-agnostic `MikoAppContext`. |
 
 `Services` is an `IServiceCollection`, so you can register your own services (HTTP
