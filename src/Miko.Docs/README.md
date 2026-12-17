@@ -221,6 +221,7 @@ Replace the illustrative edit-link URL with your repository URL, or omit `editLi
 | `description` | string | `""` | Default page description and fallback home-page tagline. |
 | `lang` | string | `"zh-CN"` | HTML language and built-in interface language: Chinese for `zh`, English otherwise. |
 | `base` | string | `"/"` | Deployment prefix, such as `/` or `/manual/`. |
+| `versions` | array | `[]` | Maintained releases shown in the version menu. |
 | `srcDir` | string | `"docs"` | Documentation directory relative to the project directory. |
 | `cleanUrls` | boolean | `true` | Generate directory-style URLs; use `false` for `.html` pages. |
 | `favicon` | string or null | `null` | Browser icon URL (SVG, PNG or ICO). Local paths receive the configured `base` prefix. |
@@ -233,6 +234,30 @@ Replace the illustrative edit-link URL with your repository URL, or omit `editLi
 `srcDir` must identify a directory inside the project. Absolute paths and `..` segments are rejected. Supply configuration objects and arrays with the types shown above; use empty arrays rather than `null`.
 
 Built-in controls use Chinese when `lang` starts with `zh`, and English otherwise. Navigation text, the outline title, the footer, and home content remain configurable. There is no locale-bundle configuration.
+
+### Documentation versions
+
+Add a top-level list to `miko.docs.json` to enable the version menu. The site root always represents `latest`.
+
+```json
+{
+  "versions": [
+    { "version": "v1", "tag": "v1.*", "enable": true },
+    { "version": "v2", "tag": "v2.*", "enable": false }
+  ]
+}
+```
+
+Each version needs a unique directory name and a tag pattern. Names start with an ASCII letter or digit and can also contain underscores and hyphens. Reserve `latest`, `assets`, `demo` and locale directories for the site. Setting `enable` to `false` hides a release and rejects builds for that version. The publisher matches tags against these patterns.
+
+Build each version from its own sources. The following example uses a shared deployment prefix of `/manual/` and absolute paths.
+
+```sh
+dotnet run --project src/Miko.Docs -- build --project /sources/main --base /manual/ --output /site
+dotnet run --project src/Miko.Docs -- build --project /sources/release --base /manual/ --version v1 --output /site/v1
+```
+
+The version flag adds the URL segment for links, assets, locales and search. Choose a separate output directory as shown above. A translated page can then live at `/manual/v1/zh-CN/guide/`. All versions read `versions.json` from the site root. The default index links to the homepages of the enabled versions. A publisher can include each build's `pages` array from `site-info.json` in the corresponding index entry to preserve the current page and language where available.
 
 ### Theme options
 
@@ -263,6 +288,7 @@ Both `themeConfig.nav` and `themeConfig.sidebar` use the same item structure.
 | --- | --- | --- | --- |
 | `text` | string | `""` | Display label. |
 | `link` | string or null | `null` | Destination URL. A group may also have its own destination. |
+| `target` | string | `"_self"` | Set to `"_blank"` to open the link in a new tab with `rel="noopener noreferrer"`. |
 | `items` | array of navigation items | `[]` | Nested links or groups. |
 | `collapsed` | boolean | `false` | Initially collapse a sidebar group. Groups containing the active page open automatically. |
 
@@ -297,6 +323,7 @@ Each action supports:
 | --- | --- | --- | --- |
 | `text` | string | `""` | Button label. |
 | `link` | string | `"/"` | Button destination; must not be empty. |
+| `target` | string | `"_self"` | Set to `"_blank"` to open the link in a new tab with `rel="noopener noreferrer"`. |
 | `theme` | string | `"brand"` | Use `"brand"` for the primary style or `"alt"` for the secondary style. Other values use the primary style. |
 
 Each feature supports:
@@ -520,6 +547,7 @@ Pass application arguments after the `--` separator in `dotnet run`. Place the c
 | Option | Default | Description |
 | --- | --- | --- |
 | --base &lt;path&gt; | Configured site base | Override the base while building or serving sources, without editing JSON. |
+| `--version <name>` | `latest` | Build a configured release below the deployment prefix. |
 | `--project <directory>` | Current working directory | Documentation project directory containing `miko.docs.json` and `srcDir`. |
 | `--output <directory>` | Depends on command | Output directory. Relative paths are resolved against the selected project directory. |
 | `--host <address>` | `127.0.0.1` | Preview bind address: `localhost`, an IPv4 address, or an IPv6 address. Arbitrary hostnames are not supported. |
@@ -548,6 +576,7 @@ The NuGet package includes `buildTransitive/Miko.Docs.targets` and a bundled gen
 | `MikoDocsEnabled` | `true` | Enable automatic generation, publish integration, and documentation Watch items. |
 | `MikoDocsOutputDirectory` | `$(TargetDir)wwwroot` | Build output directory. Relative values are resolved against `$(MSBuildProjectDirectory)`. |
 | `MikoDocsBasePath` | Configured site base | Override the deployment prefix during build/publish without editing JSON. |
+| `MikoDocsVersion` | `latest` | Set the release name passed to `--version`. |
 | `MikoDocsToolPath` | Package's `tools/net11.0/any/Miko.Docs.dll` | Override the generator DLL, primarily for source development. |
 | `MikoDocsDotNetHost` | `dotnet` | Executable used to run the generator. |
 | `RunWorkingDirectory` | `$(MSBuildProjectDirectory)` when unset | Working directory used by `dotnet run`, allowing source discovery when invoked from another directory. |
@@ -677,6 +706,6 @@ The included Miko.Docs.Web project opts in per run:
 dotnet run --project docs/Miko.Docs.Web -- build --project docs/Miko.Docs.Web --translate
 ```
 
-Set `MIKO_DOCS_TRANSLATE=1` to enable the same operation during publish. Each target receives a language-prefixed directory in the static site. The page header links to the corresponding page in each language. Translation runs after Markdown rendering so code blocks, inline code, and heading anchors are preserved. Keep the entire `obj/miko-translations` directory between builds. It stores completed model responses and indexes their source fragments per page, with a separate index for shared navigation. Adding a sidebar label or inserting a paragraph lets the other fragments keep their translations. Changing the endpoint, model, language pair, or prompt version selects a separate cache.
+Set `MIKO_DOCS_TRANSLATE=1` to enable the same operation during publish. Each target receives a language-prefixed directory in the static site. The page header links to the corresponding page in each language. Translation runs after Markdown rendering so code blocks, inline code, and heading anchors are preserved. Keep `obj/miko-translations` between builds. Versioned sites isolate caches under `obj/miko-translations/latest`, `obj/miko-translations/v1`, and so on. Each cache stores completed model responses and indexes their source fragments per page, with a separate index for shared navigation. Adding a sidebar label or inserting a paragraph lets the other fragments keep their translations. Changing the endpoint, model, language pair, or prompt version selects a separate cache.
 
 The build summary reports `reused_fragments` (including batches shared in the same build), `new_fragments` (items submitted for translation), and `model_requests` (HTTP attempts including retries and split batches).

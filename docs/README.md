@@ -13,7 +13,7 @@ The English Markdown in `Miko.Docs.Web/Content` also supplies the Chinese site a
 dotnet run --project docs/Miko.Docs.Web -- serve --translate
 ```
 
-For a bilingual static publish, set `MIKO_DOCS_TRANSLATE=1` before running the publish command below. For GitHub Pages, configure three repository Actions secrets: `MODEL_API_URL` (OpenAI-compatible base URL before `/chat/completions`), `MODEL_API_KEY` (API key), and `MODEL_NAME` (model identifier). The Deploy Docs workflow restores the latest available `miko-docs-translations` artifact from a successful deployment on the same branch. For a legacy artifact containing only batch results, the workflow uses the Markdown and menus at the published commit to recover the source text for those translations. A build can also resume completed batches from a same-branch checkpoint. After Pages deployment succeeds, a changed cache is saved under the same artifact name. Unchanged builds reuse the previous artifact. See the [generator configuration](../src/Miko.Docs/README.md#automatic-translation) for provider and language options.
+For a bilingual static publish, set `MIKO_DOCS_TRANSLATE=1` before running the publish command below. For GitHub Pages, configure three repository Actions secrets: `MODEL_API_URL` (OpenAI-compatible base URL before `/chat/completions`), `MODEL_API_KEY` (API key), and `MODEL_NAME` (model identifier). See the [generator configuration](../src/Miko.Docs/README.md#automatic-translation) for provider and language options.
 
 ## Develop
 
@@ -69,7 +69,7 @@ dotnet artifacts/docs/Miko.Docs.Web.dll --project artifacts/docs --no-watch
 ~~~
 
 The last command serves the published artifact at http://localhost:5173/miko/.
-Click **Live Demo**, wait for the playground to appear, refresh, and use the browser's back button to return to the documentation.
+Click **Live Demo** to open the playground in a new tab. Refresh the playground, then close its tab to return to the documentation. **Showcase** also opens in a new tab.
 The development server rebuilds documentation sources; use the published preview for this
 combined-site check. The GitHub workflow obtains its base path from configure-pages so
 custom domains, root deployments, and repository subpaths use the same publish command.
@@ -85,8 +85,27 @@ dotnet workload install wasm-tools
 ~~~
 
 The documentation workflow publishes and verifies the static site on relevant main-branch
-pushes or manual dispatches. Pull requests do not run the Pages workflow. To validate a
+pushes, supported tags and manual dispatches. Pull requests do not run the Pages workflow. To validate a
 pull request locally, publish and verify both /miko/ and / using the commands above.
+
+## Versioned Pages deployments
+
+`Miko.Docs.Web/miko.docs.json` on `main` lists [maintained versions](../src/Miko.Docs/README.md#documentation-versions). A push to `main` publishes `latest` at the site root. A tag such as `v1.0.0` matches `v1.*` and publishes the tagged documentation and demo under `/v1/`. Matching is case sensitive. Unsupported or disabled tags skip publication, and overlapping matches fail the build. Manual runs use the chosen tag or the current `main` checkout.
+
+The publisher starts with the last successful Pages artifact and replaces the entire selected version. A first tag deployment also builds the root from `main`. Each release keeps its own search indexes, translations and demo. The shared menu lists only enabled, published versions. To retire a release, set its `enable` flag to `false` on `main`. The next deployment omits its directory and updates the shared menu for all pages.
+
+`miko-dos-translation.zip` is public at the root and in each translated release directory. It contains the cached source fragments and model responses for that version. If the Actions artifact is unavailable, the publisher downloads the selected cache from Pages and uses `site-files.json` to retrieve and verify the other versions. The previous standalone translation artifacts are discarded.
+
+To exercise both publish paths locally from the repository root, use PowerShell 7 and fresh output directories. The second command uses the current checkout as sample release content. Give `-ReleaseRoot` a separate checkout to test different sources.
+
+~~~sh
+pwsh -File docs/Publish-Versions.ps1 -BasePath /miko/ -Output artifacts/main-site
+pwsh -File docs/Publish-Versions.ps1 -BasePath /miko/ -Tag v1.0.0 -ReleaseRoot . -Previous artifacts/main-site -Output artifacts/dist
+pwsh -File docs/Verify-Publish.ps1 -SiteRoot artifacts/dist -BasePath /miko/
+dotnet run --project src/Miko.Docs -- serve --project artifacts --output dist --no-watch
+~~~
+
+Open `http://localhost:5173/miko/` and select `v1` in the navigation bar. For an HTTP recovery test, use a fresh `-Previous` directory and pass `-SiteUrl http://localhost:5173/miko/` to the next publish.
 
 ## Hosting boundaries
 

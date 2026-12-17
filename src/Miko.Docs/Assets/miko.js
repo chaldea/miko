@@ -4,16 +4,42 @@
   const zh = document.documentElement.lang.toLowerCase().startsWith('zh');
   const t = (english, chinese) => zh ? chinese : english;
   const languages = document.querySelector('.language-menu');
-  if (languages) {
+  const versions = document.querySelector('.version-menu');
+  for (const dropdown of [languages, versions].filter(Boolean)) {
     document.addEventListener('click', event => {
-      if (!languages.contains(event.target)) languages.open = false;
+      if (!dropdown.contains(event.target)) dropdown.open = false;
     });
-    languages.addEventListener('keydown', event => {
-      if (event.key === 'Escape' && languages.open) {
-        languages.open = false;
-        languages.querySelector('summary').focus();
+    dropdown.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && dropdown.open) {
+        dropdown.open = false;
+        dropdown.querySelector('summary').focus();
       }
     });
+  }
+
+  if (versions) {
+    // One shared index lets a new release (or retirement) update older builds too.
+    const { root, version: current } = versions.dataset;
+    const prefix = version => root + (version === 'latest' ? '' : version + '/');
+    const locale = base.slice(prefix(current).length);
+    fetch(root + 'versions.json', { cache: 'no-cache' }).then(response => {
+      if (!response.ok) throw new Error('Version index unavailable');
+      return response.json();
+    }).then(entries => {
+      function updateVersions() {
+        const route = decodeURI(location.pathname).slice(prefix(current).length);
+        versions.querySelector('div').replaceChildren(...entries.map(({ version, pages }) => {
+          const link = document.createElement('a');
+          link.textContent = version;
+          if (version === current) link.setAttribute('aria-current', 'page');
+          // Older releases can lack a page or even the entire translation.
+          link.href = prefix(version) + (pages?.includes(route) ? route : pages?.includes(locale) ? locale : '');
+          return link;
+        }));
+      }
+      updateVersions();
+      document.addEventListener('miko:article', updateVersions);
+    }).catch(() => { /* The static link to latest remains available. */ });
   }
   const theme = document.getElementById('theme-toggle');
   const syncTheme = () => {
@@ -35,7 +61,7 @@
     toggle.setAttribute('aria-expanded', String(!menu.hidden));
   });
   menu.addEventListener('click', event => { if (event.target.closest('a')) closeMenu(); });
-  matchMedia('(min-width: 960px)').addEventListener('change', event => { if (event.matches) closeMenu(); });
+  matchMedia('(min-width: 1024px)').addEventListener('change', event => { if (event.matches) closeMenu(); });
   document.addEventListener('keydown', event => { if (event.key === 'Escape') closeMenu(); });
 
   // Keep matching desktop and mobile groups in sync across full-page navigation.
@@ -145,6 +171,7 @@
           if (event.signal.aborted) return;
           showArticle(new DOMParser().parseFromString(html, 'text/html'));
           articleUrl = url;
+          if (!traversal && !url.hash) window.scrollTo({ top: 0, behavior: 'instant' });
         } catch {
           // The browser already committed the destination URL. Retry as a normal page load.
           if (!event.signal.aborted) location.reload();

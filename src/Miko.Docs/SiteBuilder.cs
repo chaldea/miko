@@ -10,9 +10,10 @@ namespace Miko.Docs;
 public sealed record BuildResult(string OutputDirectory, int PageCount, SiteConfig Config);
 internal sealed record SitePage(string Source, string Url, string Output, MarkdownPage Content);
 
-public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
+public sealed class SiteBuilder(bool translate, string? endpoint, string? model, string version)
 {
     public SiteBuilder() : this(false, null, null) { }
+    public SiteBuilder(bool translate, string? endpoint, string? model) : this(translate, endpoint, model, "latest") { }
 
     private const string Manifest = ".miko-manifest.json";
 
@@ -25,6 +26,13 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
         {
             config.Base = basePath;
             config.Validate();
+        }
+        var root = config.Base;
+        if (version != "latest")
+        {
+            if (!config.Versions.Any(entry => entry.Enable && entry.Version == version))
+                throw new InvalidDataException($"Unknown or disabled documentation version: {version}");
+            config.Base += version + "/";
         }
         var sourceDirectory = Paths.Within(projectDirectory, config.SrcDir);
         if (!Directory.Exists(sourceDirectory)) throw new DirectoryNotFoundException($"Documentation directory not found: {sourceDirectory}");
@@ -60,7 +68,8 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
         void Text(string path, string data) => Add(path, Encoding.UTF8.GetBytes(data));
         var locales = translate || config.Translation.Enabled || Environment.GetEnvironmentVariable("MIKO_DOCS_TRANSLATE") == "1"
             ? config.Locales : [];
-        var translator = new SiteTranslation(projectDirectory, config.Translation, endpoint, model);
+        var cache = config.Versions.Length == 0 ? "obj/miko-translations" : $"obj/miko-translations/{version}";
+        var translator = new SiteTranslation(Paths.Within(projectDirectory, cache), config.Translation, endpoint, model);
         var labels = SiteConfig.Flatten(config.ThemeConfig.Nav.Concat(config.ThemeConfig.Sidebar))
             .Select(item => item.Text.Trim()).Where(label => label.Any(char.IsLetter)).ToArray();
         var navigation = locales.ToDictionary(locale => locale, locale => translator.TranslateNavigation(labels, config.Lang, locale));
@@ -68,6 +77,16 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
         var sidebarRoutes = pages.Where(page => page.Content.Layout == "doc" && page.Content.Sidebar)
             .Select(page => page.Url).ToHashSet(StringComparer.Ordinal);
         var search = new System.Collections.Concurrent.ConcurrentBag<(string Locale, string Title, string Url, string Body)>();
+        // Insert version labels after translation and link rewriting, including on the default 404.
+        string WithVersion(string html, string language)
+        {
+            var label = language.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? "文档版本" : "Documentation version";
+            var menu = config.Versions.Length == 0 ? "" : $$"""
+                <details class="version-menu" data-root="{{root}}" data-version="{{version}}"><summary aria-label="{{label}} {{version}}">{{version}}<span class="caret-icon" aria-hidden="true"></span></summary><div><a href="{{root}}">latest</a></div></details>
+                """;
+            return html.Replace("<!--version-menu-->", menu, StringComparison.Ordinal);
+        }
+
         void RenderPage(SitePage page)
         {
             var original = HtmlTemplate.Render(page, pages, config, sidebarRoutes);
@@ -78,7 +97,7 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
                 {
                     menu.Append("<details class=\"language-menu\"><summary aria-label=\"")
                         .Append(MarkdownRenderer.E(LanguageName(current)))
-                        .Append("\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" aria-hidden=\"true\"><path d=\"M2 5h13M8 2v3M12 5c-1 5-4 9-9 12M4 8c1 3 4 6 7 8M13 21l4.5-12L22 21M15 17h5\"/></svg><span aria-hidden=\"true\">▾</span></summary><div>");
+                        .Append("\"><svg width=\"20\" height=\"20\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.7\" aria-hidden=\"true\"><path d=\"M2 5h13M8 2v3M12 5c-1 5-4 9-9 12M4 8c1 3 4 6 7 8M13 21l4.5-12L22 21M15 17h5\"/></svg><span class=\"caret-icon\" aria-hidden=\"true\"></span></summary><div>");
                     foreach (var language in locales.Prepend(config.Lang).OrderByDescending(language => language == current))
                     {
                         var url = config.Base + (language == config.Lang ? "" : language + "/") + page.Url[config.Base.Length..];
@@ -89,7 +108,7 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
                     }
                     menu.Append("</div></details>");
                 }
-                return html.Replace("<!--language-menu-->", menu.ToString(), StringComparison.Ordinal);
+                return WithVersion(html, current).Replace("<!--language-menu-->", menu.ToString(), StringComparison.Ordinal);
             }
             Text(page.Output, WithSwitcher(original, config.Lang));
             foreach (var locale in locales)
@@ -128,7 +147,8 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
         if (!pages.Any(page => page.Output == "404.html"))
         {
             var missing = renderer.Render("# 404\n\n页面不存在。\n\n[返回首页](/)", config, "404.md");
-            Text("404.html", HtmlTemplate.Render(new SitePage("404.md", config.Base + "404.html", "404.html", missing), pages, config, sidebarRoutes));
+            var html = HtmlTemplate.Render(new SitePage("404.md", config.Base + "404.html", "404.html", missing), pages, config, sidebarRoutes);
+            Text("404.html", WithVersion(html, config.Lang).Replace("<!--language-menu-->", "", StringComparison.Ordinal));
         }
         var assembly = typeof(SiteBuilder).Assembly;
         foreach (var name in assembly.GetManifestResourceNames().Where(name => name.StartsWith("Miko.Docs.Assets.", StringComparison.Ordinal)))
@@ -149,7 +169,22 @@ public sealed class SiteBuilder(bool translate, string? endpoint, string? model)
         }
         Text("assets/search-index.json", JsonSerializer.Serialize(config.ThemeConfig.Search ? pages.Where(page => page.Source != "404.md")
             .Select(page => new { title = page.Content.Title, url = page.Url, text = page.Content.PlainText }).ToArray() : [], SiteConfig.JsonOptions));
-        Text("site-info.json", JsonSerializer.Serialize(new { config.Base }, SiteConfig.JsonOptions));
+        if (config.Versions.Length > 0)
+        {
+            var prefixes = locales.Select(locale => locale + "/").Prepend("").ToArray();
+            var paths = pages.Where(page => page.Source != "404.md")
+                .SelectMany(page => prefixes.Select(prefix => prefix + page.Url[config.Base.Length..]));
+            Text("site-info.json", JsonSerializer.Serialize(new { config.Base, version, pages = paths }, SiteConfig.JsonOptions));
+            if (version == "latest")
+            {
+                var names = config.Versions.Where(entry => entry.Enable).Select(entry => entry.Version).Prepend("latest");
+                Text("versions.json", JsonSerializer.Serialize(names.Select(name => new { version = name }), SiteConfig.JsonOptions));
+                foreach (var entry in config.Versions)
+                    if (generated.Keys.Any(path => path.StartsWith(entry.Version + "/", StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidDataException($"Reserved version directory: {entry.Version}");
+            }
+        }
+        else Text("site-info.json", JsonSerializer.Serialize(new { config.Base }, SiteConfig.JsonOptions));
 
         var oldManifest = Path.Combine(outputDirectory, Manifest);
         var oldFiles = File.Exists(oldManifest) ? JsonSerializer.Deserialize<string[]>(File.ReadAllText(oldManifest)) ?? [] : [];

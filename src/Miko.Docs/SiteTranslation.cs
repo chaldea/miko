@@ -19,7 +19,7 @@ public sealed class TranslationConfig
     public string Model { get; set; } = "";
 }
 
-internal sealed class SiteTranslation(string project, TranslationConfig settings, string? endpointOverride, string? modelOverride)
+internal sealed class SiteTranslation(string cacheDirectory, TranslationConfig settings, string? endpointOverride, string? modelOverride)
 {
     private readonly ConcurrentDictionary<string, Lazy<string[]>> batches = new();
     private static readonly HttpClient Client = new() { Timeout = TimeSpan.FromMinutes(3) };
@@ -67,10 +67,9 @@ internal sealed class SiteTranslation(string project, TranslationConfig settings
         IReadOnlyDictionary<string, string>? navigation = null)
     {
         var isNavigation = page is null;
-        // Keep a fragment's page/prompt context. Immutable files also let CI overlay a partial
-        // build checkpoint on a published artifact without replacing another batch's entries.
+        // Keep each fragment in its page and prompt context.
         var scope = BatchHash([page ?? ""], source, target, isNavigation);
-        var directory = Paths.Within(project, "obj/miko-translations/fragments/" + scope);
+        var directory = Paths.Within(cacheDirectory, "fragments/" + scope);
         Paths.NoLinks(directory);
         var translated = ReadFragments(directory, source, target, isNavigation);
         foreach (var batch in words.Chunk(32))
@@ -80,24 +79,10 @@ internal sealed class SiteTranslation(string project, TranslationConfig settings
             var missing = keys.Where(text => !translated.ContainsKey(text)).ToArray();
             if (missing.Length == 0) continue;
 
-            // Published v1 batches contain only ordered translations. Recover their source
-            // mapping while either historical grouping (with or without menu labels) matches.
-            var inputs = batch;
-            var values = keys.Length == batch.Length ? null : ReadBatch(inputs, source, target, isNavigation);
-            if (values is null && keys.Length != missing.Length)
-            {
-                inputs = keys;
-                values = ReadBatch(inputs, source, target, isNavigation);
-            }
-            if (values is null)
-            {
-                inputs = missing;
-                values = GetBatch(inputs, source, target, isNavigation);
-            }
-
-            for (var i = 0; i < inputs.Length; i++) translated.TryAdd(inputs[i], values[i]);
-            var hash = BatchHash(inputs, source, target, isNavigation);
-            WriteCache(Path.Combine(directory, hash + ".json"), inputs);
+            var values = GetBatch(missing, source, target, isNavigation);
+            for (var i = 0; i < missing.Length; i++) translated.Add(missing[i], values[i]);
+            var hash = BatchHash(missing, source, target, isNavigation);
+            WriteCache(Path.Combine(directory, hash + ".json"), missing);
         }
         return translated;
     }
@@ -123,7 +108,7 @@ internal sealed class SiteTranslation(string project, TranslationConfig settings
         return Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(new { version = navigation ? 2 : 1, endpoint, model, sourceLanguage, target, batch })));
     }
 
-    private string BatchPath(string hash) => Paths.Within(project, "obj/miko-translations/" + hash + ".json");
+    private string BatchPath(string hash) => Paths.Within(cacheDirectory, hash + ".json");
 
     private string[]? ReadBatch(string[] batch, string source, string target, bool navigation)
     {

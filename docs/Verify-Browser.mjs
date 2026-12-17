@@ -35,38 +35,77 @@ try {
     const page = await browser.newPage({ viewport: {width: 1440, height: 1000} });
     const errors = [];
     const wasm = [];
-    page.on('pageerror', error => errors.push(error.message));
-    page.on('requestfailed', request => errors.push(request.url() + ': ' + request.failure()?.errorText));
-    page.on('response', response => {
+    page.context().on('weberror', event => errors.push(event.error().message));
+    page.context().on('requestfailed', request => errors.push(request.url() + ': ' + request.failure()?.errorText));
+    page.context().on('response', response => {
         if (new URL(response.url()).pathname.endsWith('.wasm')) wasm.push(response);
     });
     await page.goto(origin + base);
     await page.locator('.VPHomeHero').waitFor();
+    const actions = page.locator('.VPHomeHero .actions a');
+    assert.deepEqual(await actions.allTextContents(), ['Get Started', 'Live Demo', 'Showcase']);
+    assert.equal(await actions.last().getAttribute('href'), 'https://chaldea.github.io/miko-apps/');
     const screenshots = resolve('artifacts/docs-browser', base === '/' ? 'root' : 'subpath');
     await mkdir(screenshots, {recursive:true});
     await page.screenshot({path:resolve(screenshots,'home.png'),fullPage:true});
-    await page.locator('.VPHomeHero a').filter({hasText:'Live Demo'}).click();
+    async function openNewTab(link) {
+        assert.equal(await link.getAttribute('target'), '_blank');
+        const destination = new URL(await link.getAttribute('href'), page.url());
+        const [tab] = await Promise.all([page.waitForEvent('popup'), link.click()]);
+        await tab.waitForURL(destination.href);
+        assert.equal(await tab.evaluate(() => window.opener), null);
+        assert.equal(page.url(), origin + base);
+        return tab;
+    }
+    // Verify the external destination without relying on another site's availability.
+    await page.context().route('https://chaldea.github.io/miko-apps/', route => route.fulfill({body: 'Showcase'}));
+    const showcase = await openNewTab(actions.last());
+    await showcase.close();
+    const demo = await openNewTab(actions.nth(1));
     // The playground draws on a canvas; the loading overlay is removed after the first presented frame.
-    await page.locator('#miko-app').waitFor({timeout:60000});
-    await page.locator('#miko-loading').waitFor({state:'detached', timeout:120000});
-    assert.equal(new URL(page.url()).pathname, base + 'demo/');
-    assert.equal(await page.locator('#miko-loading.miko-error').count(), 0);
+    await demo.locator('#miko-app').waitFor({timeout:60000});
+    await demo.locator('#miko-loading').waitFor({state:'detached', timeout:120000});
+    assert.equal(new URL(demo.url()).pathname, base + 'demo/');
+    assert.equal(await demo.locator('#miko-loading.miko-error').count(), 0);
     assert(wasm.length > 0, 'The demo must download actual WebAssembly binaries');
     for (const response of wasm) {
         assert(response.ok(), response.url());
         assert(new URL(response.url()).pathname.startsWith(base + 'demo/_framework/'));
         assert.match(response.headers()['content-type'], /application\/wasm/);
     }
-    assert.equal(await page.locator('script[src*="assets/miko.js"]').count(), 0);
-    assert.equal(await page.locator('link[href*="assets/miko.css"]').count(), 0);
-    assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
-    await page.screenshot({path:resolve(screenshots,'demo.png'),fullPage:true});
-    await page.reload();
-    await page.locator('#miko-loading').waitFor({state:'detached', timeout:120000});
-    await page.goBack();
+    assert.equal(await demo.locator('script[src*="assets/miko.js"]').count(), 0);
+    assert.equal(await demo.locator('link[href*="assets/miko.css"]').count(), 0);
+    assert.equal(await demo.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length), 0);
+    await demo.screenshot({path:resolve(screenshots,'demo.png'),fullPage:true});
+    await demo.reload();
+    await demo.locator('#miko-loading').waitFor({state:'detached', timeout:120000});
+    await demo.close();
     await page.locator('.VPHomeHero').waitFor();
     assert.equal(new URL(page.url()).pathname, base);
+    const versions = JSON.parse(await readFile(resolve(site, 'versions.json'), 'utf8'));
+    const dropdown = page.locator('.version-menu');
+    await dropdown.locator('summary').click();
+    await dropdown.locator('[aria-current="page"]').waitFor();
+    assert.deepEqual(await dropdown.locator('a').allTextContents(), versions.map(entry => entry.version));
+    await page.keyboard.press('Escape');
+    assert(!(await dropdown.evaluate(element => element.open)));
     await verifySidebar(page, origin, base);
+    // An assembled deployment includes the available routes for each release.
+    const release = versions.find(entry => entry.version !== 'latest' && entry.pages);
+    if (release) {
+        const article = 'guide/introduction/';
+        const route = release.pages.includes('zh-CN/' + article) && versions[0].pages.includes('zh-CN/' + article)
+            ? 'zh-CN/' + article : article;
+        await page.goto(origin + base + route);
+        await dropdown.locator('summary').click();
+        await dropdown.getByText(release.version, { exact: true }).click();
+        const destination = release.pages.includes(route) ? route : '';
+        await page.waitForURL(origin + base + release.version + '/' + destination);
+        assert.equal(await dropdown.getAttribute('data-version'), release.version);
+        await dropdown.locator('summary').click();
+        await dropdown.locator('a', { hasText: 'latest' }).click();
+        await page.waitForURL(origin + base + destination);
+    }
     await page.goto(origin + base + 'guide/introduction/');
     await page.evaluate(() => document.fonts.ready);
     assert(await page.evaluate(() => document.fonts.check('16px Inter')), 'The local Inter font must load');
@@ -77,13 +116,26 @@ try {
     const sidebarGroup = page.locator('.VPSidebar details').first();
     await sidebarGroup.locator('summary').click();
     const expanded = await sidebarGroup.evaluate(element => element.open);
+    // The native details toggle event persists the state and synchronizes the mobile group asynchronously.
+    await page.waitForFunction(open => document.querySelector('#mobile-nav .VPSidebarItem[data-nav-key]').open === open, expanded);
     await page.reload();
     assert.equal(await page.locator('.VPSidebar details').first().evaluate(element => element.open), expanded);
-    const flyout = page.locator('.VPNavBarMenuGroup').first();
-    await flyout.locator('summary').hover();
-    assert(await flyout.evaluate(element => element.open), 'Navigation group should open on hover');
+    const nav = page.locator('.VPNavBarMenu');
+    assert.deepEqual(await nav.locator('a').allTextContents(), ['Guide', 'Engine API', 'Components', 'Live Demo']);
+    for (const selector of ['.VPNavBarMenu', '#mobile-nav']) {
+        const demoLink = page.locator(selector + ' a').filter({hasText:'Live Demo'});
+        assert.equal(await demoLink.getAttribute('target'), '_blank');
+        assert.equal(await demoLink.getAttribute('href'), base + 'demo/');
+    }
+    assert.equal(await page.locator('.VPNavBarMenu + .version-menu').count(), 1);
+    const groups = await page.locator('.VPSidebar .level-0 > summary .text').allTextContents();
+    assert.deepEqual(groups.slice(2, 7), ['Ionic Components', 'Miko Components', 'Charts', 'Native Capabilities', 'Publishing']);
+    if (await page.locator('.language-menu').count()) {
+        assert.equal(await page.locator('.version-menu + .language-menu').count(), 1);
+    }
+    await dropdown.locator('summary').click();
+    await page.screenshot({path:resolve(screenshots,'versions.png')});
     await page.keyboard.press('Escape');
-    assert(!(await flyout.evaluate(element => element.open)));
     await page.locator('#search-open').click();
     await page.locator('#search-input').fill('razor');
     await page.waitForFunction(() => document.querySelector('#search-results a'));

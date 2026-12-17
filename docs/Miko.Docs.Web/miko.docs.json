@@ -5,6 +5,9 @@
   "locales": ["zh-CN"],
   "translation": { "enabled": false, "maxParallelPages": 24, "endpoint": "https://api.deepseek.com", "model": "deepseek-flash" },
   "base": "/",
+  "versions": [
+    { "version": "v1", "tag": "v1.*", "enable": true }
+  ],
   "srcDir": "Content",
   "cleanUrls": true,
   "favicon": "/logo.svg",
@@ -21,33 +24,13 @@
         "link": "/engine/overview"
       },
       {
-        "text": "Examples",
-        "link": "/examples"
-      },
-      {
         "text": "Components",
         "link": "/components/ionic/"
       },
       {
-        "text": "Packages",
-        "link": "/packages"
-      },
-      {
-        "text": "Resources",
-        "items": [
-          {
-            "text": "GitHub",
-            "link": "https://github.com/chaldea/miko"
-          },
-          {
-            "text": "NuGet",
-            "link": "https://www.nuget.org/packages/Miko"
-          }
-        ]
-      },
-      {
         "text": "Live Demo",
-        "link": "/demo/"
+        "link": "/demo/",
+        "target": "_blank"
       }
     ],
     "sidebar": [
@@ -112,114 +95,6 @@
           {
             "text": "Async & Lifecycle",
             "link": "/guide/async"
-          }
-        ]
-      },
-      {
-        "text": "Native Capabilities",
-        "collapsed": false,
-        "items": [
-          {
-            "text": "Overview",
-            "link": "/native/"
-          },
-          {
-            "text": "AppService",
-            "link": "/native/app"
-          },
-          {
-            "text": "BrowserService",
-            "link": "/native/browser"
-          },
-          {
-            "text": "CameraService",
-            "link": "/native/camera"
-          },
-          {
-            "text": "ClipboardService",
-            "link": "/native/clipboard"
-          },
-          {
-            "text": "DeviceService",
-            "link": "/native/device"
-          },
-          {
-            "text": "FilePickerService",
-            "link": "/native/file-picker"
-          },
-          {
-            "text": "FilesystemService",
-            "link": "/native/filesystem"
-          },
-          {
-            "text": "GeolocationService",
-            "link": "/native/geolocation"
-          },
-          {
-            "text": "HapticsService",
-            "link": "/native/haptics"
-          },
-          {
-            "text": "KeyboardService",
-            "link": "/native/keyboard"
-          },
-          {
-            "text": "LocalNotificationService",
-            "link": "/native/local-notification"
-          },
-          {
-            "text": "MotionService",
-            "link": "/native/motion"
-          },
-          {
-            "text": "NetworkService",
-            "link": "/native/network"
-          },
-          {
-            "text": "PushNotificationService",
-            "link": "/native/push-notification"
-          },
-          {
-            "text": "ScreenReaderService",
-            "link": "/native/screen-reader"
-          },
-          {
-            "text": "SplashScreenService",
-            "link": "/native/splash-screen"
-          },
-          {
-            "text": "StatusBarService",
-            "link": "/native/status-bar"
-          },
-          {
-            "text": "ToastService",
-            "link": "/native/toast"
-          }
-        ]
-      },
-      {
-        "text": "Publishing",
-        "collapsed": false,
-        "items": [
-          {
-            "text": "Desktop Apps",
-            "link": "/guide/publishing-desktop"
-          },
-          {
-            "text": "Browser Apps",
-            "link": "/guide/publishing-browser"
-          },
-          {
-            "text": "Android Apps",
-            "link": "/guide/publishing-android"
-          },
-          {
-            "text": "iOS Apps",
-            "link": "/guide/publishing-ios"
-          },
-          {
-            "text": "HarmonyOS",
-            "link": "/guide/publishing-harmonyos"
           }
         ]
       },
@@ -514,6 +389,114 @@
         ]
       },
       {
+        "text": "Native Capabilities",
+        "collapsed": false,
+        "items": [
+          {
+            "text": "Overview",
+            "link": "/native/"
+          },
+          {
+            "text": "AppService",
+            "link": "/native/app"
+          },
+          {
+            "text": "BrowserService",
+            "link": "/native/browser"
+          },
+          {
+            "text": "CameraService",
+            "link": "/native/camera"
+          },
+          {
+            "text": "ClipboardService",
+            "link": "/native/clipboard"
+          },
+          {
+            "text": "DeviceService",
+            "link": "/native/device"
+          },
+          {
+            "text": "FilePickerService",
+            "link": "/native/file-picker"
+          },
+          {
+            "text": "FilesystemService",
+            "link": "/native/filesystem"
+          },
+          {
+            "text": "GeolocationService",
+            "link": "/native/geolocation"
+          },
+          {
+            "text": "HapticsService",
+            "link": "/native/haptics"
+          },
+          {
+            "text": "KeyboardService",
+            "link": "/native/keyboard"
+          },
+          {
+            "text": "LocalNotificationService",
+            "link": "/native/local-notification"
+          },
+          {
+            "text": "MotionService",
+            "link": "/native/motion"
+          },
+          {
+            "text": "NetworkService",
+            "link": "/native/network"
+          },
+          {
+            "text": "PushNotificationService",
+            "link": "/native/push-notification"
+          },
+          {
+            "text": "ScreenReaderService",
+            "link": "/native/screen-reader"
+          },
+          {
+            "text": "SplashScreenService",
+            "link": "/native/splash-screen"
+          },
+          {
+            "text": "StatusBarService",
+            "link": "/native/status-bar"
+          },
+          {
+            "text": "ToastService",
+            "link": "/native/toast"
+          }
+        ]
+      },
+      {
+        "text": "Publishing",
+        "collapsed": false,
+        "items": [
+          {
+            "text": "Desktop Apps",
+            "link": "/guide/publishing-desktop"
+          },
+          {
+            "text": "Browser Apps",
+            "link": "/guide/publishing-browser"
+          },
+          {
+            "text": "Android Apps",
+            "link": "/guide/publishing-android"
+          },
+          {
+            "text": "iOS Apps",
+            "link": "/guide/publishing-ios"
+          },
+          {
+            "text": "HarmonyOS",
+            "link": "/guide/publishing-harmonyos"
+          }
+        ]
+      },
+      {
         "text": "Rendering Engine",
         "collapsed": false,
         "items": [
@@ -584,7 +567,14 @@
       {
         "theme": "alt",
         "text": "Live Demo",
-        "link": "/demo/"
+        "link": "/demo/",
+        "target": "_blank"
+      },
+      {
+        "theme": "alt",
+        "text": "Showcase",
+        "link": "https://chaldea.github.io/miko-apps/",
+        "target": "_blank"
       }
     ],
     "features": [

@@ -50,7 +50,7 @@ internal static class HtmlTemplate
         if (theme.Search) html.Append($"<button type=\"button\" class=\"VPNavBarSearch\" id=\"search-open\" aria-label=\"{L("Search", "搜索文档")}\" aria-haspopup=\"dialog\"><span class=\"search-icon\" aria-hidden=\"true\"></span><span class=\"search-label\">{L("Search", "搜索文档")}</span><kbd>Ctrl K</kbd></button>");
         var topNavigation = Navigation(theme.Nav, page, config);
         html.Append($"</div><nav class=\"VPNavBarMenu\" aria-label=\"{L("Main navigation", "主导航")}\">").Append(topNavigation).Append("</nav>");
-        html.Append("<!--language-menu-->");
+        html.Append("<!--version-menu--><!--language-menu-->");
         if (theme.Appearance) html.Append($"<div class=\"nav-appearance\"><button type=\"button\" id=\"theme-toggle\" class=\"VPSwitchAppearance\" aria-label=\"{L("Switch to dark theme", "切换深色模式")}\" aria-pressed=\"false\"><span class=\"switch-check\"><span class=\"sun-icon\" aria-hidden=\"true\"></span><span class=\"moon-icon\" aria-hidden=\"true\"></span></span></button></div>");
         if (theme.SocialLinks.Count > 0)
         {
@@ -94,6 +94,13 @@ internal static class HtmlTemplate
     private static string Localize(SiteConfig config, string english, string chinese) =>
         config.Lang.StartsWith("zh", StringComparison.OrdinalIgnoreCase) ? chinese : english;
 
+    private static string LinkTarget(string? target) => target switch
+    {
+        null or "_self" => "",
+        "_blank" => " target=\"_blank\" rel=\"noopener noreferrer\"",
+        _ => throw new InvalidDataException("Link target must be _self or _blank.")
+    };
+
     private static string Navigation(IEnumerable<NavItem> items, SitePage page, SiteConfig config, IReadOnlySet<string>? sidebarRoutes = null, int depth = 0)
     {
         var sidebar = sidebarRoutes is not null;
@@ -103,8 +110,8 @@ internal static class HtmlTemplate
             var link = item.Link is null ? null : Urls.Resolve(item.Link, config);
             var exact = link == page.Url;
             var active = exact || (!sidebar && link is not null && IsSameSection(link, page.Url, config.Base));
-            var docLink = link is not null && sidebarRoutes?.Contains(link.Split('?', '#')[0]) == true ? " data-doc-link" : "";
-            var label = link is null ? $"<span class=\"text\">{E(item.Text)}</span>" : $"<a class=\"{(sidebar ? "VPLink link" : "VPNavBarMenuLink")}{(active ? " active" : "")}\" href=\"{E(link)}\"{(exact ? " aria-current=\"page\"" : "")}{docLink}>{E(item.Text)}</a>";
+            var docLink = item.Target != "_blank" && link is not null && sidebarRoutes?.Contains(link.Split('?', '#')[0]) == true ? " data-doc-link" : "";
+            var label = link is null ? $"<span class=\"text\">{E(item.Text)}</span>" : $"<a class=\"{(sidebar ? "VPLink link" : "VPNavBarMenuLink")}{(active ? " active" : "")}\" href=\"{E(link)}\"{LinkTarget(item.Target)}{(exact ? " aria-current=\"page\"" : "")}{docLink}>{E(item.Text)}</a>";
             if (item.Items.Count > 0)
             {
                 var hasActive = SiteConfig.Flatten(item.Items).Any(child => child.Link is not null && Urls.Resolve(child.Link, config) == page.Url);
@@ -130,7 +137,7 @@ internal static class HtmlTemplate
         var home = config.Home;
         var html = new StringBuilder($"<main class=\"VPHome\"><section class=\"VPHero VPHomeHero\"><div class=\"container\"><div class=\"main\"><h1 class=\"name\">{E(home.Name ?? config.Title)}</h1><p class=\"text\">{E(home.Text ?? page.Content.Title)}</p><p class=\"tagline\">{E(home.Tagline ?? config.Description)}</p><div class=\"actions\">");
         foreach (var action in home.Actions)
-            html.Append($"<a class=\"VPButton medium {(action.Theme == "alt" ? "alt" : "brand")}\" href=\"{E(Urls.Resolve(action.Link, config))}\">{E(action.Text)}</a>");
+            html.Append($"<a class=\"VPButton medium {(action.Theme == "alt" ? "alt" : "brand")}\" href=\"{E(Urls.Resolve(action.Link, config))}\"{LinkTarget(action.Target)}>{E(action.Text)}</a>");
         html.Append("</div></div><div class=\"hero-mark\" aria-hidden=\"true\"><span>M.</span></div></div></section><section class=\"VPFeatures VPHomeFeatures\" aria-label=\"功能\"><div class=\"items\">");
         foreach (var feature in home.Features)
             html.Append($"<article class=\"VPFeature\"><div class=\"icon\">{E(feature.Icon)}</div><h2 class=\"title\">{E(feature.Title)}</h2><p class=\"details\">{E(feature.Details)}</p></article>");

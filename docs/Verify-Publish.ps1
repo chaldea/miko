@@ -21,10 +21,32 @@ foreach ($pattern in @('dotnet.native*.wasm', 'dotnet.runtime*.js')) {
     }
 }
 if (Test-Path -LiteralPath (Join-Path $site '_framework')) { throw 'Demo runtime files leaked into the documentation root.' }
+# A merged deployment must advertise only complete versions with the intended URL prefix.
+if (Test-Path -LiteralPath "$site/site-files.json") {
+    $versions = @(Get-Content -Raw -LiteralPath "$site/versions.json" | ConvertFrom-Json)
+    if ($versions[0].version -cne 'latest') { throw 'Missing latest version.' }
+    foreach ($entry in $versions) {
+        $prefix = if ($entry.version -eq 'latest') { '' } else { "$($entry.version)/" }
+        $directory = "$site/$prefix"
+        $metadata = Get-Content -Raw -LiteralPath "${directory}site-info.json" | ConvertFrom-Json
+        if ($metadata.version -cne $entry.version -or $metadata.base -cne "$BasePath$prefix" -or
+            (Compare-Object $metadata.pages $entry.pages -CaseSensitive)) {
+            throw "Invalid version index for $($entry.version)."
+        }
+        foreach ($path in @('index.html', 'assets/search-index.json', 'demo/index.html', 'demo/_framework/dotnet.js')) {
+            if (![IO.File]::Exists("$directory$path")) { throw "Missing $prefix$path" }
+        }
+        if ($env:MIKO_DOCS_TRANSLATE -eq '1' -and ![IO.File]::Exists("${directory}miko-dos-translation.zip")) {
+            throw "Missing translation archive for $($entry.version)."
+        }
+    }
+}
+$checked = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
 foreach ($page in (Get-ChildItem -LiteralPath $site -Filter '*.html' -Recurse | Where-Object { -not $_.FullName.StartsWith((Join-Path $site 'demo') + [IO.Path]::DirectorySeparatorChar) })) {
     $html = Get-Content -Raw -Encoding UTF8 -LiteralPath $page.FullName
     foreach ($match in [regex]::Matches($html, '(?:href|src)="(/[^"#?]*)(?:[?#][^"]*)?"')) {
         $url = [System.Net.WebUtility]::HtmlDecode($match.Groups[1].Value)
+        if (!$checked.Add($url)) { continue }
         if (-not $url.StartsWith($BasePath, [StringComparison]::Ordinal)) { throw "URL escaped deployment base in $($page.Name): $url" }
         $relative = [Uri]::UnescapeDataString($url.Substring($BasePath.Length))
         $target = Join-Path $site $relative

@@ -1,11 +1,10 @@
 name: Deploy Docs
 
-# One static artifact: documentation at / and the WebAssembly demo at /demo/.
-# Settings > Pages > Build and deployment > Source must be GitHub Actions.
-# Publish on relevant main-branch updates or manual dispatch; PRs do not run this workflow.
+# One Pages artifact. The main checkout owns the version policy and the site root.
 on:
   push:
     branches: [ main ]
+    tags: [ '**' ]
     paths:
       - 'docs/**'
       - 'src/Miko.Docs/**'
@@ -24,27 +23,51 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  resolve:
+    if: github.event.deleted != true
+    runs-on: ubuntu-latest
+    outputs:
+      main: ${{ steps.checkout.outputs.commit }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        id: checkout
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Check the tag against the maintained versions
+        id: version
+        shell: pwsh
+        run: |
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME }
+          $version = ./docs/Publish-Versions.ps1 -ResolveOnly -Tag $tag
+          "version=$version" >> $env:GITHUB_OUTPUT
+
   build:
-    name: Publish documentation and WebAssembly demo
+    needs: resolve
+    if: needs.resolve.outputs.version != ''
     runs-on: ubuntu-latest
     permissions:
       contents: read
       pages: read
       actions: read
-    outputs:
-      pending_cache: pending-translations-${{ github.run_attempt }}
-      cache_changed: ${{ steps.cache_delta.outputs.changed }}
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.main }}
+          persist-credentials: false
 
-      - name: Setup .NET
-        uses: actions/setup-dotnet@v4
+      - name: Checkout the tagged sources
+        if: github.ref_type == 'tag'
+        uses: actions/checkout@v4
+        with:
+          path: release
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
-
-      # setup-dotnet installs the SDK, not the Emscripten/native WASM toolchain.
-      # Keep this available for the full demo when it enables native linking/AOT.
       - name: Install WebAssembly workload
         run: dotnet workload install wasm-tools
 
@@ -52,133 +75,64 @@ jobs:
         id: pages
         uses: actions/configure-pages@v4
 
-      - name: Find last published translation cache on this branch
+      - name: Locate the last successful deployment across branches and tags
         id: previous
         uses: actions/github-script@v7
         with:
           script: |
             const repo = context.repo;
-            const { data: workflow } = await github.rest.actions.getWorkflow({ ...repo, workflow_id: 'docs.yml' });
-            const pages = github.paginate.iterator(github.rest.actions.listArtifactsForRepo, {
-              ...repo, name: 'miko-docs-translations', per_page: 100
+            const runs = github.paginate.iterator(github.rest.actions.listWorkflowRuns, {
+              ...repo, workflow_id: 'docs.yml', status: 'success', per_page: 100
             });
-            for await (const page of pages) {
-              for (const artifact of page.data) {
-                const source = artifact.workflow_run;
-                if (artifact.expired || source?.head_branch !== process.env.GITHUB_REF_NAME ||
-                    source.head_repository_id !== context.payload.repository.id) continue;
-                const { data: run } = await github.rest.actions.getWorkflowRun({ ...repo, run_id: source.id });
-                if (run.workflow_id === workflow.id && run.conclusion === 'success' &&
-                    ['push', 'workflow_dispatch'].includes(run.event)) {
-                  core.info(`Restoring ${artifact.name} from run ${run.id} at ${run.head_sha} (expires ${artifact.expires_at}).`);
-                  core.setOutput('run_id', source.id);
-                  core.setOutput('source_sha', run.head_sha);
-                  return;
-                }
+            for await (const page of runs) {
+              for (const run of page.data) {
+                if (run.head_repository?.id !== context.payload.repository.id ||
+                    !['push', 'workflow_dispatch'].includes(run.event)) continue;
+                const { data: { jobs } } = await github.rest.actions.listJobsForWorkflowRun({ ...repo, run_id: run.id });
+                if (!jobs.some(job => job.name === 'Deploy to GitHub Pages' && job.conclusion === 'success')) continue;
+                // A deleted artifact must fall back to the live site, never an older run.
+                const { data: { artifacts } } = await github.rest.actions.listWorkflowRunArtifacts({ ...repo, run_id: run.id });
+                if (artifacts.some(a => a.name === 'github-pages' && !a.expired)) core.setOutput('run_id', run.id);
+                return;
               }
             }
-            core.info('No published translation artifact found for this branch.');
-      - name: Restore translation cache
+
+      - name: Download the previous Pages artifact
         if: steps.previous.outputs.run_id != ''
+        id: download
+        continue-on-error: true
         uses: actions/download-artifact@v4
         with:
-          name: miko-docs-translations
-          path: docs/Miko.Docs.Web/obj/miko-translations
+          name: github-pages
+          path: artifacts/pages
           github-token: ${{ github.token }}
           run-id: ${{ steps.previous.outputs.run_id }}
 
-      - name: Snapshot restored translation index
-        id: snapshot
+      - name: Extract the previous site
+        if: steps.download.outcome == 'success'
         run: |
-          mkdir -p docs/Miko.Docs.Web/obj/miko-translations
-          cd docs/Miko.Docs.Web/obj/miko-translations
-          find . -type f -print0 | sort -z | xargs -0 -r sha256sum > "$RUNNER_TEMP/translations.before"
-          if [[ ! -d fragments ]] && compgen -G '*.json' > /dev/null; then
-            echo 'legacy=true' >> "$GITHUB_OUTPUT"
-          fi
+          mkdir -p artifacts/previous
+          tar -xf artifacts/pages/artifact.tar -C artifacts/previous
 
-      - name: Index legacy translation batches using the sources that produced them
-        if: steps.snapshot.outputs.legacy == 'true'
-        env:
-          SOURCE_SHA: ${{ steps.previous.outputs.source_sha }}
-          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-          MIKO_DOCS_ENDPOINT: ${{ secrets.MODEL_API_URL }}
-          MIKO_DOCS_MODEL: ${{ secrets.MODEL_NAME }}
-        run: |
-          site=docs/Miko.Docs.Web
-          cache="$site/obj/miko-translations"
-          previous="$RUNNER_TEMP/published-docs"
-          mkdir -p "$previous/$site/obj"
-          git fetch --no-tags --depth=1 origin "$SOURCE_SHA"
-          git archive "$SOURCE_SHA" "$site" | tar -x -C "$previous"
-          cp -R "$cache" "$previous/$cache"
-          # Use the current tool with the published Markdown and menus. Only cache hits
-          # can be indexed here, even if the provider or template has since changed.
-          if ! env -u MIKO_DOCS_API_KEY dotnet run --project src/Miko.Docs -c Release -- build \
-            --project "$previous/$site" --output "$previous/site" --translate --base "${PAGES_BASE_PATH%/}/"; then
-            echo "::notice::Only matching legacy batches could be indexed. Publish will resolve remaining text."
-          fi
-          if [[ -d "$previous/$cache/fragments" ]]; then
-            cp -R "$previous/$cache/fragments" "$cache/"
-          fi
-
-      - name: Restore completed batches from earlier build attempts
-        uses: actions/cache/restore@v4
-        with:
-          path: docs/Miko.Docs.Web/obj/miko-translations
-          key: docs-translation-v1-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
-          restore-keys: |
-            docs-translation-v1-${{ github.ref }}-
-
-      - name: Publish static site
-        id: publish
+      - name: Publish the selected version and assemble the site
+        shell: pwsh
         env:
           PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
+          SITE_URL: ${{ steps.pages.outputs.base_url }}
           MIKO_DOCS_TRANSLATE: "1"
           MIKO_DOCS_ENDPOINT: ${{ secrets.MODEL_API_URL }}
           MIKO_DOCS_API_KEY: ${{ secrets.MODEL_API_KEY }}
           MIKO_DOCS_MODEL: ${{ secrets.MODEL_NAME }}
-        run: >-
-          dotnet publish docs/Miko.Docs.Web/Miko.Docs.Web.csproj
-          -c Release -o artifacts/docs
-          -p:MikoDocsBasePath="${PAGES_BASE_PATH%/}/"
-
-      - name: Verify deployment layout
-        shell: pwsh
-        env:
-          PAGES_BASE_PATH: ${{ steps.pages.outputs.base_path }}
-        run: ./docs/Verify-Publish.ps1 -SiteRoot artifacts/docs/wwwroot -BasePath "$($env:PAGES_BASE_PATH.TrimEnd('/'))/"
-
-      - name: Compare translation index
-        id: cache_delta
-        if: "!cancelled() && (steps.publish.outcome == 'success' || steps.publish.outcome == 'failure')"
-        working-directory: docs/Miko.Docs.Web/obj/miko-translations
         run: |
-          find . -type f -print0 | sort -z | xargs -0 -r sha256sum > "$RUNNER_TEMP/translations.after"
-          if ! cmp -s "$RUNNER_TEMP/translations.before" "$RUNNER_TEMP/translations.after"; then
-            echo 'changed=true' >> "$GITHUB_OUTPUT"
-          fi
+          $tag = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME }
+          $base = $env:PAGES_BASE_PATH.TrimEnd('/') + '/'
+          ./docs/Publish-Versions.ps1 -Tag $tag -ReleaseRoot release -BasePath $base -SiteUrl $env:SITE_URL
+          ./docs/Verify-Publish.ps1 -SiteRoot artifacts/dist -BasePath $base
 
-      - name: Checkpoint completed translations for the next build
-        if: "!cancelled() && steps.cache_delta.outputs.changed == 'true'"
-        uses: actions/cache/save@v4
+      - uses: actions/upload-pages-artifact@v3
         with:
-          path: docs/Miko.Docs.Web/obj/miko-translations
-          key: docs-translation-v1-${{ github.ref }}-${{ github.run_id }}-${{ github.run_attempt }}
-
-      - name: Stage changed translations for deployment
-        if: steps.cache_delta.outputs.changed == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: pending-translations-${{ github.run_attempt }}
-          path: docs/Miko.Docs.Web/obj/miko-translations
-          if-no-files-found: error
-          retention-days: 7
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: artifacts/docs/wwwroot
+          path: artifacts/dist
+          retention-days: 90
 
   deploy:
     name: Deploy to GitHub Pages
@@ -194,18 +148,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-      - name: Retrieve changed translations
-        if: needs.build.outputs.cache_changed == 'true'
-        uses: actions/download-artifact@v4
-        with:
-          name: ${{ needs.build.outputs.pending_cache }}
-          path: translations
-
-      - name: Save published translation cache
-        if: needs.build.outputs.cache_changed == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: miko-docs-translations
-          path: translations
-          if-no-files-found: error
-          overwrite: true

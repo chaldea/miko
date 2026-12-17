@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Net;
 using System.Text.Json;
 using Microsoft.AspNetCore.Builder;
@@ -12,10 +13,8 @@ public class TranslationEnvironment { }
 [Collection("Translation environment")]
 public class TranslationTests
 {
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task Restored_cache_only_requests_changed_text_after_a_sidebar_edit(bool legacyArtifact)
+    [Fact]
+    public async Task Restored_cache_only_requests_changed_text_after_a_sidebar_edit()
     {
         using var first = new DocsTestDirectory();
         using var next = new DocsTestDirectory();
@@ -34,7 +33,7 @@ public class TranslationTests
         });
         await server.StartAsync();
 
-        void Build(string root, bool edited, bool removeGuideLabel = false)
+        void Build(string root, bool edited, bool removeGuideLabel = false, string version = "latest")
         {
             var docs = Directory.CreateDirectory(Path.Combine(root, "docs")).FullName;
             List<string> labels = edited ? ["Added label"] : [];
@@ -42,13 +41,14 @@ public class TranslationTests
             File.WriteAllText(Path.Combine(root, "miko.docs.json"), JsonSerializer.Serialize(new
             {
                 lang = "en-US", locales = new[] { "zh-CN" },
+                versions = new[] { new { version = "v1", tag = "v1.*" } },
                 themeConfig = new { sidebar = labels.Select(text => new { text, link = "/guide.md" }) }
             }));
             var paragraphs = string.Join("\n\n", Enumerable.Range(1, 80).Select(i => $"Stable paragraph {i}"));
             File.WriteAllText(Path.Combine(docs, "index.md"), "# Home\n\n" + paragraphs);
             File.WriteAllText(Path.Combine(docs, "guide.md"), "# Guide\n\n" +
                 (edited ? "Updated paragraph" : "Original paragraph") + "\n\n" + paragraphs);
-            new SiteBuilder(true, server.Urls.Single(), "test").Build(root, Path.Combine(root, "site"));
+            new SiteBuilder(true, server.Urls.Single(), "test", version).Build(root, Path.Combine(root, "site"));
         }
 
         var previous = Environment.GetEnvironmentVariable("MIKO_DOCS_API_KEY");
@@ -57,21 +57,20 @@ public class TranslationTests
             Environment.SetEnvironmentVariable("MIKO_DOCS_API_KEY", "local-test");
             Build(first.Root, false);
             Assert.Contains("Original paragraph", requested);
-            var cache = Path.Combine("obj", "miko-translations");
-            var depth = legacyArtifact ? SearchOption.TopDirectoryOnly : SearchOption.AllDirectories;
-            foreach (var source in Directory.EnumerateFiles(Path.Combine(first.Root, cache), "*.json", depth))
-            {
-                var restored = Path.Combine(next.Root, Path.GetRelativePath(first.Root, source));
-                Directory.CreateDirectory(Path.GetDirectoryName(restored)!);
-                File.Copy(source, restored);
-            }
             requested.Clear();
-            if (legacyArtifact)
-            {
-                // CI indexes a pre-upgrade artifact against its own published revision.
-                Build(next.Root, false);
-                Assert.Empty(requested);
-            }
+            Build(first.Root, false, version: "v1");
+            Assert.Contains("Original paragraph", requested);
+            Assert.DoesNotContain("v1", requested);
+            Assert.DoesNotContain("latest", requested);
+            var release = File.ReadAllText(Path.Combine(first.Root, "site", "zh-CN", "guide", "index.html"));
+            Assert.Contains("data-version=\"v1\"", release);
+            Assert.Contains("href=\"/v1/zh-CN/guide/\"", release);
+            Assert.Contains("href=\"/v1/guide/\"", release);
+            var cache = Path.Combine("obj", "miko-translations", "latest");
+            var zip = Path.Combine(first.Root, "miko-dos-translation.zip");
+            ZipFile.CreateFromDirectory(Path.Combine(first.Root, cache), zip);
+            ZipFile.ExtractToDirectory(zip, Path.Combine(next.Root, cache));
+            requested.Clear();
             Build(next.Root, true);
             Assert.Equal(new[] { "Added label", "Updated paragraph" }, requested.Order().ToArray());
             var guide = File.ReadAllText(Path.Combine(next.Root, "site", "zh-CN", "guide", "index.html"));

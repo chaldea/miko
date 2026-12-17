@@ -38,6 +38,12 @@ public class SiteDeploymentTests
             var home = File.ReadAllText(Path.Combine(output, "index.html"));
             home.ShouldContain("href=\"" + basePath + "demo/\"");
             home.ShouldContain("href=\"" + basePath + "assets/miko.css\"");
+            const string newTab = "target=\"_blank\" rel=\"noopener noreferrer\"";
+            home.ShouldContain($"href=\"{basePath}demo/\" {newTab}>Live Demo</a>");
+            home.ShouldContain($"href=\"https://chaldea.github.io/miko-apps/\" {newTab}>Showcase</a>");
+            home.ShouldContain($"href=\"{basePath}guide/getting-started/\">Get Started</a>");
+            var guide = File.ReadAllText(Path.Combine(output, "guide", "introduction", "index.html"));
+            guide.ShouldContain($"class=\"VPNavBarMenuLink\" href=\"{basePath}demo/\" {newTab}>Live Demo</a>");
             File.ReadAllText(Path.Combine(output, "components", "ionic", "button", "index.html")).ShouldNotContain("&lt;!-- miko:");
             using var search = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "assets", "search-index.json")));
             search.RootElement.GetArrayLength().ShouldBe(result.PageCount);
