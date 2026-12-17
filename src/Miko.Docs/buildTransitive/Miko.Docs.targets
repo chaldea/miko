@@ -13,9 +13,10 @@
     <PropertyGroup>
       <MikoDocsOutputDirectory Condition="'$(MikoDocsOutputDirectory)' == ''">$(TargetDir)wwwroot</MikoDocsOutputDirectory>
       <MikoDocsOutputDirectory>$([System.IO.Path]::GetFullPath('$(MikoDocsOutputDirectory)', '$(MSBuildProjectDirectory)'))</MikoDocsOutputDirectory>
+      <_MikoDocsVersionArgument Condition="'$(MikoDocsVersion)' != ''"> --version &quot;$(MikoDocsVersion)&quot;</_MikoDocsVersionArgument>
       <_MikoDocsBaseArgument Condition="'$(MikoDocsBasePath)' != ''"> --base &quot;$(MikoDocsBasePath)&quot;</_MikoDocsBaseArgument>
     </PropertyGroup>
-    <Exec Command="&quot;$(MikoDocsDotNetHost)&quot; &quot;$(MikoDocsToolPath)&quot; build --project &quot;$(MSBuildProjectDirectory)&quot; --output &quot;$(MikoDocsOutputDirectory)&quot;$(_MikoDocsBaseArgument)" />
+    <Exec Command="&quot;$(MikoDocsDotNetHost)&quot; &quot;$(MikoDocsToolPath)&quot; build --project &quot;$(MSBuildProjectDirectory)&quot; --output &quot;$(MikoDocsOutputDirectory)&quot;$(_MikoDocsBaseArgument)$(_MikoDocsVersionArgument)" />
   </Target>
   <Target Name="MikoDocsPublish" BeforeTargets="ComputeFilesToPublish" DependsOnTargets="MikoDocsGenerate" Condition="'$(MikoDocsEnabled)' == 'true'">
     <ItemGroup>

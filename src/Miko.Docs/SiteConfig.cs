@@ -11,6 +11,7 @@ public sealed class SiteConfig
     public string Description { get; set; } = "";
     public string Lang { get; set; } = "zh-CN";
     public string Base { get; set; } = "/";
+    public DocsVersion[] Versions { get; set; } = [];
     public string[] Locales { get; set; } = [];
     public TranslationConfig Translation { get; set; } = new();
     public string SrcDir { get; set; } = "docs";
@@ -42,6 +43,11 @@ public sealed class SiteConfig
         if (Translation is null || Locales is null || Locales.Any(locale => locale is null || !Regex.IsMatch(locale, @"\A[A-Za-z]{2,8}(?:-[A-Za-z0-9]{1,8})*\z")) ||
             Locales.Append(Lang).Distinct(StringComparer.OrdinalIgnoreCase).Count() != Locales.Length + 1)
             throw new InvalidDataException("Locales must be unique language tags distinct from lang.");
+        var reserved = new HashSet<string>(Locales, StringComparer.OrdinalIgnoreCase) { "latest", "assets", "demo", "__miko" };
+        if (Versions is null || Versions.Any(entry => entry is null || string.IsNullOrWhiteSpace(entry.Version) ||
+            !Regex.IsMatch(entry.Version, @"\A[A-Za-z0-9][A-Za-z0-9_-]*\z") || !reserved.Add(entry.Version) ||
+            string.IsNullOrWhiteSpace(entry.Tag)))
+            throw new InvalidDataException("Versions must have a tag pattern and a unique, non-reserved directory name.");
         if (Translation.MaxParallelPages is < 1 or > 64)
             throw new InvalidDataException("translation.maxParallelPages must be between 1 and 64.");
         if (string.IsNullOrWhiteSpace(SrcDir) || Path.IsPathRooted(SrcDir) || SrcDir.Split('/', '\\').Contains(".."))
@@ -84,6 +90,13 @@ public sealed class SiteConfig
     }
 }
 
+public sealed class DocsVersion
+{
+    public string Version { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public bool Enable { get; set; } = true;
+}
+
 public sealed class ThemeConfig
 {
     public string? Logo { get; set; }
@@ -108,6 +121,7 @@ public sealed class NavItem
 {
     public string Text { get; set; } = "";
     public string? Link { get; set; }
+    public string? Target { get; set; }
     public bool Collapsed { get; set; }
     public List<NavItem> Items { get; set; } = [];
 }
@@ -125,6 +139,7 @@ public sealed class HomeAction
 {
     public string Text { get; set; } = "";
     public string Link { get; set; } = "/";
+    public string? Target { get; set; }
     public string Theme { get; set; } = "brand";
 }
 

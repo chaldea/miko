@@ -20,7 +20,7 @@ public static class DocsApplication
             var options = Options.Parse(args);
             if (options.Command == "help")
             {
-                Console.WriteLine("Miko.Docs — .NET documentation generator\n\nCommands: build | serve (default) | help\nOptions: --project <dir> --output <dir> --base <path> --port <1-65535> --host <IP> --no-watch --translate --translation-model <name> --translation-endpoint <url>\n\nserve builds sources, watches changes and refreshes browsers. Published sites can be served without sources.");
+                Console.WriteLine("Miko.Docs — .NET documentation generator\n\nCommands: build | serve (default) | help\nOptions: --project <dir> --output <dir> --base <path> --version <name> --port <1-65535> --host <IP> --no-watch --translate --translation-model <name> --translation-endpoint <url>\n\nserve builds sources, watches changes and refreshes browsers. Published sites can be served without sources.");
                 return 0;
             }
             if (options.Command == "build")
@@ -191,6 +191,7 @@ public static class DocsApplication
         public static Options Parse(string[] args)
         {
             string? endpoint = null, model = null;
+            var version = "latest";
             var translate = false;
             var command = "serve"; var project = Directory.GetCurrentDirectory(); string? output = null; string? basePath = null;
             var host = "127.0.0.1"; var port = 5173; var watch = true; var i = 0;
@@ -209,6 +210,7 @@ public static class DocsApplication
                     case "--translation-endpoint": endpoint = value; break;
                     case "--project": project = Path.GetFullPath(value); break;
                     case "--output": output = value; break;
+                    case "--version": version = value; break;
                     case "--base": basePath = value; new SiteConfig { Base = value }.Validate(); break;
                     case "--port":
                         if (!int.TryParse(value, out port) || port is < 1 or > 65535) throw new ArgumentException("port must be between 1 and 65535.");
@@ -221,7 +223,7 @@ public static class DocsApplication
                 }
             }
             if (command is not ("build" or "serve" or "help")) throw new ArgumentException($"Unknown command: {command}");
-            return new Options(command, project, output is null ? null : Path.GetFullPath(output, project), host, port, watch, basePath, new SiteBuilder(translate, endpoint, model));
+            return new Options(command, project, output is null ? null : Path.GetFullPath(output, project), host, port, watch, basePath, new SiteBuilder(translate, endpoint, model, version));
         }
     }
 }
