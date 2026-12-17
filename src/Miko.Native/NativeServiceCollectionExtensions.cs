@@ -35,7 +35,7 @@ public static class NativeServiceCollectionExtensions
     /// <para>
     /// 全部使用 <c>TryAdd</c>（ISSUE-129 契约）：既可重复调用，也**绝不覆盖**调用方已有的注册——
     /// 平台包的 <c>UseDesktopNative()</c> / <c>UseAndroidNative()</c> / <c>UseIosNative()</c> /
-    /// <c>UseSimulatorNative()</c> 无论在本方法之前还是之后调用，其真实实现都胜出
+    /// <c>UseBrowserNative()</c> / <c>UseHarmonyNative()</c> / <c>UseSimulatorNative()</c> 无论在本方法之前还是之后调用，其真实实现都胜出
     /// （平台侧用 <c>Replace</c> 而非 <c>Add</c>）。
     /// </para>
     /// <para>
@@ -54,6 +54,7 @@ public static class NativeServiceCollectionExtensions
         services.TryAddSingleton<ICameraService, NullCameraService>();
         services.TryAddSingleton<IClipboardService, NullClipboardService>();
         services.TryAddSingleton<IDeviceService, NullDeviceService>();
+        services.TryAddSingleton<FilePicker.IFilePickerService, FilePicker.NullFilePickerService>();
         services.TryAddSingleton<IFilesystemService, NullFilesystemService>();
         services.TryAddSingleton<IGeolocationService, NullGeolocationService>();
         services.TryAddSingleton<IHapticsService, NullHapticsService>();

@@ -4,7 +4,7 @@ Use `MikoCamera` for a viewfinder with still capture controls. Use `MikoCameraVi
 
 ## Setup
 
-Install [Miko.Components](./index.md). Register a camera backend on the host builder with `UseSystemCamera()` for desktop, `UseAndroidCamera()` for Android, or `UseIosCamera()` for iOS. Mobile hosts need camera permission and the corresponding manifest or usage description. See the [native capabilities guide](../../guide/native.md) for platform configuration.
+Install [Miko.Components](./index.md). Register a camera backend on the host builder with `UseSystemCamera()` for desktop, `UseAndroidCamera()` for Android, or `UseIosCamera()` for iOS. Mobile hosts need camera permission and the corresponding manifest or usage description. See the [native capabilities guide](../../native/index.md) for platform configuration.
 
 ## Take a photo
 

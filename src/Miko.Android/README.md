@@ -30,3 +30,11 @@ The easiest start is the template: `dotnet new install Miko.Templates::1.0.0-pre
 `dotnet new miko-multiplatform -o MyApp`.
 See the [documentation](https://chaldea.github.io/miko/) and the
 [Android publishing guide](https://chaldea.github.io/miko/guide/publishing-android).
+
+## Native callbacks
+
+Use `UseAndroidNative()` and forward Activity results to
+`MikoAndroidApp.HandleActivityResult` for file and media pickers. Forward runtime
+permission results to `MikoAndroidApp.HandlePermissionResult` for camera,
+location and notification requests. See the [example Activity](../../examples/Ionic/IonicDemo.Android/MainActivity.cs)
+and [Native guide](../../docs/Miko.Docs.Web/Content/native/index.md).

@@ -13,10 +13,6 @@ namespace Miko.Android.Native;
 
 /// <summary>
 /// Android 定位，基于 <see cref="LocationManager"/>。
-/// <para>
-/// 权限**请求**需要 Activity 的 <c>RequestPermissions</c> 回调；当前实现提供权限**查询**，
-/// 请求则转为抛出——静默返回 Denied 会让调用方以为用户拒绝了，实际只是宿主没接回调。
-/// </para>
 /// </summary>
 internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocationService
 {
@@ -128,12 +124,16 @@ internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocatio
             Location: ToState(Manifest.Permission.AccessFineLocation),
             CoarseLocation: ToState(Manifest.Permission.AccessCoarseLocation)));
 
-    /// <summary>
-    /// 权限请求需要 <c>Activity.RequestPermissions</c> + <c>OnRequestPermissionsResult</c> 回调；
-    /// 宿主未接线该回调，无法在此等待用户选择。应用应在 Activity 中自行申请后再调用定位。
-    /// </summary>
-    public Task<GeolocationPermissionStatus> RequestPermissionsAsync(GeolocationPermissions? permissions = null)
-        => UnsupportedAsync<GeolocationPermissionStatus>();
+    public async Task<GeolocationPermissionStatus> RequestPermissionsAsync(GeolocationPermissions? permissions = null)
+    {
+        if (permissions?.Permissions.Any(name => name is not ("location" or "coarseLocation")) == true)
+            throw new ArgumentException("Expected location or coarseLocation.", nameof(permissions));
+        if (permissions?.Permissions is { Count: > 0 } names && !names.Contains("location"))
+            await Host.RequestPermissionsAsync(Manifest.Permission.AccessCoarseLocation);
+        else
+            await Host.RequestPermissionsAsync(Manifest.Permission.AccessCoarseLocation, Manifest.Permission.AccessFineLocation);
+        return await CheckPermissionsAsync();
+    }
 
     private void EnsureLocationPermission()
     {

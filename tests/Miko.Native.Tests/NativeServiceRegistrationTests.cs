@@ -27,7 +27,7 @@ namespace Miko.Native.Tests;
 /// </summary>
 public class NativeServiceRegistrationTests
 {
-    /// <summary>issue 中列出的 17 个能力接口及其默认实现类型。</summary>
+    /// <summary>issue 中列出的 18 个能力接口及其默认实现类型。</summary>
     public static TheoryData<Type, Type> AllServices => new()
     {
         { typeof(IAppService), typeof(NullAppService) },
@@ -35,6 +35,7 @@ public class NativeServiceRegistrationTests
         { typeof(ICameraService), typeof(NullCameraService) },
         { typeof(IClipboardService), typeof(NullClipboardService) },
         { typeof(IDeviceService), typeof(NullDeviceService) },
+        { typeof(FilePicker.IFilePickerService), typeof(FilePicker.NullFilePickerService) },
         { typeof(IFilesystemService), typeof(NullFilesystemService) },
         { typeof(IGeolocationService), typeof(NullGeolocationService) },
         { typeof(IHapticsService), typeof(NullHapticsService) },
@@ -65,7 +66,7 @@ public class NativeServiceRegistrationTests
     public void Should_register_all_seventeen_capabilities_listed_in_the_issue()
     {
         // 防止新增能力时漏改注册：接口数量与 issue 的服务列表一致。
-        AllServices.Count.ShouldBe(17);
+        AllServices.Count.ShouldBe(18);
     }
 
     [Fact]

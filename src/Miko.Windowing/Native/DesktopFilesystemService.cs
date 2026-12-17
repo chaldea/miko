@@ -1,7 +1,6 @@
 using Miko.Native;
 using Miko.Native.Filesystem;
 using Directory = Miko.Native.Filesystem.Directory;
-using FileInfo = Miko.Native.Filesystem.FileInfo;
 using IoDirectory = System.IO.Directory;
 using IoPath = System.IO.Path;
 
@@ -17,40 +16,8 @@ namespace Miko.Windowing.Native;
 /// 桌面没有系统级的「存储权限」概念，权限查询恒为 <see cref="PermissionState.Granted"/>。
 /// </para>
 /// </summary>
-#pragma warning disable CS0618 // DownloadFile/OnProgress 在接口上已标记弃用，实现仍需提供。
-internal sealed class DesktopFilesystemService : NativeServiceBase, IFilesystemService
+internal sealed class DesktopFilesystemService() : SandboxFilesystemService(Resolve)
 {
-    private readonly NativeFileOperations _ops = new(Resolve);
-
-    public Task<FilePermissionStatus> CheckPermissionsAsync()
-        => Task.FromResult(new FilePermissionStatus(PermissionState.Granted));
-
-    public Task<FilePermissionStatus> RequestPermissionsAsync()
-        => Task.FromResult(new FilePermissionStatus(PermissionState.Granted));
-
-    public Task<ReadFileResult> ReadFileAsync(ReadFileOptions options) => _ops.ReadFileAsync(options);
-
-    public Task<string> ReadFileInChunksAsync(
-        ReadFileInChunksOptions options,
-        Action<ReadFileResult?, Exception?> callback)
-        => _ops.ReadFileInChunksAsync(options, callback);
-
-    public Task<WriteFileResult> WriteFileAsync(WriteFileOptions options) => _ops.WriteFileAsync(options);
-    public Task AppendFileAsync(AppendFileOptions options) => _ops.AppendFileAsync(options);
-    public Task DeleteFileAsync(DeleteFileOptions options) => _ops.DeleteFileAsync(options);
-    public Task MkdirAsync(MkdirOptions options) => _ops.MkdirAsync(options);
-    public Task RmdirAsync(RmdirOptions options) => _ops.RmdirAsync(options);
-    public Task<ReadDirectoryResult> ReadDirectoryAsync(ReadDirectoryOptions options) => _ops.ReadDirectoryAsync(options);
-    public Task<GetUriResult> GetUriAsync(GetUriOptions options) => _ops.GetUriAsync(options);
-    public Task<FileInfo> StatAsync(StatOptions options) => _ops.StatAsync(options);
-    public Task RenameAsync(RenameOptions options) => _ops.RenameAsync(options);
-    public Task<CopyResult> CopyAsync(CopyOptions options) => _ops.CopyAsync(options);
-
-    public Task<DownloadFileResult> DownloadFileAsync(DownloadFileOptions options)
-        => _ops.DownloadFileAsync(options, status => OnProgress?.Invoke(status));
-
-    public event Action<ProgressStatus>? OnProgress;
-
     /// <summary>
     /// 把「限定目录 + 相对路径」解析为绝对路径。<paramref name="directory"/> 为 <c>null</c> 时
     /// <paramref name="path"/> 按完整路径或 <c>file://</c> URI 处理。
@@ -100,4 +67,3 @@ internal sealed class DesktopFilesystemService : NativeServiceBase, IFilesystemS
         return root;
     }
 }
-#pragma warning restore CS0618

@@ -8,6 +8,31 @@ internal static partial class BrowserNativeInterop
 {
     private const string Module = "miko-browser-native";
 
+    [JSImport("selectFiles", Module)]
+    [return: JSMarshalAs<JSType.Promise<JSType.Object>>]
+    internal static partial Task<JSObject> SelectFiles(bool multiple, string accept, string capture);
+
+    [JSImport("fileSlice", Module)]
+    [return: JSMarshalAs<JSType.Promise<JSType.Object>>]
+    internal static partial Task<JSObject> FileSlice(JSObject file, double start, int count);
+
+    [JSImport("copyBytes", Module)]
+    [return: JSMarshalAs<JSType.Array<JSType.Number>>]
+    internal static partial byte[] CopyBytes(JSObject bytes);
+
+    [JSImport("mediaUrl", Module)] internal static partial string MediaUrl(JSObject file);
+    [JSImport("releaseMedia", Module)] internal static partial void ReleaseMedia(string url);
+    [JSImport("cameraPermission", Module)]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> CameraPermission(bool request);
+
+    [JSImport("notificationPermission", Module)]
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> NotificationPermission(bool request);
+    [JSImport("notify", Module)] internal static partial void Notify(int id, string title, string body);
+    [JSImport("removeNotification", Module)] internal static partial void RemoveNotification(string id);
+    [JSImport("motion", Module)] internal static partial bool Motion(bool acceleration, bool enabled);
+
     [JSImport("getLocationPath", Module)] internal static partial string GetLocationPath();
     [JSImport("setLocationPath", Module)] internal static partial void SetLocationPath(string path);
     [JSImport("replaceLocationPath", Module)] internal static partial void ReplaceLocationPath(string path);

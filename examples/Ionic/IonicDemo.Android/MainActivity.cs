@@ -20,6 +20,18 @@ public class MainActivity : Activity
 {
     private MikoSurfaceView? _view;
 
+    public override void OnRequestPermissionsResult(int requestCode, string[] permissions, global::Android.Content.PM.Permission[] grantResults)
+    {
+        if (_view != null && MikoAndroidApp.HandlePermissionResult(_view, requestCode, grantResults)) return;
+        base.OnRequestPermissionsResult(requestCode, permissions, grantResults);
+    }
+
+    protected override void OnActivityResult(int requestCode, Result resultCode, global::Android.Content.Intent? data)
+    {
+        if (_view != null && MikoAndroidApp.HandleActivityResult(_view, requestCode, resultCode, data)) return;
+        base.OnActivityResult(requestCode, resultCode, data);
+    }
+
     protected override void OnCreate(Bundle? savedInstanceState)
     {
         base.OnCreate(savedInstanceState);

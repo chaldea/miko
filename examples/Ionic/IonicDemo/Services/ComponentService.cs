@@ -12,6 +12,7 @@ namespace IonicDemo.Services
 
             return new List<ComponentItem>()
             {
+                new("Native capabilities", icon, "/native"),
                 new("Accordion", icon, "/accordion"),
                 new("Action Sheet", icon, "/action-sheet"),
                 new("Alert", icon, "/alert"),

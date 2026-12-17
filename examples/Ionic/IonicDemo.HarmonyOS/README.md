@@ -1,9 +1,11 @@
 # IonicDemo on HarmonyOS
 
 This head targets `net11.0-ohos` using `Microsoft.NET.Sdk` and the released HarmonyOS
-workload `11.0.1`. The workload supplies Framework, NativeAOT, the runtime and HAP tooling;
+workload `11.0.1`. The workload supplies NativeAOT, the runtime and HAP tooling. For graphics,
 the app references the released SkiaSharp/HarfBuzzSharp HarmonyOS native packages `11.0.1`.
-No local `harmonyos-net` checkout, preview feed or `Player.Sdk` reference is required.
+Prepare the [local Framework packages](../../../src/Miko.HarmonyOS/README.md#local-framework-packages)
+before building. On Windows, set `OpenHarmonyFrameworkFeed` and `OpenHarmonyFrameworkVersion`
+to your feed directory and the matching version.
 
 ## Setup
 

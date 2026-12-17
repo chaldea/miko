@@ -215,12 +215,20 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
         return Task.FromResult(new CameraPermissionStatus(camera, photos));
     }
 
-    /// <summary>
-    /// 权限请求需要 <c>Activity.OnRequestPermissionsResult</c> 回调；宿主未接线该回调，
-    /// 无法在此等待用户选择。应用应在 Activity 中自行申请后再调用相机。
-    /// </summary>
-    public Task<CameraPermissionStatus> RequestPermissionsAsync(CameraPluginPermissions? permissions = null)
-        => UnsupportedAsync<CameraPermissionStatus>();
+    public async Task<CameraPermissionStatus> RequestPermissionsAsync(CameraPluginPermissions? permissions = null)
+    {
+        var requested = permissions?.Permissions;
+        if (requested?.Any(name => name is not ("camera" or "photos")) == true)
+            throw new ArgumentException("Expected camera or photos.", nameof(permissions));
+        List<string> names = [];
+        if (requested is not { Count: > 0 } || requested.Contains("camera"))
+            names.Add(Manifest.Permission.Camera);
+        if (requested is not { Count: > 0 } || requested.Contains("photos"))
+            names.Add(OperatingSystem.IsAndroidVersionAtLeast(33)
+                ? Manifest.Permission.ReadMediaImages : Manifest.Permission.ReadExternalStorage);
+        await Host.RequestPermissionsAsync(names.ToArray());
+        return await CheckPermissionsAsync();
+    }
 
     private static MediaResult Describe(Context context, AndroidUri uri, ChooseFromGalleryOptions options)
     {

@@ -2,6 +2,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Miko.Hosting;
 using Miko.Native;
 using Miko.Native.App;
+using Miko.Native.FilePicker;
 using Miko.Native.Browser;
 using Miko.Native.Camera;
 using Miko.Native.Clipboard;
@@ -57,6 +58,7 @@ public static class AndroidNativeServiceExtensions
         // 组件面向的系统栏显隐——视频全屏时隐藏状态栏与导航栏、画面延伸进刘海区。
         builder.UseSystemBars(sp => new AndroidSystemBarsService(sp.GetRequiredService<INativeHostContext>()));
 
+        services.ReplaceNative<IFilePickerService, AndroidFilePickerService>();
         services.ReplaceNative<IAppService, AndroidAppService>();
         services.ReplaceNative<IBrowserService, AndroidBrowserService>();
         services.ReplaceNative<ICameraService, AndroidCameraService>();

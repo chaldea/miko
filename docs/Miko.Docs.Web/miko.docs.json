@@ -112,10 +112,88 @@
           {
             "text": "Async & Lifecycle",
             "link": "/guide/async"
+          }
+        ]
+      },
+      {
+        "text": "Native Capabilities",
+        "collapsed": false,
+        "items": [
+          {
+            "text": "Overview",
+            "link": "/native/"
           },
           {
-            "text": "Native Capabilities",
-            "link": "/guide/native"
+            "text": "AppService",
+            "link": "/native/app"
+          },
+          {
+            "text": "BrowserService",
+            "link": "/native/browser"
+          },
+          {
+            "text": "CameraService",
+            "link": "/native/camera"
+          },
+          {
+            "text": "ClipboardService",
+            "link": "/native/clipboard"
+          },
+          {
+            "text": "DeviceService",
+            "link": "/native/device"
+          },
+          {
+            "text": "FilePickerService",
+            "link": "/native/file-picker"
+          },
+          {
+            "text": "FilesystemService",
+            "link": "/native/filesystem"
+          },
+          {
+            "text": "GeolocationService",
+            "link": "/native/geolocation"
+          },
+          {
+            "text": "HapticsService",
+            "link": "/native/haptics"
+          },
+          {
+            "text": "KeyboardService",
+            "link": "/native/keyboard"
+          },
+          {
+            "text": "LocalNotificationService",
+            "link": "/native/local-notification"
+          },
+          {
+            "text": "MotionService",
+            "link": "/native/motion"
+          },
+          {
+            "text": "NetworkService",
+            "link": "/native/network"
+          },
+          {
+            "text": "PushNotificationService",
+            "link": "/native/push-notification"
+          },
+          {
+            "text": "ScreenReaderService",
+            "link": "/native/screen-reader"
+          },
+          {
+            "text": "SplashScreenService",
+            "link": "/native/splash-screen"
+          },
+          {
+            "text": "StatusBarService",
+            "link": "/native/status-bar"
+          },
+          {
+            "text": "ToastService",
+            "link": "/native/toast"
           }
         ]
       },

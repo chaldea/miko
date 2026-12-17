@@ -3,6 +3,8 @@ using Miko.Common;
 using Miko.Graphics;
 using Miko.Fonts;
 using Miko.Hosting;
+using Miko.HarmonyOS.Native;
+using Miko.Native.App;
 using Miko.Platform;
 using Miko.Routing;
 
@@ -12,6 +14,7 @@ namespace Miko.HarmonyOS;
 public sealed class HarmonyHost : IDisposable
 {
     private readonly MikoAppContext _app;
+    private readonly HarmonyAppService? _lifecycle;
     private readonly MikoDispatcher _dispatcher;
     private readonly HarmonyTouchTracker _touch = new();
     private readonly HarmonyInputMethod _input = new();
@@ -27,6 +30,7 @@ public sealed class HarmonyHost : IDisposable
     public HarmonyHost(MikoAppContext app)
     {
         _app = app ?? throw new ArgumentNullException(nameof(app));
+        _lifecycle = app.Services.GetService<IAppService>() as HarmonyAppService;
         _dispatcher = app.Services.GetRequiredService<MikoDispatcher>();
         app.Services.GetRequiredService<PlatformInfo>().Platform = HostPlatform.HarmonyOS;
         app.Controller.AttachInputMethod(_input);
@@ -91,6 +95,7 @@ public sealed class HarmonyHost : IDisposable
     public bool Back() => _app.Controller.OnBackButton();
     public void SetActive(bool active)
     {
+        _lifecycle?.SetActive(active);
         if (active) { _lastTime = 0; _app.Controller.Resume(); }
         else { _touch.Cancel(_app.Controller); _app.Controller.Suspend(); }
     }

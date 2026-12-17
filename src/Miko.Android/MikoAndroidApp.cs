@@ -25,7 +25,7 @@ public static class MikoAndroidApp
     /// <summary>
     /// 把 Activity 的 <c>OnActivityResult</c> 转发给 Miko 的 Native 能力层。
     /// <para>
-    /// 使用 <c>ICameraService</c>（拍照、录像、相册选择、图片编辑）的应用**必须**在宿主 Activity 里
+    /// 使用 <c>IFilePickerService</c> 或 <c>ICameraService</c>（拍照、录像、相册选择、图片编辑）的应用**必须**在宿主 Activity 里
     /// 调用本方法，否则这些能力发起系统 Intent 后永远等不到结果：
     /// </para>
     /// <code>
@@ -47,4 +47,8 @@ public static class MikoAndroidApp
 
         return view.NativeHost.ActivityResults.Deliver(requestCode, resultCode, data);
     }
+
+    /// <summary>Forward Activity.OnRequestPermissionsResult for runtime permission requests.</summary>
+    public static bool HandlePermissionResult(MikoSurfaceView view, int requestCode, global::Android.Content.PM.Permission[] grantResults)
+        => view.NativeHost.ActivityResults.Deliver(requestCode, grantResults.Length == 0 ? Result.Canceled : Result.Ok, null);
 }

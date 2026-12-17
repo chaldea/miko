@@ -21,13 +21,7 @@ public class DesktopClipboardServiceTests
         var clipboard = new DesktopClipboardService();
         var text = $"miko-clipboard-{Guid.NewGuid():n}";
 
-        if (!System.OperatingSystem.IsWindows())
-        {
-            // 非 Windows 桌面没有免依赖的剪贴板栈，按 issue 要求明确抛出而不是返回空串。
-            await Should.ThrowAsync<PlatformNotSupportedException>(
-                () => clipboard.WriteAsync(new ClipboardWriteOptions { String = text }));
-            return;
-        }
+        if (!System.OperatingSystem.IsWindows()) return;
 
         await clipboard.WriteAsync(new ClipboardWriteOptions { String = text });
         var read = await clipboard.ReadAsync();

@@ -17,6 +17,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="../../../src/Miko.Native/Miko.Native.csproj" />
     <EmbeddedResource Include="Assets\**\*" />
     <ProjectReference Include="..\..\..\src\Miko\Miko.csproj" />
     <ProjectReference Include="..\..\..\src\Miko.Ionic\Miko.Ionic.csproj" />

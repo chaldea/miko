@@ -5,14 +5,7 @@ using Miko.Native.Clipboard;
 
 namespace Miko.Windowing.Native;
 
-/// <summary>
-/// 桌面剪贴板。Windows 走 Win32 剪贴板 API；Linux/macOS 没有无依赖的系统栈
-/// （需要 X11/Wayland 或 AppKit 绑定），按要求抛 <see cref="PlatformNotSupportedException"/>
-/// 而不是静默返回空串。
-/// <para>
-/// 当前仅支持文本（<c>CF_UNICODETEXT</c>）。图片 Data URL 需要 DIB 编解码，未实现即抛。
-/// </para>
-/// </summary>
+/// <summary>Text clipboard via Win32, macOS pasteboard or Wayland/X11 tools.</summary>
 internal sealed class DesktopClipboardService : NativeServiceBase, IClipboardService
 {
     private const uint CF_UNICODETEXT = 13;
@@ -21,8 +14,6 @@ internal sealed class DesktopClipboardService : NativeServiceBase, IClipboardSer
     public Task WriteAsync(ClipboardWriteOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-
-        if (!System.OperatingSystem.IsWindows()) throw Unsupported();
 
         // 图片需要把 Data URL 解码为 DIB 并以 CF_DIB 写入，当前未实现。
         if (options.Image is not null)
@@ -34,18 +25,28 @@ internal sealed class DesktopClipboardService : NativeServiceBase, IClipboardSer
             throw new ArgumentException(
                 "ClipboardWriteOptions must set String or Url.", nameof(options));
 
+        if (OperatingSystem.IsMacOS()) return DesktopCommand.RunAsync("/usr/bin/pbcopy", [], text);
+        if (OperatingSystem.IsLinux())
+            return Wayland ? DesktopCommand.RunAsync("wl-copy", [], text)
+                : DesktopCommand.RunAsync("xclip", ["-selection", "clipboard", "-in", "-silent"], text, inheritsPipes: true);
+        if (!OperatingSystem.IsWindows()) throw Unsupported();
         RunOnStaThread(() => WriteWindowsText(text));
         return Task.CompletedTask;
     }
 
-    public Task<ClipboardReadResult> ReadAsync()
+    private static bool Wayland => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("WAYLAND_DISPLAY"));
+
+    public async Task<ClipboardReadResult> ReadAsync()
     {
-        if (!System.OperatingSystem.IsWindows()) throw Unsupported();
-
         var text = string.Empty;
-        RunOnStaThread(() => text = ReadWindowsText());
+        if (OperatingSystem.IsMacOS()) text = await DesktopCommand.RunAsync("/usr/bin/pbpaste", []);
+        else if (OperatingSystem.IsLinux())
+            text = await (Wayland ? DesktopCommand.RunAsync("wl-paste", ["--no-newline"])
+                : DesktopCommand.RunAsync("xclip", ["-selection", "clipboard", "-out"]));
+        else if (OperatingSystem.IsWindows()) RunOnStaThread(() => text = ReadWindowsText());
+        else throw Unsupported();
 
-        return Task.FromResult(new ClipboardReadResult(text, "text/plain"));
+        return new ClipboardReadResult(text, "text/plain");
     }
 
     /// <summary>
@@ -56,6 +57,7 @@ internal sealed class DesktopClipboardService : NativeServiceBase, IClipboardSer
     /// 线程上，写入的内容随即失效——表现为「复制了却粘不出来」。
     /// </para>
     /// </summary>
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void RunOnStaThread(Action action)
     {
         if (Thread.CurrentThread.GetApartmentState() == ApartmentState.STA)

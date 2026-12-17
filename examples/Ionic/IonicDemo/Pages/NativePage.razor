@@ -1,0 +1,175 @@
+@page "/native"
+@inherits IonicComponentBase
+@using Miko.Native.FilePicker
+@using Miko.Native.App
+@using Miko.Native.Device
+@using Miko.Native.Network
+@using Miko.Native.Filesystem
+@using Miko.Native.Clipboard
+@using Miko.Native.Camera
+@using Miko.Native.Geolocation
+@using Miko.Native.Haptics
+@using Miko.Native.Keyboard
+@using Miko.Native.LocalNotifications
+@using Miko.Native.Motion
+@using Miko.Native.PushNotifications
+@using Miko.Native.ScreenReader
+@using Miko.Native.SplashScreen
+@using Miko.Native.StatusBar
+@using Miko.Native.Toast
+@using Miko.Native.Browser
+
+<IonPage>
+    <IonHeader>
+        <IonToolbar>
+            <Start><IonBackButton DefaultHref="/"></IonBackButton></Start>
+            <ChildContent><IonTitle>Native capabilities</IonTitle></ChildContent>
+        </IonToolbar>
+        <div class="ion-padding" role="status">@_result</div>
+    </IonHeader>
+    <IonContent>
+        <div class="ion-padding">
+            <IonButton Expand="block" OnClick="@Pick">Pick file</IonButton>
+            <IonButton Expand="block" OnClick="@PickText">Pick text files</IonButton>
+            <IonButton Expand="block" OnClick="@DeviceInfo">Device info</IonButton>
+            <IonButton Expand="block" OnClick="@NetworkInfo">Network</IonButton>
+            <IonButton Expand="block" OnClick="@RoundTrip">Read and write</IonButton>
+            <IonButton Expand="block" OnClick="@AppInfo">App info</IonButton>
+            <IonButton Expand="block" OnClick="@ShowToast">Toast</IonButton>
+            <IonButton Expand="block" OnClick="@Copy">Clipboard</IonButton>
+            <IonButton Expand="block" OnClick="@Gallery">Select photo</IonButton>
+            <IonButton Expand="block" OnClick="@Capture">Take photo</IonButton>
+            <IonButton Expand="block" OnClick="@Vibrate">Vibrate</IonButton>
+            <IonButton Expand="block" OnClick="@Locate">Location</IonButton>
+            <IonButton Expand="block" OnClick="@MotionSample">Acceleration</IonButton>
+            <IonButton Expand="block" OnClick="@HideKeyboard">Keyboard hide</IonButton>
+            <IonButton Expand="block" OnClick="@Notify">Notify now</IonButton>
+            <IonButton Expand="block" OnClick="@PushPermission">Push permission</IonButton>
+            <IonButton Expand="block" OnClick="@Reader">Screen reader</IonButton>
+            <IonButton Expand="block" OnClick="@Bar">Status bar</IonButton>
+            <IonButton Expand="block" OnClick="@Splash">Hide splash</IonButton>
+            <IonButton Expand="block" OnClick="@OpenBrowser">Open website</IonButton>
+        </div>
+    </IonContent>
+</IonPage>
+
+@code {
+    [Inject] public IFilePickerService FilePickerService { get; set; } = default!;
+    [Inject] public IAppService AppService { get; set; } = default!;
+    [Inject] public IDeviceService DeviceService { get; set; } = default!;
+    [Inject] public INetworkService NetworkService { get; set; } = default!;
+    [Inject] public IFilesystemService FilesystemService { get; set; } = default!;
+    [Inject] public IClipboardService ClipboardService { get; set; } = default!;
+    [Inject] public ICameraService CameraService { get; set; } = default!;
+    [Inject] public IGeolocationService GeolocationService { get; set; } = default!;
+    [Inject] public IHapticsService HapticsService { get; set; } = default!;
+    [Inject] public IKeyboardService KeyboardService { get; set; } = default!;
+    [Inject] public ILocalNotificationService LocalNotificationService { get; set; } = default!;
+    [Inject] public IMotionService MotionService { get; set; } = default!;
+    [Inject] public IPushNotificationService PushNotificationService { get; set; } = default!;
+    [Inject] public IScreenReaderService ScreenReaderService { get; set; } = default!;
+    [Inject] public ISplashScreenService SplashScreenService { get; set; } = default!;
+    [Inject] public IStatusBarService StatusBarService { get; set; } = default!;
+    [Inject] public IToastService ToastService { get; set; } = default!;
+    [Inject] public IBrowserService BrowserService { get; set; } = default!;
+
+    private string _result = "Choose a capability to see the result.";
+    private bool _running;
+
+    private async Task Run(Func<Task<string>> operation)
+    {
+        if (_running) return;
+        _running = true;
+        try { _result = await operation(); }
+        catch (OperationCanceledException) { _result = "Cancelled"; }
+        catch (PlatformNotSupportedException ex) { _result = "Unavailable: " + ex.Message; }
+        catch (UnauthorizedAccessException) { _result = "Permission denied"; }
+        catch (Exception ex) { _result = "Failed: " + ex.Message; }
+        finally { _running = false; StateHasChanged(); }
+    }
+
+    private Task Pick() => ReadSelection(new());
+    private Task PickText() => ReadSelection(new() { AllowMultiple = true, Extensions = [".txt", ".md"] });
+
+    private Task ReadSelection(FilePickerOptions options) => Run(async () =>
+    {
+        var files = await FilePickerService.PickAsync(options);
+        var buffer = new byte[16];
+        var total = 0;
+        foreach (var file in files)
+        {
+            await using var stream = await file.OpenReadAsync();
+            total += await stream.ReadAsync(buffer);
+        }
+        return $"{files.Count} selected · {files[0].Name} · read {total} preview bytes";
+    });
+
+    private Task DeviceInfo() => Run(async () =>
+    {
+        var device = await DeviceService.GetInfoAsync();
+        return $"{device.Model} · {device.OperatingSystem} {device.OsVersion}";
+    });
+
+    private Task NetworkInfo() => Run(async () => (await NetworkService.GetStatusAsync()).ConnectionType.ToString());
+    private Task AppInfo() => Run(async () => (await AppService.GetInfoAsync()).Id);
+
+    private Task RoundTrip() => Run(async () =>
+    {
+        var name = $"native-{Guid.NewGuid():N}.txt";
+        var folder = Miko.Native.Filesystem.Directory.Cache;
+        var encoding = Miko.Native.Filesystem.Encoding.Utf8;
+        await FilesystemService.WriteFileAsync(new() { Directory = folder, Path = name, Encoding = encoding, DataBase64 = "Miko 180" });
+        try
+        {
+            var read = await FilesystemService.ReadFileAsync(new() { Directory = folder, Path = name, Encoding = encoding });
+            return $"Read: {read.DataBase64}";
+        }
+        finally { await FilesystemService.DeleteFileAsync(new() { Directory = folder, Path = name }); }
+    });
+
+    private Task Copy() => Run(async () =>
+    {
+        await ClipboardService.WriteAsync(new() { String = "Hello from Miko" });
+        return (await ClipboardService.ReadAsync()).Value;
+    });
+
+    private Task ShowToast() => Run(async () => { await ToastService.ShowAsync(new() { Text = "Hello from Miko" }); return "Toast requested"; });
+    private Task Gallery() => Run(async () => $"{(await CameraService.ChooseFromGalleryAsync(new())).Results.Count} selected");
+    private Task Capture() => Run(async () => (await CameraService.TakePhotoAsync(new())).Type.ToString());
+    private Task Vibrate() => Run(async () => { await HapticsService.VibrateAsync(new() { Duration = 100 }); return "Vibration requested"; });
+    private Task Locate() => Run(async () =>
+    {
+        var permission = await GeolocationService.CheckPermissionsAsync();
+        if (permission.CoarseLocation != Miko.Native.PermissionState.Granted)
+            await GeolocationService.RequestPermissionsAsync();
+        var position = await GeolocationService.GetCurrentPositionAsync();
+        return $"Accuracy: {position.Coords.Accuracy:F0} m";
+    });
+
+    private Task MotionSample() => Run(async () =>
+    {
+        var next = new TaskCompletionSource<AccelEvent>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Receive(AccelEvent sample) => next.TrySetResult(sample);
+        MotionService.OnAccel += Receive;
+        try
+        {
+            var sample = await next.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            return $"X: {sample.AccelerationIncludingGravity.X:F2}";
+        }
+        finally { MotionService.OnAccel -= Receive; }
+    });
+
+    private Task HideKeyboard() => Run(async () => { await KeyboardService.HideAsync(); return "Hide requested"; });
+    private Task Notify() => Run(async () =>
+    {
+        var permission = await LocalNotificationService.RequestPermissionsAsync();
+        if (permission.Display != Miko.Native.PermissionState.Granted) return permission.Display.ToString();
+        await LocalNotificationService.ScheduleAsync(new([new() { Id = 180, Title = "Miko", Body = "Local notification" }]));
+        return "Notification requested";
+    });
+    private Task PushPermission() => Run(async () => (await PushNotificationService.CheckPermissionsAsync()).Receive.ToString());
+    private Task Reader() => Run(async () => $"Screen reader: {(await ScreenReaderService.IsEnabledAsync()).Value}");
+    private Task Bar() => Run(async () => { await StatusBarService.ShowAsync(); return "Status bar requested"; });
+    private Task Splash() => Run(async () => { await SplashScreenService.HideAsync(); return "Splash hide requested"; });
+    private Task OpenBrowser() => Run(async () => { await BrowserService.OpenAsync(new() { Url = "https://dot.net/" }); return "Browser opened"; });
+}

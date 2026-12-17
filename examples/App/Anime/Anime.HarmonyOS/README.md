@@ -7,7 +7,7 @@ graphics native packages `11.0.1`. The minimum platform is API 15.
 Install the workload into a standalone .NET SDK 11.0.100 and configure
 `OHOS_COMMAND_LINE_TOOLS` and `JAVA_HOME` as described in the
 [IonicDemo setup guide](../../../Ionic/IonicDemo.HarmonyOS/README.md#setup).
-Neither a local preview feed nor a sibling `harmonyos-net` checkout is needed.
+Prepare the [local Framework packages](../../../../src/Miko.HarmonyOS/README.md#local-framework-packages) before building.
 
 From this directory:
 

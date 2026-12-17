@@ -29,9 +29,9 @@ jobs:
         run: |
           dotnet pack miko.slnx -c Release -p:RestoreConfigFile="$PWD/.github/integration.config" -p:Version="$MIKO_VERSION" \
             -p:RepositoryUrl=https://github.com/chaldea/miko -o artifacts/packages
-          # Both net11.0 and net11.0-ohos must carry the selected Framework.
+          # Only the net11.0-ohos group should carry the selected Framework.
           nuspec=$(unzip -p "artifacts/packages/Miko.HarmonyOS.$MIKO_VERSION.nupkg" '*.nuspec')
-          test "$(grep -Fc 'id="Chaldea.OpenHarmony.Framework" version="['"$OpenHarmonyFrameworkVersion"']"' <<< "$nuspec")" -eq 2
+          test "$(grep -Fc 'id="Chaldea.OpenHarmony.Framework" version="['"$OpenHarmonyFrameworkVersion"']"' <<< "$nuspec")" -eq 1
           # Keep template references on the same build as the libraries.
           find templates -name '*.csproj' -exec sed -i '' -E \
             's#(Include="Miko(\.[A-Za-z.]+)?" Version=")[^"]+(")#\1'"$MIKO_VERSION"'\3#g' {} +

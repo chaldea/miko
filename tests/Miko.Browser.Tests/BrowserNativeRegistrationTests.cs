@@ -36,8 +36,20 @@ public class BrowserNativeRegistrationTests
         services.GetRequiredService<IScreenReaderService>().ShouldBeOfType<BrowserScreenReaderService>();
         services.GetRequiredService<IHapticFeedback>().ShouldBeOfType<BrowserHapticFeedback>();
 
-        services.GetRequiredService<ICameraService>().ShouldBeOfType<NullCameraService>();
-        services.GetRequiredService<IFilesystemService>().ShouldBeOfType<NullFilesystemService>();
+        services.GetRequiredService<Miko.Native.FilePicker.IFilePickerService>().ShouldBeOfType<BrowserFilePickerService>();
+        services.GetRequiredService<Miko.Native.Motion.IMotionService>().ShouldBeOfType<BrowserMotionService>();
+        services.GetRequiredService<Miko.Native.LocalNotifications.ILocalNotificationService>().ShouldBeOfType<BrowserLocalNotificationService>();
+        services.GetRequiredService<ICameraService>().ShouldBeOfType<BrowserCameraService>();
+        services.GetRequiredService<IFilesystemService>().ShouldBeOfType<BrowserFilesystemService>();
+    }
+
+    [Fact]
+    public void Reject_paths_outside_web_storage_before_opening_files()
+    {
+        if (System.OperatingSystem.IsWindows()) return;
+        Should.Throw<UnauthorizedAccessException>(() =>
+            BrowserFilesystemService.Resolve("../outside", Miko.Native.Filesystem.Directory.Cache));
+        Should.Throw<UnauthorizedAccessException>(() => BrowserFilesystemService.Resolve("file:///tmp/outside", null));
     }
 
     [Fact]
