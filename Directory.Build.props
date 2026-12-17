@@ -44,4 +44,8 @@
     <ContinuousIntegrationBuild>true</ContinuousIntegrationBuild>
   </PropertyGroup>
 
+  <!-- Disable copying debug symbol files from NuGet packages to the output directory. -->
+  <PropertyGroup>
+    <CopyDebugSymbolFilesFromPackages>false</CopyDebugSymbolFilesFromPackages>
+  </PropertyGroup>
 </Project>
