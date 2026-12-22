@@ -14,11 +14,12 @@ namespace Miko.Android.Native;
 /// <summary>
 /// Android 定位，基于 <see cref="LocationManager"/>。
 /// </summary>
-internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocationService
+internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocationService, IDisposable
 {
     private readonly INativeHostContext _hostContext;
     private readonly Lock _gate = new();
-    private readonly Dictionary<string, LocationListener> _watches = new();
+    private readonly Dictionary<string, (LocationManager Manager, LocationListener Listener)> _watches = new();
+    private bool _disposed;
 
     public AndroidGeolocationService(INativeHostContext hostContext) => _hostContext = hostContext;
 
@@ -28,7 +29,7 @@ internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocatio
         Host.Context.GetSystemService(Context.LocationService) as LocationManager
         ?? throw new InvalidOperationException("LocationManager is unavailable.");
 
-    public Task<NativePosition> GetCurrentPositionAsync(PositionOptions? options = null)
+    public async Task<NativePosition> GetCurrentPositionAsync(PositionOptions? options = null)
     {
         EnsureLocationPermission();
 
@@ -37,11 +38,7 @@ internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocatio
         var tcs = new TaskCompletionSource<NativePosition>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var provider = SelectProvider(manager, options?.EnableHighAccuracy ?? false);
-        if (provider is null)
-        {
-            tcs.TrySetException(new InvalidOperationException("No enabled location provider is available."));
-            return tcs.Task;
-        }
+        if (provider is null) throw new InvalidOperationException("No enabled location provider is available.");
 
         // 先看缓存位置：MaximumAge 内的旧定位可以直接用，省一次 GPS 定位。
         var maximumAge = options?.MaximumAge ?? 0;
@@ -51,37 +48,20 @@ internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocatio
             if (last is not null)
             {
                 var age = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - last.Time;
-                if (age <= maximumAge)
-                {
-                    tcs.TrySetResult(ToPosition(last));
-                    return tcs.Task;
-                }
+                if (age <= maximumAge) return ToPosition(last);
             }
         }
 
-        LocationListener? listener = null;
-        var cts = new CancellationTokenSource(timeout);
-
-        listener = new LocationListener(location =>
-        {
-            if (!tcs.TrySetResult(ToPosition(location))) return;
-
-            // 单次定位：拿到第一个结果就必须撤掉监听，否则 GPS 一直开着。
-            RemoveUpdatesSafely(manager, listener!);
-            cts.Dispose();
-        });
-
-        // 先挂监听再登记超时。反过来的话，超时若恰好落在两者之间，RemoveUpdates 会先于
-        // RequestUpdates 执行——随后监听被挂上却再没人撤，GPS 一直开着。
+        using var listener = new LocationListener(location => tcs.TrySetResult(ToPosition(location)));
         RequestUpdates(manager, provider, 0, 0, listener);
-
-        cts.Token.Register(() =>
+        try
         {
-            if (tcs.TrySetException(new TimeoutException($"Location request timed out after {timeout} ms.")))
-                RemoveUpdatesSafely(manager, listener!);
-        });
-
-        return tcs.Task;
+            return await tcs.Task.WaitAsync(TimeSpan.FromMilliseconds(timeout));
+        }
+        finally
+        {
+            RemoveUpdatesSafely(manager, listener);
+        }
     }
 
     public Task<string> WatchPositionAsync(PositionOptions options, Action<NativePosition?, Exception?> callback)
@@ -96,27 +76,45 @@ internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocatio
         var watchId = Guid.NewGuid().ToString("n");
         var listener = new LocationListener(location => callback(ToPosition(location), null));
 
-        lock (_gate) _watches[watchId] = listener;
-
         var interval = options?.MinimumUpdateInterval ?? options?.Interval ?? 1000;
-        RequestUpdates(manager, provider, interval, 0, listener);
-
+        try
+        {
+            lock (_gate)
+            {
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                RequestUpdates(manager, provider, interval, 0, listener);
+                _watches.Add(watchId, (manager, listener));
+            }
+        }
+        catch
+        {
+            listener.Dispose();
+            throw;
+        }
         return Task.FromResult(watchId);
     }
 
     public Task ClearWatchAsync(string watchId)
     {
-        LocationListener? listener;
-
+        (LocationManager Manager, LocationListener Listener) watch;
         lock (_gate)
         {
-            if (!_watches.Remove(watchId, out listener)) return Task.CompletedTask;
+            if (!_watches.Remove(watchId, out watch)) return Task.CompletedTask;
         }
-
-        // 必须真正撤掉系统监听，否则 GPS 常开且回调持续累积（issue 要求第 2 条）。
-        RemoveUpdatesSafely(Manager, listener);
-        listener.Dispose();
+        RemoveUpdatesSafely(watch.Manager, watch.Listener);
+        watch.Listener.Dispose();
         return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        string[] ids;
+        lock (_gate)
+        {
+            _disposed = true;
+            ids = _watches.Keys.ToArray();
+        }
+        foreach (var id in ids) _ = ClearWatchAsync(id);
     }
 
     public Task<GeolocationPermissionStatus> CheckPermissionsAsync()
@@ -172,7 +170,11 @@ internal sealed class AndroidGeolocationService : NativeServiceBase, IGeolocatio
     private static void RequestUpdates(
         LocationManager manager, string provider, long minTimeMs, float minDistanceM, LocationListener listener)
     {
-        manager.RequestLocationUpdates(provider, minTimeMs, minDistanceM, listener, Looper.MainLooper);
+        try { manager.RequestLocationUpdates(provider, minTimeMs, minDistanceM, listener, Looper.MainLooper); }
+        catch (Java.Lang.SecurityException error)
+        {
+            throw new UnauthorizedAccessException("Location access denied.", error);
+        }
     }
 
     private static void RemoveUpdatesSafely(LocationManager manager, LocationListener listener)

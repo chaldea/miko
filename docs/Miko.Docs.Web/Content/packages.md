@@ -8,7 +8,7 @@ tools and templates.
 | --- | --- |
 | [`Miko`](https://www.nuget.org/packages/Miko) | Core rendering engine: DOM, styling, layout, and painting. |
 | [`Miko.Ionic`](https://www.nuget.org/packages/Miko.Ionic) | Ionic-style Razor component library (tabs, side menu, icons). |
-| [`Miko.Native`](https://www.nuget.org/packages/Miko.Native) | **Preview** — Native capability interfaces (camera, clipboard, filesystem, notifications, …). APIs may change. |
+| [`Miko.Native`](https://www.nuget.org/packages/Miko.Native) | [18 native services](./native/index.md) with a stable asynchronous API in 1.0. Platform hosts supply implementations. |
 | [`Miko.DevTools`](https://www.nuget.org/packages/Miko.DevTools) | Runtime debugging tools: DOM and layout tree, console, and resource inspector. Development only. |
 | [`Miko.Simulator`](https://www.nuget.org/packages/Miko.Simulator) | Device simulator host for previewing mobile apps on desktop. Development only. |
 | [`Miko.McpServer`](https://www.nuget.org/packages/Miko.McpServer) | MCP debug server that exposes a running app over localhost. Development only. |

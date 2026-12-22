@@ -46,7 +46,7 @@ Edit a required `Uri` with optional `SaveToGallery` and `IncludeMetadata`. Andro
 
 `Task<GalleryPhotos> PickLimitedLibraryPhotosAsync()`
 
-Ask the user to revise limited library access where supported.
+On iOS 15+, wait for the limited library picker to close and return the visible photos. Full access returns the current photos directly. Request photo access first.
 
 ### GetLimitedLibraryPhotosAsync
 
@@ -87,6 +87,11 @@ contains `GalleryPhoto` entries with `Path`, `WebPath`, `Format`, optional `Base
 
 Follow the [platform configuration](./index.md#platform-configuration) before capture.
 OS pickers may ignore transformation settings. Browser blob URLs are temporary.
+Requesting only `photos` in the browser never opens a camera stream. On Android, the
+system camera can return only a Base64 `Thumbnail` without a URI. The standard intent
+does not confirm gallery persistence. On iOS, photo capture waits for the album save
+callback when requested. Video capture does not confirm a gallery save on either
+platform. Check `Saved` before reporting that a photo or video was saved.
 Browser and HarmonyOS lack editing and native playback. A user dismissing the picker
 can raise `OperationCanceledException`.
 

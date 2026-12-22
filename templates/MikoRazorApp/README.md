@@ -22,6 +22,15 @@ dotnet run
 
 A window titled **Miko Razor App** opens showing the home screen (`Pages/Home.razor`).
 
+Publish the desktop app with Native AOT on the target OS using its native build tools:
+
+```bash
+dotnet publish -c Release
+```
+
+Run the executable in `bin/Release/net11.0/<rid>/publish/` under the desktop project.
+Keep the native libraries beside it. Pass `-p:PublishAot=false` for a managed publish.
+
 ## Project layout
 
 | File / folder            | Purpose                                                            |

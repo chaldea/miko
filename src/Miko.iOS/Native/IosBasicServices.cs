@@ -25,7 +25,7 @@ internal sealed class IosClipboardService : NativeServiceBase, IClipboardService
 
         var pasteboard = UIPasteboard.General;
 
-        if (options.Image is { } image)
+        if (options.String is null && options.Image is { } image)
         {
             // Data URL 的 base64 载荷在逗号之后；纯 base64 时整串即载荷。
             var comma = image.IndexOf(',', StringComparison.Ordinal);

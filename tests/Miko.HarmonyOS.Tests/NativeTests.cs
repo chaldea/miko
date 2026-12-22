@@ -12,6 +12,31 @@ namespace Miko.HarmonyOS.Tests;
 public class NativeTests
 {
     [Fact]
+    public async Task Location_watches_stop_before_inflight_fixes_arrive()
+    {
+        var pending = new TaskCompletionSource<OpenHarmony.LocationFix>();
+        using var service = new HarmonyGeolocationService((_, _) => pending.Task);
+        var calls = 0;
+        var id = await service.WatchPositionAsync(new(), (_, _) => calls++);
+        await service.ClearWatchAsync(id);
+        await service.ClearWatchAsync(id);
+        await service.WatchPositionAsync(new(), (_, _) => calls++);
+        service.Dispose();
+        pending.SetResult(new(123, 1, 2, 3));
+        calls.ShouldBe(0);
+        await Should.ThrowAsync<ObjectDisposedException>(() => service.WatchPositionAsync(new(), (_, _) => { }));
+    }
+
+    [Fact]
+    public async Task Location_permission_requests_never_expand_a_coarse_only_request()
+    {
+        using var service = new HarmonyGeolocationService();
+        await Should.ThrowAsync<ArgumentException>(() => service.RequestPermissionsAsync(new() { Permissions = ["unknown"] }));
+        await Should.ThrowAsync<PlatformNotSupportedException>(() =>
+            service.RequestPermissionsAsync(new() { Permissions = ["coarseLocation"] }));
+    }
+
+    [Fact]
     public void Shared_storage_requires_a_user_selection()
     {
         Should.Throw<PlatformNotSupportedException>(() =>

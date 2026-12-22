@@ -413,4 +413,24 @@ public class SimulatorNativeServiceTests
 
         throw new TimeoutException("Condition was not met within the timeout.");
     }
+
+    [Fact]
+    public async Task Disposing_the_simulator_stops_position_updates()
+    {
+        var (host, _) = AttachedHost();
+        var service = new SimulatorGeolocationService(host, null);
+        var initial = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int count = 0;
+        await service.WatchPositionAsync(new() { Interval = 200 }, (_, _) =>
+        {
+            Interlocked.Increment(ref count);
+            initial.TrySetResult();
+        });
+        await initial.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        service.Dispose();
+        int atDisposal = count;
+        await Task.Delay(450);
+        count.ShouldBe(atDisposal);
+        await Should.ThrowAsync<ObjectDisposedException>(() => service.WatchPositionAsync(new(), (_, _) => { }));
+    }
 }

@@ -5,8 +5,8 @@ namespace Miko.Native.Filesystem;
 /// <summary>
 /// <see cref="IFilesystemService"/> 的共享实现：全部读写逻辑都建立在 <c>System.IO</c> 上。
 /// <para>
-/// 桌面、Android、iOS 三端的文件操作**完全相同**——都是 .NET 的 <c>System.IO</c>。
-/// 三端唯一的差异是**限定目录如何映射到实际路径**（桌面用 <c>Environment.SpecialFolder</c>、
+/// 各平台的文件操作**完全相同**——都是 .NET 的 <c>System.IO</c>。
+/// 各平台的差异是**限定目录如何映射到实际路径**（桌面用 <c>Environment.SpecialFolder</c>、
 /// Android 用 <c>Context.FilesDir</c>、iOS 用 <c>NSSearchPath</c>）。因此各平台只需提供一个
 /// 路径解析委托，其余逻辑在这里共享，而不是抄三遍。
 /// </para>
@@ -43,32 +43,43 @@ public sealed class NativeFileOperations(Func<string, Directory?, string> resolv
         var chunkSize = options.ChunkSize > 0 ? (int)Math.Min(options.ChunkSize, int.MaxValue) : 64 * 1024;
         var readId = Guid.NewGuid().ToString("n");
 
+        var inCallback = false;
         try
         {
             await using var stream = File.OpenRead(path);
             var buffer = new byte[chunkSize];
-
+            // A byte boundary can split a UTF-8 sequence or a UTF-16 surrogate pair.
+            var encoding = options.Encoding is { } text ? ToEncoding(text) : null;
+            var decoder = encoding?.GetDecoder();
+            var chars = encoding == null ? null : new char[encoding.GetMaxCharCount(chunkSize)];
             while (true)
             {
-                var read = await stream.ReadAsync(buffer.AsMemory(0, chunkSize));
+                int read = await stream.ReadAsync(buffer.AsMemory());
+                string chunk;
+                if (decoder != null)
+                {
+                    int count = decoder.GetChars(buffer, 0, read, chars!, 0, flush: read == 0);
+                    chunk = new string(chars!, 0, count);
+                }
+                else
+                    chunk = Convert.ToBase64String(buffer, 0, read);
+
+                if (chunk.Length > 0)
+                {
+                    inCallback = true;
+                    callback(new ReadFileResult(chunk), null);
+                    inCallback = false;
+                }
                 if (read == 0) break;
-
-                var chunk = buffer.AsSpan(0, read).ToArray();
-                callback(
-                    options.Encoding is { } encoding
-                        ? new ReadFileResult(ToEncoding(encoding).GetString(chunk))
-                        : new ReadFileResult(Convert.ToBase64String(chunk)),
-                    null);
             }
-
-            // 两者皆 null 表示读取正常结束（见 IFilesystemService 的接口注释）。
-            callback(null, null);
         }
-        catch (Exception ex)
+        catch (Exception ex) when (!inCallback)
         {
             callback(null, ex);
+            return readId;
         }
 
+        callback(null, null);
         return readId;
     }
 
@@ -84,10 +95,7 @@ public sealed class NativeFileOperations(Func<string, Directory?, string> resolv
             if (!string.IsNullOrEmpty(parent)) System.IO.Directory.CreateDirectory(parent);
         }
 
-        await using (var target = File.Create(path))
-        {
-            await WritePayloadAsync(target, options.Data, options.DataBase64, options.Encoding);
-        }
+        await WritePayloadAsync(path, FileMode.Create, options.Data, options.DataBase64, options.Encoding);
 
         return new WriteFileResult(ToUri(path));
     }
@@ -98,8 +106,7 @@ public sealed class NativeFileOperations(Func<string, Directory?, string> resolv
 
         var path = _resolve(options.Path, options.Directory);
 
-        await using var target = new FileStream(path, FileMode.Append, FileAccess.Write);
-        await WritePayloadAsync(target, options.Data, options.DataBase64, options.Encoding);
+        await WritePayloadAsync(path, FileMode.Append, options.Data, options.DataBase64, options.Encoding);
     }
 
     public Task DeleteFileAsync(DeleteFileOptions options)
@@ -189,7 +196,15 @@ public sealed class NativeFileOperations(Func<string, Directory?, string> resolv
         var from = _resolve(options.From, options.Directory);
         var to = _resolve(options.To, options.ToDirectory ?? options.Directory);
 
-        if (System.IO.Directory.Exists(from)) CopyDirectory(from, to);
+        if (System.IO.Directory.Exists(from))
+        {
+            // Creating a destination inside the source would recursively copy the new directory.
+            var relative = Path.GetRelativePath(from, to);
+            if (!Path.IsPathRooted(relative) && relative != ".." &&
+                !relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal))
+                throw new IOException("Cannot copy a directory into itself.");
+            CopyDirectory(from, to);
+        }
         else File.Copy(from, to, overwrite: true);
 
         return Task.FromResult(new CopyResult(ToUri(to)));
@@ -235,27 +250,30 @@ public sealed class NativeFileOperations(Func<string, Directory?, string> resolv
         return new DownloadFileResult(path);
     }
 
-    private static async Task WritePayloadAsync(Stream target, Stream? data, string? dataBase64, Encoding? encoding)
+    private static async Task WritePayloadAsync(string path, FileMode mode, Stream? data, string? dataBase64, Encoding? encoding)
     {
-        if (data is not null)
+        // Validate the payload before opening the destination with FileMode.Create.
+        byte[]? bytes = null;
+        if (data != null)
         {
-            await data.CopyToAsync(target);
-            return;
+            if (!data.CanRead) throw new ArgumentException("A readable stream is required.", nameof(data));
+        }
+        else if (dataBase64 != null)
+        {
+            bytes = encoding is { } enc ? ToEncoding(enc).GetBytes(dataBase64) : Convert.FromBase64String(dataBase64);
         }
 
-        if (dataBase64 is null) return;
-
-        var bytes = encoding is { } enc
-            ? ToEncoding(enc).GetBytes(dataBase64)
-            : Convert.FromBase64String(dataBase64);
-
-        await target.WriteAsync(bytes);
+        await using var target = new FileStream(path, mode, FileAccess.Write);
+        if (data != null) await data.CopyToAsync(target);
+        else if (bytes != null) await target.WriteAsync(bytes);
     }
 
     private static async Task<byte[]> ReadBytesAsync(string path, long offset, long length)
     {
         await using var stream = File.OpenRead(path);
 
+        ArgumentOutOfRangeException.ThrowIfNegative(offset);
+        ArgumentOutOfRangeException.ThrowIfNegative(length);
         if (offset > 0) stream.Seek(offset, SeekOrigin.Begin);
 
         var remaining = length > 0

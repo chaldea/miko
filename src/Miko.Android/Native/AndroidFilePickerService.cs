@@ -20,10 +20,7 @@ internal sealed class AndroidFilePickerService(INativeHostContext context) : Fil
         if (types.Length > 0 && types.All(t => t != null))
             intent.PutExtra(Intent.ExtraMimeTypes, types!);
 
-        var (code, task) = host.ActivityResults.Register();
-        try { activity.StartActivityForResult(intent, code); }
-        catch { host.ActivityResults.Cancel(code); throw; }
-        var result = await task;
+        var result = await host.LaunchAsync(intent);
         if (!result.IsOk) throw new OperationCanceledException();
 
         var files = new List<PickedFile>();

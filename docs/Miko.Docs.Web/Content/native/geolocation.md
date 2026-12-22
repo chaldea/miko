@@ -2,6 +2,12 @@
 
 Request a single location fix or watch for updates until the page closes.
 
+Android can request `coarseLocation` alone. HarmonyOS Framework 11.0.2 prompts for
+both levels together. A coarse-only request throws `PlatformNotSupportedException`
+before the prompt. Use `CheckPermissionsAsync` to inspect an existing grant.
+Browser and iOS expose one authorization state through both fields. A watch delivers
+errors through its callback. Clear each ID when you leave the page, including after an error.
+
 Inject `IGeolocationService` from `Miko.Native.Geolocation`. See [Setup](./index.md#setup) for registration.
 
 ## Methods
@@ -66,7 +72,8 @@ public static class LocationWatch
     public static async Task TrackAsync(IGeolocationService geo, CancellationToken stop)
     {
         var permission = await geo.RequestPermissionsAsync();
-        if (permission.Location != PermissionState.Granted) return;
+        if (permission.Location != PermissionState.Granted &&
+            permission.CoarseLocation != PermissionState.Granted) return;
 
         var id = await geo.WatchPositionAsync(
             new PositionOptions { EnableHighAccuracy = true },

@@ -42,8 +42,8 @@ Razor components  ─►  Miko source generator  ─►  native SkiaSharp render
 - No embedded browser. There is no Chromium or system WebView to ship, update, or
   sandbox — Miko renders with SkiaSharp directly.
 - Dramatically smaller binaries and lower memory use; no separate renderer process.
-- Pure .NET. Your UI logic, layout, and rendering all run in one managed process, with
-  optional Native AOT for near-instant startup.
+- Pure .NET. Your UI logic, layout, and rendering all run in one process.
+  Both desktop templates publish with Native AOT by default in Release.
 
 **vs. .NET MAUI**
 
@@ -185,7 +185,7 @@ The development server opens the default browser. Deploy the contents of `MyApp.
 Use a standalone .NET 11 SDK, the official HarmonyOS CLI and Native SDK, and JDK 17 or later. Add `dotnet`, the global .NET tools directory and the HarmonyOS CLI `bin` directory to `PATH`, and set `JAVA_HOME` to the JDK root.
 
 ```bash
-dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.1
+dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.2
 ohos workload install
 dotnet new miko-multiplatform --harmonyos -o MyApp
 cd MyApp

@@ -4,6 +4,7 @@
     <OutputType>Exe</OutputType>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <TargetFramework>net11.0</TargetFramework>
+    <PublishAot Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' == ''">true</PublishAot>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <RazorLangVersion>Latest</RazorLangVersion>
@@ -18,6 +19,12 @@
     -->
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
+
+  <!-- Silk.NET discovers the GLFW window and input backends at runtime. -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <TrimmerRootAssembly Include="Silk.NET.Windowing.Glfw" />
+    <TrimmerRootAssembly Include="Silk.NET.Input.Glfw" />
+  </ItemGroup>
 
   <ItemGroup>
     <!--#if (useFull) -->

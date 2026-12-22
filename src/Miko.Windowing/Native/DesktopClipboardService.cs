@@ -16,7 +16,7 @@ internal sealed class DesktopClipboardService : NativeServiceBase, IClipboardSer
         ArgumentNullException.ThrowIfNull(options);
 
         // 图片需要把 Data URL 解码为 DIB 并以 CF_DIB 写入，当前未实现。
-        if (options.Image is not null)
+        if (options.String is null && options.Image is not null)
             throw new PlatformNotSupportedException(
                 $"{nameof(DesktopClipboardService)} cannot write images; only text and URLs are supported.");
 

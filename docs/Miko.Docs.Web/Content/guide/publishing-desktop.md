@@ -2,14 +2,14 @@
 
 This guide covers publishing Miko apps for **Windows, macOS, and Linux** using the `Miko.Windowing` desktop host.
 
-## Runtime vs self-contained
+## Publish a desktop app
 
-Miko desktop apps can be published in two modes:
+The `miko-razor` app and the `miko-multiplatform` Desktop project publish with Native AOT
+in Release by default. Build on the target OS with its native compiler and linker installed
+(Visual Studio C++ tools on Windows, Xcode command line tools on macOS, or Clang and the
+zlib development package on Linux).
 
-- **Framework-dependent** — requires the   .NET 11 runtime to be installed on the target machine. Produces a small binary (~few MB).
-- **Self-contained** — bundles the .NET runtime with your app. No runtime installation required, but the binary is larger (~60–80 MB depending on platform and trimming).
-
-### Framework-dependent publish
+Run the command for your platform. For `miko-razor`, substitute `MyApp.csproj`.
 
 ```bash
 dotnet publish MyApp.Desktop.csproj -c Release -r win-x64
@@ -17,17 +17,21 @@ dotnet publish MyApp.Desktop.csproj -c Release -r osx-arm64
 dotnet publish MyApp.Desktop.csproj -c Release -r linux-x64
 ```
 
-The output is in `bin/Release/net11.0/<RID>/publish/`. Distribute the entire folder. Users need the [  .NET 11 runtime](https://dotnet.microsoft.com/download/dotnet/11.0) installed.
+Launch the executable in `bin/Release/net11.0/<RID>/publish/` to test the native build.
+Keep the native libraries in the same folder. End users do not need a .NET installation.
+Use `dotnet run` for development with the managed runtime, hot reload and Debug tools.
 
-### Self-contained publish
+### Managed publishing
+
+Pass `-p:PublishAot=false` for a managed publish. Choose whether to bundle the .NET runtime:
 
 ```bash
-dotnet publish MyApp.Desktop.csproj -c Release -r win-x64 --self-contained
-dotnet publish MyApp.Desktop.csproj -c Release -r osx-arm64 --self-contained
-dotnet publish MyApp.Desktop.csproj -c Release -r linux-x64 --self-contained
-```
+# Framework-dependent, requires the .NET 11 runtime on the target machine
+dotnet publish MyApp.Desktop.csproj -c Release -r win-x64 -p:PublishAot=false --no-self-contained
 
-The output includes the .NET runtime. No installation required on the target machine.
+# Self-contained, includes the runtime
+dotnet publish MyApp.Desktop.csproj -c Release -r win-x64 -p:PublishAot=false --self-contained
+```
 
 ## Installers and archives
 
@@ -95,7 +99,10 @@ The output is a native ELF executable. **Important:** the `SkiaSharp.NativeAsset
 
 ## Trimming and Native AOT
 
-Miko 1.0.0-preview.1 does not support trimming or Native AOT for desktop apps, and the templates do not enable `PublishTrimmed` or `PublishAot`. The desktop host (Silk.NET, Vortice) and some dependencies (Svg.Skia, ExCSS) still produce trim warnings. iOS and Android builds are trimmed and AOT-compiled by their SDKs.
+The templates preserve the GLFW window and input backends that Silk.NET discovers at runtime.
+Silk.NET and its dependencies can still emit trimming and single-file warnings. Test the
+published executable on every target platform, including navigation, input, and any code
+that loads types or assemblies dynamically.
 
 ## DevTools in Release builds
 

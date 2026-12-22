@@ -11,7 +11,7 @@ internal sealed class IosFilePickerService(INativeHostContext context) : FilePic
     protected override async Task<IReadOnlyList<PickedFile>> SelectAsync(bool multiple, string[] extensions)
     {
         var presenter = context.RequireHost<IosNativeHost>().TopViewController;
-        var types = extensions.Select(x => UTType.CreateFromExtension(x[1..], null)).OfType<UTType>().ToArray();
+        var types = extensions.Select(x => UTType.CreateFromExtension(x[1..], UTTypes.Data)).OfType<UTType>().ToArray();
         // Import a sandbox copy, so reading does not depend on a security-scoped URL.
         using var picker = new UIDocumentPickerViewController(
             types.Length == 0 ? [UTTypes.Data] : types, true) { AllowsMultipleSelection = multiple };

@@ -36,6 +36,12 @@ internal sealed class BrowserFilePickerService : FilePickerServiceBase
     internal static async Task<JSObject[]> SelectFiles(bool multiple, string accept, string capture)
     {
         using var list = await BrowserNativeInterop.SelectFiles(multiple, accept, capture);
+        if (list.HasProperty("error"))
+        {
+            if (list.GetPropertyAsString("error") == "denied")
+                throw new UnauthorizedAccessException("Open the picker from a user gesture.");
+            throw new PlatformNotSupportedException("File selection is unavailable.");
+        }
         var count = list.GetPropertyAsInt32("length");
         if (count == 0) throw new OperationCanceledException();
         return Enumerable.Range(0, count).Select(i => list.GetPropertyAsJSObject(i.ToString())!).ToArray();
@@ -79,6 +85,7 @@ internal sealed class BrowserFilePickerService : FilePickerServiceBase
 internal sealed class BrowserCameraService : PickerCameraService, IDisposable
 {
     private readonly List<string> _urls = [];
+    private bool _disposed;
 
     public override async Task<MediaResult> TakePhotoAsync(TakePhotoOptions options) =>
         (await Pick("image/*", options.CameraDirection == CameraDirection.Front ? "user" : "environment", 1, options.IncludeMetadata)).Results[0];
@@ -96,9 +103,12 @@ internal sealed class BrowserCameraService : PickerCameraService, IDisposable
 
     private async Task<MediaResults> Pick(string accept, string capture, int limit, bool metadata)
     {
+        ObjectDisposedException.ThrowIf(_disposed, this);
         var files = await BrowserFilePickerService.SelectFiles(limit != 1, accept, capture);
+        var created = new List<string>();
         try
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
             if (limit > 0 && files.Length > limit) throw new InvalidDataException($"Choose at most {limit} files.");
             var results = new List<MediaResult>();
             foreach (var file in files)
@@ -109,17 +119,30 @@ internal sealed class BrowserCameraService : PickerCameraService, IDisposable
                     !accept.Contains(kind == MediaType.Video ? "video/*" : "image/*"))
                     throw new InvalidDataException("Unexpected media type.");
                 var url = BrowserNativeInterop.MediaUrl(file);
-                _urls.Add(url);
+                created.Add(url);
                 results.Add(new(kind, url, "", false, url,
                     metadata ? new((long)file.GetPropertyAsDouble("size"), null, type, "") : null));
             }
+            _urls.AddRange(created);
             return new(results);
+        }
+        catch
+        {
+            foreach (var url in created) BrowserNativeInterop.ReleaseMedia(url);
+            throw;
         }
         finally { foreach (var file in files) file.Dispose(); }
     }
 
     public override Task<CameraPermissionStatus> CheckPermissionsAsync() => Permissions(false);
-    public override Task<CameraPermissionStatus> RequestPermissionsAsync(CameraPluginPermissions? permissions = null) => Permissions(true);
+    public override Task<CameraPermissionStatus> RequestPermissionsAsync(CameraPluginPermissions? permissions = null)
+    {
+        var names = permissions?.Permissions;
+        if (names?.Any(name => name is not ("camera" or "photos")) == true)
+            throw new ArgumentException("Expected camera or photos.", nameof(permissions));
+        // Choosing files is a user gesture, never a reason to open a camera stream.
+        return Permissions(names is not { Count: > 0 } || names.Contains("camera"));
+    }
     private async Task<CameraPermissionStatus> Permissions(bool request)
     {
         var status = await BrowserNativeInterop.CameraPermission(request);
@@ -128,6 +151,7 @@ internal sealed class BrowserCameraService : PickerCameraService, IDisposable
     }
     public void Dispose()
     {
+        _disposed = true;
         foreach (var url in _urls) BrowserNativeInterop.ReleaseMedia(url);
         _urls.Clear();
     }

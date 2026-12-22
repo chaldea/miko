@@ -44,36 +44,54 @@ internal sealed class BrowserMotionService : NativeServiceBase, IMotionService, 
 {
     private Action<AccelEvent>? _accel;
     private Action<RotationRate>? _orientation;
+    private void RaiseAccel(AccelEvent sample) => _accel?.Invoke(sample);
+
     public event Action<AccelEvent>? OnAccel
     {
         add
         {
-            if (_accel == null && !BrowserNativeInterop.Motion(true, true)) throw Unsupported();
+            if (value == null) return;
+            if (_accel == null)
+            {
+                if (!BrowserNativeInterop.Motion(true, true)) throw Unsupported();
+                BrowserNativeCallbacks.AccelerationChanged += RaiseAccel;
+            }
             _accel += value;
-            BrowserNativeCallbacks.AccelerationChanged += value;
         }
         remove
         {
+            if (_accel == null) return;
             _accel -= value;
-            BrowserNativeCallbacks.AccelerationChanged -= value;
-            if (_accel == null) BrowserNativeInterop.Motion(true, false);
+            if (_accel != null) return;
+            BrowserNativeCallbacks.AccelerationChanged -= RaiseAccel;
+            BrowserNativeInterop.Motion(true, false);
         }
     }
+
+    private void RaiseOrientation(RotationRate sample) => _orientation?.Invoke(sample);
+
     public event Action<RotationRate>? OnOrientation
     {
         add
         {
-            if (_orientation == null && !BrowserNativeInterop.Motion(false, true)) throw Unsupported();
+            if (value == null) return;
+            if (_orientation == null)
+            {
+                if (!BrowserNativeInterop.Motion(false, true)) throw Unsupported();
+                BrowserNativeCallbacks.OrientationChanged += RaiseOrientation;
+            }
             _orientation += value;
-            BrowserNativeCallbacks.OrientationChanged += value;
         }
         remove
         {
+            if (_orientation == null) return;
             _orientation -= value;
-            BrowserNativeCallbacks.OrientationChanged -= value;
-            if (_orientation == null) BrowserNativeInterop.Motion(false, false);
+            if (_orientation != null) return;
+            BrowserNativeCallbacks.OrientationChanged -= RaiseOrientation;
+            BrowserNativeInterop.Motion(false, false);
         }
     }
+
     public void Dispose()
     {
         if (_accel != null) OnAccel -= _accel;

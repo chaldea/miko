@@ -126,7 +126,7 @@ internal sealed class SimulatorCameraService : SimulatorNativeServiceBase, ICame
 /// 模拟器定位：返回一个固定样本坐标，并可按需周期性推送轻微抖动的位置，
 /// 使「监听位置 → 更新地图」这条链路在桌面上可验证。
 /// </summary>
-internal sealed class SimulatorGeolocationService : SimulatorNativeServiceBase, IGeolocationService
+internal sealed class SimulatorGeolocationService : SimulatorNativeServiceBase, IGeolocationService, IDisposable
 {
     // 上海人民广场附近，一个明确可辨的固定样本点。
     private const double SampleLatitude = 31.2304;
@@ -134,6 +134,7 @@ internal sealed class SimulatorGeolocationService : SimulatorNativeServiceBase, 
 
     private readonly Lock _gate = new();
     private readonly Dictionary<string, CancellationTokenSource> _watches = new();
+    private bool _disposed;
 
     public SimulatorGeolocationService(INativeHostContext hostContext, ILogger<SimulatorGeolocationService>? logger)
         : base(hostContext, logger) { }
@@ -151,7 +152,15 @@ internal sealed class SimulatorGeolocationService : SimulatorNativeServiceBase, 
         var watchId = Guid.NewGuid().ToString("n");
         var cts = new CancellationTokenSource();
 
-        lock (_gate) _watches[watchId] = cts;
+        lock (_gate)
+        {
+            if (_disposed)
+            {
+                cts.Dispose();
+                throw new ObjectDisposedException(nameof(SimulatorGeolocationService));
+            }
+            _watches.Add(watchId, cts);
+        }
         Log(nameof(WatchPositionAsync), watchId);
 
         var interval = Math.Max(200, options?.Interval ?? 1000);
@@ -172,40 +181,38 @@ internal sealed class SimulatorGeolocationService : SimulatorNativeServiceBase, 
             {
                 // ClearWatchAsync 正常取消，不是错误。
             }
-            catch (ObjectDisposedException)
-            {
-                // 防御性：正常路径到不了这里（Cancel 是同步的，Delay 在 Dispose 之前就已取消），
-                // 但退订与释放的相对时序不值得赌——真走到了也是正常收尾，不是定位故障，
-                // 绝不能当成错误丢给用户回调。
-            }
-            catch (Exception ex)
-            {
-                callback(null, ex);
-            }
             finally
             {
-                // 由循环自己释放 CTS——它是最后一个用到 token 的人，在这里释放不必推敲
-                // 「退订方先 Dispose 会不会撞上仍在 Delay 的循环」这类时序问题。
-                cts.Dispose();
+                lock (_gate)
+                {
+                    _watches.Remove(watchId);
+                    cts.Dispose();
+                }
             }
-        }, cts.Token);
+        });
 
         return Task.FromResult(watchId);
     }
 
     public Task ClearWatchAsync(string watchId)
     {
-        CancellationTokenSource? cts;
         lock (_gate)
         {
-            if (!_watches.Remove(watchId, out cts)) return Task.CompletedTask;
+            if (!_watches.Remove(watchId, out var cts)) return Task.CompletedTask;
+            cts.Cancel();
         }
-
-        // 必须真正停掉推送循环，否则页面反复进出会累积监听（issue 要求第 2 条）。
-        // 只 Cancel 不 Dispose：释放交给循环自身的 finally，由最后一个用 token 的人负责。
-        cts.Cancel();
         Log(nameof(ClearWatchAsync), watchId);
         return Task.CompletedTask;
+    }
+
+    public void Dispose()
+    {
+        lock (_gate)
+        {
+            _disposed = true;
+            foreach (var watch in _watches.Values) watch.Cancel();
+            _watches.Clear();
+        }
     }
 
     public Task<GeolocationPermissionStatus> CheckPermissionsAsync()

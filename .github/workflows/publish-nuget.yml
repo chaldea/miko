@@ -61,7 +61,7 @@ jobs:
 
       - name: Install HarmonyOS workload
         run: |
-          dotnet tool install -g Chaldea.OpenHarmony.Workload
+          dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.2
           ohos workload install
 
       - name: Resolve version

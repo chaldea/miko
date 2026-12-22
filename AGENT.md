@@ -38,7 +38,7 @@ Razor / C# 组件
 | `src/Miko.SourceGenerators` | `Style` 属性遍历、合并和 `ComputedStyle` 应用代码生成 |
 | `src/Miko.Windowing` | Silk.NET 桌面窗口、OpenGL 上下文和桌面输入 |
 | `src/Miko.Simulator` | 设备尺寸/DPI 模拟、离屏合成和设置面板 |
-| `src/Miko.Native` | 跨平台原生能力接口（17 组，对齐 Ionic Capacitor v8）；纯抽象、零平台依赖 |
+| `src/Miko.Native` | 跨平台原生能力接口（18 组，含文件选择器）；纯抽象、零平台依赖 |
 | `src/Miko.Android` / `src/Miko.iOS` | 移动平台宿主和原生能力适配 |
 | `src/Miko.Bootstrap` / `src/Miko.Ionic` | 组件库及其样式、平台 mode 和 overlay |
 | `src/Miko.DevTools` / `src/Miko.McpServer` | DOM/Layout 检查、日志面板和 MCP 调试接口 |

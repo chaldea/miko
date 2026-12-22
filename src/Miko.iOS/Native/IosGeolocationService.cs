@@ -18,95 +18,44 @@ internal sealed class IosGeolocationService : NativeServiceBase, IGeolocationSer
     private readonly Lock _gate = new();
     private readonly Dictionary<string, CLLocationManager> _watches = new();
     private CLLocationManager? _permissionManager;
+    private TaskCompletionSource<GeolocationPermissionStatus>? _pendingPermission;
+    private volatile bool _disposed;
 
-    public Task<NativePosition> GetCurrentPositionAsync(PositionOptions? options = null)
+    public async Task<NativePosition> GetCurrentPositionAsync(PositionOptions? options = null)
     {
-        var tcs = new TaskCompletionSource<NativePosition>(TaskCreationOptions.RunContinuationsAsynchronously);
-        var timeout = options?.Timeout ?? 10000;
-
-        // manager 只在主队列上创建、使用和释放。超时回调跑在别的线程上，不能直接碰它——
-        // 否则既有数据竞争，又可能与成功路径重复释放。用一个持有单元在主队列内同步收尾。
-        var cell = new SingleShotManager();
-        var cts = new CancellationTokenSource(timeout);
-
+        var result = new TaskCompletionSource<NativePosition>(TaskCreationOptions.RunContinuationsAsynchronously);
+        CLLocationManager? manager = null;
         NSOperationQueue.MainQueue.AddOperation(() =>
         {
             try
             {
-                var manager = CreateManager(options);
-
+                ObjectDisposedException.ThrowIf(_disposed, this);
+                manager = CreateManager(options);
                 manager.LocationsUpdated += (_, e) =>
                 {
-                    var location = e.Locations.LastOrDefault();
-                    if (location is null) return;
-                    if (!tcs.TrySetResult(ToPosition(location))) return;
-
-                    // 单次定位：拿到第一个结果就停，否则 GPS 一直开着。
-                    cell.StopAndDispose();
-                    cts.Dispose();
+                    if (e.Locations.LastOrDefault() is { } location) result.TrySetResult(ToPosition(location));
                 };
-
-                manager.Failed += (_, e) =>
-                {
-                    if (!tcs.TrySetException(new InvalidOperationException(e.Error?.LocalizedDescription
-                                                                          ?? "Location request failed."))) return;
-                    cell.StopAndDispose();
-                    cts.Dispose();
-                };
-
-                // 先登记再发起：超时若已经先一步 StopAndDispose 过，Adopt 会立即收掉这个
-                // manager，避免它带着 GPS 悬在那里。
-                if (!cell.Adopt(manager))
-                {
-                    StopAndDispose(manager);
-                    return;
-                }
-
+                manager.Failed += (_, e) => result.TrySetException(LocationError(e.Error));
                 manager.RequestLocation();
             }
-            catch (Exception ex)
-            {
-                tcs.TrySetException(ex);
-            }
+            catch (Exception ex) { result.TrySetException(ex); }
         });
 
-        cts.Token.Register(() =>
+        try
         {
-            if (tcs.TrySetException(new TimeoutException($"Location request timed out after {timeout} ms.")))
-                NSOperationQueue.MainQueue.AddOperation(cell.StopAndDispose);
-        });
-
-        return tcs.Task;
-    }
-
-    /// <summary>
-    /// 单次定位用的 manager 持有单元。成功、失败与超时三条路径都可能来收尾，
-    /// 本类型保证 <see cref="StopAndDispose"/> 只真正执行一次，且全部在主队列上。
-    /// </summary>
-    private sealed class SingleShotManager
-    {
-        private CLLocationManager? _manager;
-        private bool _finished;
-
-        /// <summary>登记 manager；若已经收尾过则返回 <c>false</c>，调用方应自行释放。</summary>
-        public bool Adopt(CLLocationManager manager)
-        {
-            if (_finished) return false;
-
-            _manager = manager;
-            return true;
+            return await result.Task.WaitAsync(TimeSpan.FromMilliseconds(options?.Timeout ?? 10000));
         }
-
-        public void StopAndDispose()
+        finally
         {
-            if (_finished) return;
-            _finished = true;
-
-            var manager = _manager;
-            _manager = null;
-            IosGeolocationService.StopAndDispose(manager);
+            // Queue cleanup after setup, even when a timeout wins before the main queue runs.
+            NSOperationQueue.MainQueue.AddOperation(() => StopAndDispose(manager));
         }
     }
+
+    private static Exception LocationError(NSError? error) =>
+        error?.Code == (long)CLError.Denied
+            ? new UnauthorizedAccessException(error.LocalizedDescription)
+            : new InvalidOperationException(error?.LocalizedDescription ?? "Location unavailable.");
 
     public Task<string> WatchPositionAsync(PositionOptions options, Action<NativePosition?, Exception?> callback)
     {
@@ -124,15 +73,25 @@ internal sealed class IosGeolocationService : NativeServiceBase, IGeolocationSer
                 manager.LocationsUpdated += (_, e) =>
                 {
                     var location = e.Locations.LastOrDefault();
-                    if (location is not null) callback(ToPosition(location), null);
+                    if (!_disposed && location is not null) callback(ToPosition(location), null);
                 };
 
-                manager.Failed += (_, e) => callback(null,
-                    new InvalidOperationException(e.Error?.LocalizedDescription ?? "Location updates failed."));
+                manager.Failed += (_, e) => { if (!_disposed) callback(null, LocationError(e.Error)); };
 
-                lock (_gate) _watches[watchId] = manager;
-
-                manager.StartUpdatingLocation();
+                lock (_gate)
+                {
+                    try
+                    {
+                        ObjectDisposedException.ThrowIf(_disposed, this);
+                        manager.StartUpdatingLocation();
+                        _watches.Add(watchId, manager);
+                    }
+                    catch
+                    {
+                        StopAndDispose(manager);
+                        throw;
+                    }
+                }
                 tcs.TrySetResult(watchId);
             }
             catch (Exception ex)
@@ -154,8 +113,13 @@ internal sealed class IosGeolocationService : NativeServiceBase, IGeolocationSer
         }
 
         // 必须真正停掉更新，否则 GPS 常开且回调持续累积（要求第 2 条）。
-        NSOperationQueue.MainQueue.AddOperation(() => StopAndDispose(manager));
-        return Task.CompletedTask;
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        NSOperationQueue.MainQueue.AddOperation(() =>
+        {
+            try { StopAndDispose(manager); done.TrySetResult(); }
+            catch (Exception ex) { done.TrySetException(ex); }
+        });
+        return done.Task;
     }
 
     public Task<GeolocationPermissionStatus> CheckPermissionsAsync()
@@ -170,36 +134,64 @@ internal sealed class IosGeolocationService : NativeServiceBase, IGeolocationSer
 
     public Task<GeolocationPermissionStatus> RequestPermissionsAsync(GeolocationPermissions? permissions = null)
     {
-        var tcs = new TaskCompletionSource<GeolocationPermissionStatus>(
-            TaskCreationOptions.RunContinuationsAsynchronously);
+        if (permissions?.Permissions.Any(p => p is not ("location" or "coarseLocation")) == true)
+            throw new ArgumentException("Expected location or coarseLocation.", nameof(permissions));
 
-        NSOperationQueue.MainQueue.AddOperation(() =>
+        lock (_gate)
         {
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            if (_pendingPermission != null) return _pendingPermission.Task;
+            var pending = _pendingPermission = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            NSOperationQueue.MainQueue.AddOperation(() => RequestOnMainThread(pending));
+            return pending.Task;
+        }
+    }
+
+    private void RequestOnMainThread(TaskCompletionSource<GeolocationPermissionStatus> pending)
+    {
+        lock (_gate)
+        {
+            if (_pendingPermission != pending) return;
             try
             {
-                // 授权对话框是异步的，结果经 AuthorizationChanged 回调返回。
-                // manager 必须存活到回调为止，故存成字段而不是局部变量。
-                _permissionManager?.Dispose();
-                var manager = _permissionManager = new CLLocationManager();
+                var status = CLLocationManager.Status;
+                if (status != CLAuthorizationStatus.NotDetermined)
+                {
+                    CompletePermission(status);
+                    return;
+                }
 
+                var manager = _permissionManager = new CLLocationManager();
                 manager.AuthorizationChanged += (_, e) =>
                 {
-                    // NotDetermined 是「对话框还没出结果」，不是最终答案。
                     if (e.Status == CLAuthorizationStatus.NotDetermined) return;
-
-                    var state = ToState(e.Status);
-                    tcs.TrySetResult(new GeolocationPermissionStatus(state, state));
+                    lock (_gate)
+                    {
+                        if (_pendingPermission == pending) CompletePermission(e.Status);
+                    }
                 };
-
                 manager.RequestWhenInUseAuthorization();
             }
             catch (Exception ex)
             {
-                tcs.TrySetException(ex);
+                pending.TrySetException(ex);
+                ReleasePermissionManager();
             }
-        });
+        }
+    }
 
-        return tcs.Task;
+    private void CompletePermission(CLAuthorizationStatus status)
+    {
+        var state = ToState(status);
+        _pendingPermission?.TrySetResult(new(state, state));
+        ReleasePermissionManager();
+    }
+
+    private void ReleasePermissionManager()
+    {
+        _pendingPermission = null;
+        _permissionManager?.Dispose();
+        _permissionManager = null;
     }
 
     private static CLLocationManager CreateManager(PositionOptions? options)
@@ -248,13 +240,25 @@ internal sealed class IosGeolocationService : NativeServiceBase, IGeolocationSer
 
     public void Dispose()
     {
+        CLLocationManager[] managers;
+        CLLocationManager? permissionManager;
         lock (_gate)
         {
-            foreach (var manager in _watches.Values) StopAndDispose(manager);
+            if (_disposed) return;
+            _disposed = true;
+            managers = _watches.Values.ToArray();
             _watches.Clear();
-
-            _permissionManager?.Dispose();
+            _pendingPermission?.TrySetCanceled();
+            _pendingPermission = null;
+            permissionManager = _permissionManager;
             _permissionManager = null;
         }
+        void Release()
+        {
+            foreach (var manager in managers) StopAndDispose(manager);
+            permissionManager?.Dispose();
+        }
+        if (NSThread.IsMain) Release();
+        else NSOperationQueue.MainQueue.AddOperation(Release);
     }
 }

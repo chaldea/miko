@@ -22,7 +22,7 @@ public static nint Initialize() => MikoHarmonyApp.Initialize(() => App.CreateCon
 
 Use `Microsoft.NET.Sdk` with `TargetFramework=net11.0-ohos` and set
 `OpenHarmonySurface=true` in the application. Install the released `harmonyos` workload
-`11.0.1` into a standalone .NET SDK 11.0.100; see the example guides for setup.
+`11.0.2` into a standalone .NET SDK 11.0.100; see the example guides for setup.
 The Framework package provides
 `MediaPlayer`, `NativeImage`, `NativeWindow`, `EglContext` and the reusable `SurfaceView` host.
 Its prebuilt native library and provider-owned ArkTS Stage shell are packaged automatically;
@@ -37,9 +37,8 @@ lifetimes; Miko wraps video textures and translates media events. The host owns 
 and disposes it before releasing EGL. One surface/application per process is currently supported.
 
 The example `build.ps1` scripts wrap standard `dotnet publish` and `dotnet run` commands.
-Prepare the [local Framework packages](#local-framework-packages) before building the examples.
 HAPs use the standard `bin/<configuration>/net11.0-ohos/<rid>/publish/` output directory.
-See the [Framework documentation](https://github.com/chaldea/openharmony-net/tree/master/src/OpenHarmony.Framework)
+See the [Framework documentation](https://github.com/chaldea/openharmony-net/tree/main/src/OpenHarmony.Framework)
 for API and extension contracts.
 
 ## Accessibility
@@ -52,40 +51,22 @@ additional accessibility registration.
 
 ## Local Framework packages
 
-The host requires accessibility, DocumentViewPicker and PlatformServices. The workload's
-original 11.0.1 Framework lacks these APIs. Local builds use
-`~/projects/openharmony-net/artifacts/packages` for `Chaldea.OpenHarmony.*`.
-PR and integration builds use a matching set from GitHub Packages.
+By default, the released Framework and NDK bindings come from NuGet.org. Version 11.0.2
+includes accessibility, `DocumentViewPicker` and `PlatformServices`. PR and integration
+builds use a matched set of packages from GitHub Packages.
 
-If the feed needs updating, run these commands from the Miko checkout on macOS
-with PowerShell and the HarmonyOS command-line tools installed. Use a fresh package
-version for every build so NuGet cannot reuse a cached package with different contents.
+To test a local Framework build, pack it and the matching NDK bindings with a unique
+prerelease version. Set both overrides for the build, for example:
 
 ```sh
-export OHOS_COMMAND_LINE_TOOLS="$HOME/.Huawei/command-line-tools"
-version=11.0.5-local.$(date +%s)
-(
-  set -e
-  cd "$HOME/projects/openharmony-net"
-  pwsh -File tools/build-framework-native.ps1 \
-    -NativeSdk "$OHOS_COMMAND_LINE_TOOLS/sdk/default/openharmony/native"
-  dotnet pack src/OpenHarmony.NDK.Bindings -p:OpenHarmonyPackageVersion="$version" -o artifacts/packages
-  dotnet pack src/OpenHarmony.Framework -p:OpenHarmonyPackageVersion="$version" -o artifacts/packages
-)
-dotnet restore tests/Miko.HarmonyOS.Tests --force-evaluate
-dotnet test tests/Miko.HarmonyOS.Tests
-dotnet run --project examples/Ionic/IonicDemo.HarmonyOS -p:OpenHarmonyAbi=arm64-v8a
+dotnet test tests/Miko.HarmonyOS.Tests \
+  -p:OpenHarmonyFrameworkFeed="$HOME/projects/openharmony-net/artifacts/packages" \
+  -p:OpenHarmonyFrameworkVersion=11.0.2-local.1
 ```
-
-NuGet selects the highest 11.x version, including prereleases. Run `dotnet restore
---force-evaluate` on an existing app after adding newer packages. To pin a build,
-set `OpenHarmonyFrameworkVersion` to the exact version. For a custom feed, also set
-`OpenHarmonyFrameworkFeed` to its absolute path. Use `x86_64` for an x64 emulator.
-See the [system query checks](../../docs/ISSUE-179-validation.md).
 
 ## Dependencies and scope
 
-HarmonyOS graphics packages `11.0.1` use SkiaSharp 4.158.0. Miko pairs it with HarfBuzzSharp 15.0.0 across platforms.
+HarmonyOS graphics packages `11.0.2` use SkiaSharp 4.158.0. Miko pairs it with HarfBuzzSharp 15.0.0 across platforms.
 System HarmonyOS fonts are loaded from `/system/fonts`, not redistributed.
 The host maps the engine's default and CSS generic font names to HarmonyOS Sans so whitespace
 and line metrics use the same font as the visible glyphs. App-registered families take precedence.
@@ -106,7 +87,7 @@ and shows the target frame on resume. Framework exposes the complete texture mat
 IME composition/preedit, clipboard actions and hardware keyboard shortcuts are
 not yet mapped. Navigation state is recreated if the OS destroys the surface/process.
 
-See [ISSUE-170 validation](../../docs/ISSUE-170-validation.md) for device checks and the IME
+See [ISSUE-170](../../issues/ISSUE-170.md) for device checks and the IME
 verification limitation on the current emulator.
 
 ## Native capabilities

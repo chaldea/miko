@@ -58,6 +58,15 @@ Desktop:
 dotnet run --project MikoMultiplatformApp.Desktop
 ```
 
+Publish the desktop app with Native AOT on the target OS using its native build tools:
+
+```bash
+dotnet publish MikoMultiplatformApp.Desktop -c Release
+```
+
+Run the executable in `bin/Release/net11.0/<rid>/publish/` under the desktop project.
+Keep the native libraries beside it. Pass `-p:PublishAot=false` for a managed publish.
+
 Device simulator (preview app with device chrome and settings panel):
 
 ```bash
@@ -103,7 +112,7 @@ the HarmonyOS CLI and Native SDK, and JDK 17 or later. Set `JAVA_HOME` and add t
 directory to `PATH`.
 
 ```bash
-dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.1
+dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.2
 ohos workload install
 dotnet run --project MikoMultiplatformApp.HarmonyOS
 dotnet publish MikoMultiplatformApp.HarmonyOS -c Release

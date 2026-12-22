@@ -16,6 +16,7 @@ internal sealed class HarmonyCameraService : PickerCameraService
         var limit = Limit(options);
         var paths = await PlatformServices.SelectMediaAsync(options.MediaType.ToString().ToLowerInvariant(),
             limit == 0 ? 100 : limit);
+        if (paths.Length == 0) throw new OperationCanceledException();
         return new(paths.Select(x => LocalMedia(x, options.IncludeMetadata)).ToArray());
     }
 }

@@ -12,13 +12,21 @@ HarmonyOS API 15 and later.
 4. Install the workload tool and workload using the same SDK you will use to build the app.
 
 ```bash
-dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.1
+dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.2
 ohos workload install
 ohos workload list
 ```
 
-Use the `11.0.1` release of the workload with this template. See the upstream instructions for
-managing a previously installed workload. [OpenHarmony .NET setup](https://github.com/chaldea/openharmony-net)
+To upgrade an existing installation, update both the tool and the workload in the same SDK.
+
+```bash
+dotnet tool update -g Chaldea.OpenHarmony.Workload --version 11.0.2
+ohos workload update
+ohos workload list
+```
+
+Check that `harmonyos` reports `11.0.2`. The host needs the matching Framework and NDK bindings
+for accessibility, file picking and platform services. See [OpenHarmony .NET setup](https://github.com/chaldea/openharmony-net).
 
 ## Create and run an app
 

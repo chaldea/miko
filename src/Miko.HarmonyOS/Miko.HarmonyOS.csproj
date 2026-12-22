@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net11.0-ohos</TargetFramework>
+    <!-- One managed host package serves both the x86_64 and arm64-v8a app heads. -->
+    <PlatformTarget>AnyCPU</PlatformTarget>
     <OpenHarmonySurface>true</OpenHarmonySurface>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>

@@ -16,7 +16,7 @@ using Miko.Platform;
 
 namespace Miko.Browser.Native;
 
-internal sealed class BrowserAppService : NativeServiceBase, IAppService
+internal sealed class BrowserAppService : NativeServiceBase, IAppService, IDisposable
 {
     private readonly MikoAppOptions _options;
     private Action<AppState>? _stateChanged;
@@ -59,6 +59,8 @@ internal sealed class BrowserAppService : NativeServiceBase, IAppService
     public event Action<RestoredResultEvent>? OnAppRestoredResult { add { } remove { } }
     public event Action<BackButtonEvent>? OnBackButton { add { } remove { } }
 
+    public void Dispose() => BrowserNativeEvents.VisibilityChanged -= OnVisibility;
+
     private void OnVisibility(bool visible)
     {
         _stateChanged?.Invoke(new AppState(visible));
@@ -94,15 +96,27 @@ internal sealed class BrowserClipboardService : IClipboardService
     public async Task WriteAsync(ClipboardWriteOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
-        if (options.String != null) await BrowserNativeInterop.WriteClipboardText(options.String).ConfigureAwait(false);
-        else if (options.Image != null) await BrowserNativeInterop.WriteClipboardImage(options.Image).ConfigureAwait(false);
-        else if (options.Url != null) await BrowserNativeInterop.WriteClipboardText(options.Url).ConfigureAwait(false);
-        else throw new ArgumentException("ClipboardWriteOptions must set String, Image, or Url.", nameof(options));
+        var result = options switch
+        {
+            { String: { } text } => await BrowserNativeInterop.WriteClipboardText(text),
+            { Image: { } image } => await BrowserNativeInterop.WriteClipboardImage(image),
+            { Url: { } url } => await BrowserNativeInterop.WriteClipboardText(url),
+            _ => throw new ArgumentException("ClipboardWriteOptions must set String, Image, or Url.", nameof(options))
+        };
+        CheckAccess(result);
+    }
+
+    internal static void CheckAccess(string result)
+    {
+        if (result == "unsupported") throw new PlatformNotSupportedException("Clipboard API unavailable.");
+        if (result == "denied") throw new UnauthorizedAccessException("Clipboard access denied.");
+        if (result == "cancelled") throw new OperationCanceledException();
     }
 
     public async Task<ClipboardReadResult> ReadAsync()
     {
         var json = await BrowserNativeInterop.ReadClipboard().ConfigureAwait(false);
+        CheckAccess(json);
         var value = JsonSerializer.Deserialize(json, BrowserJsonContext.Default.ClipboardJson)
             ?? throw new InvalidOperationException("The browser returned an empty clipboard response.");
         return new ClipboardReadResult(value.Value, value.Type);
@@ -135,13 +149,9 @@ internal sealed class BrowserDeviceService : NativeServiceBase, IDeviceService
         => Task.FromResult(new LanguageTag(BrowserNativeInterop.GetLanguage()));
 }
 
-internal sealed class BrowserNetworkService : INetworkService
+internal sealed class BrowserNetworkService : INetworkService, IDisposable
 {
     private Action<ConnectionStatus>? _changed;
-    private int _subscribers;
-
-    public BrowserNetworkService() => BrowserNativeEvents.NetworkChanged += OnNetworkChanged;
-
     public Task<ConnectionStatus> GetStatusAsync()
     {
         var json = BrowserNativeInterop.GetNetworkStatus();
@@ -154,16 +164,32 @@ internal sealed class BrowserNetworkService : INetworkService
         add
         {
             if (value is null) return;
+            if (_changed == null)
+            {
+                BrowserNativeInterop.SubscribeNetwork();
+                BrowserNativeEvents.NetworkChanged += OnNetworkChanged;
+            }
             _changed += value;
-            if (++_subscribers == 1) BrowserNativeInterop.SubscribeNetwork();
         }
         remove
         {
-            if (value is null || _changed is null || !_changed.GetInvocationList().Contains(value)) return;
+            if (_changed == null) return;
             _changed -= value;
-            _subscribers = _changed?.GetInvocationList().Length ?? 0;
-            if (_subscribers == 0) BrowserNativeInterop.UnsubscribeNetwork();
+            if (_changed == null) Unsubscribe();
         }
+    }
+
+    private void Unsubscribe()
+    {
+        BrowserNativeEvents.NetworkChanged -= OnNetworkChanged;
+        BrowserNativeInterop.UnsubscribeNetwork();
+    }
+
+    public void Dispose()
+    {
+        if (_changed == null) return;
+        _changed = null;
+        Unsubscribe();
     }
 
     private void OnNetworkChanged(string json)
@@ -215,8 +241,9 @@ internal sealed class BrowserHapticsService : NativeServiceBase, IHapticsService
     private Task Vibrate(string pattern)
     {
         if (!BrowserNativeInterop.SupportsVibration()) return UnsupportedAsync();
-        BrowserNativeInterop.Vibrate(pattern);
-        return Task.CompletedTask;
+        return BrowserNativeInterop.Vibrate(pattern)
+            ? Task.CompletedTask
+            : Task.FromException(new InvalidOperationException("The browser rejected the vibration request."));
     }
 }
 
@@ -239,16 +266,27 @@ internal sealed class BrowserHapticFeedback : IHapticFeedback
     }
 }
 
-internal sealed class BrowserGeolocationService : NativeServiceBase, IGeolocationService
+internal sealed class BrowserGeolocationService : NativeServiceBase, IGeolocationService, IDisposable
 {
     private readonly Dictionary<string, Action<Position?, Exception?>> _watches = new();
 
-    public BrowserGeolocationService() => BrowserNativeEvents.PositionChanged += OnPositionChanged;
+    private readonly Func<string, string> _watch;
+    private readonly Action<string> _clear;
+    private bool _disposed;
+
+    public BrowserGeolocationService() : this(BrowserNativeInterop.WatchPosition, BrowserNativeInterop.ClearPositionWatch) { }
+
+    internal BrowserGeolocationService(Func<string, string> watch, Action<string> clear)
+    {
+        _watch = watch;
+        _clear = clear;
+    }
 
     public async Task<Position> GetCurrentPositionAsync(PositionOptions? options = null)
     {
         if (!BrowserNativeInterop.SupportsGeolocation()) throw Unsupported();
         var json = await BrowserNativeInterop.GetCurrentPosition(SerializeOptions(options)).ConfigureAwait(false);
+        if (json is "denied" or "timeout" or "unavailable") throw PositionError(json);
         return ParsePosition(json);
     }
 
@@ -256,17 +294,19 @@ internal sealed class BrowserGeolocationService : NativeServiceBase, IGeolocatio
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(callback);
-        if (!BrowserNativeInterop.SupportsGeolocation()) return UnsupportedAsync<string>();
-        var id = BrowserNativeInterop.WatchPosition(SerializeOptions(options));
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var id = _watch(SerializeOptions(options));
+        if (id == "unsupported") return UnsupportedAsync<string>();
         _watches.Add(id, callback);
+        if (_watches.Count == 1) BrowserNativeEvents.PositionChanged += OnPositionChanged;
         return Task.FromResult(id);
     }
 
     public Task ClearWatchAsync(string watchId)
     {
-        if (!BrowserNativeInterop.SupportsGeolocation()) return UnsupportedAsync();
-        BrowserNativeInterop.ClearPositionWatch(watchId);
-        _watches.Remove(watchId);
+        if (!_watches.Remove(watchId)) return Task.CompletedTask;
+        if (_watches.Count == 0) BrowserNativeEvents.PositionChanged -= OnPositionChanged;
+        _clear(watchId);
         return Task.CompletedTask;
     }
 
@@ -281,15 +321,30 @@ internal sealed class BrowserGeolocationService : NativeServiceBase, IGeolocatio
     public async Task<GeolocationPermissionStatus> RequestPermissionsAsync(GeolocationPermissions? permissions = null)
     {
         if (!BrowserNativeInterop.SupportsGeolocation()) throw Unsupported();
+        if (permissions?.Permissions.Any(p => p is not ("location" or "coarseLocation")) == true)
+            throw new ArgumentException("Expected location or coarseLocation.", nameof(permissions));
         var state = await BrowserNativeInterop.RequestGeolocationPermission().ConfigureAwait(false);
         var permission = BrowserJsonContext.ToPermissionState(state);
         return new GeolocationPermissionStatus(permission, permission);
     }
 
+    public void Dispose()
+    {
+        _disposed = true;
+        foreach (var id in _watches.Keys.ToArray()) _ = ClearWatchAsync(id);
+    }
+
+    private static Exception PositionError(string error) => error switch
+    {
+        "denied" => new UnauthorizedAccessException("Location access denied."),
+        "timeout" => new TimeoutException("Location request timed out."),
+        _ => new InvalidOperationException("Location unavailable.")
+    };
+
     private void OnPositionChanged(string id, string? json, string? error)
     {
         if (!_watches.TryGetValue(id, out var callback)) return;
-        if (error != null) callback(null, new InvalidOperationException(error));
+        if (error != null) callback(null, PositionError(error));
         else if (json != null) callback(ParsePosition(json), null);
     }
 
@@ -304,7 +359,7 @@ internal sealed class BrowserGeolocationService : NativeServiceBase, IGeolocatio
     }
 }
 
-internal sealed class BrowserKeyboardService : NativeServiceBase, IKeyboardService
+internal sealed class BrowserKeyboardService : NativeServiceBase, IKeyboardService, IDisposable
 {
     private Action<KeyboardInfo>? _willShow;
     private Action<KeyboardInfo>? _didShow;
@@ -338,6 +393,8 @@ internal sealed class BrowserKeyboardService : NativeServiceBase, IKeyboardServi
     public event Action<KeyboardInfo>? OnKeyboardDidShow { add => _didShow += value; remove => _didShow -= value; }
     public event Action? OnKeyboardWillHide { add => _willHide += value; remove => _willHide -= value; }
     public event Action? OnKeyboardDidHide { add => _didHide += value; remove => _didHide -= value; }
+
+    public void Dispose() => BrowserNativeEvents.KeyboardInsetChanged -= OnKeyboardInsetChanged;
 
     private void OnKeyboardInsetChanged(double previous, double current)
     {

@@ -3,7 +3,7 @@ namespace Miko.Native.Keyboard;
 /// <summary>
 /// 键盘显示、隐藏和事件。对应 Capacitor v8 的
 /// <see href="https://ionicframework.com/docs/native/keyboard#api">Keyboard API</see>。
-/// 支持平台：Android、iOS、Windowing。
+/// Android、iOS、Desktop、Browser、HarmonyOS、Simulator。具体成员的支持范围取决于宿主和系统权限。
 /// <para>
 /// 与引擎内部的 <c>IInputMethodService</c> 的分工：后者是**引擎**用来驱动 IME 组合与文本提交的
 /// 内部端点；本接口是**应用**用来主动显隐键盘、读取键盘高度的公开能力。平台实现通常桥接到前者。

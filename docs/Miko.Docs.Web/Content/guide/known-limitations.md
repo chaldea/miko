@@ -1,15 +1,24 @@
 # Known Limitations
 
-This page lists the known boundaries and missing features in **Miko 1.0.0-preview.1**. These are not bugs — they describe what is intentionally out of scope for the first public preview release.
+This page describes the limits of the current implementation. Check the documentation for the
+version of Miko you use, especially when upgrading from a preview.
 
 ## Accessibility
 
-Miko apps are **not accessible** in this release. Screen readers (TalkBack on Android, VoiceOver on iOS, UIA on Windows) see only a single canvas element. There is no semantic markup exposure, no focus order, and no announcements.
+Miko exposes an on-demand accessibility tree on Android, iOS, macOS, Windows, Linux and
+[HarmonyOS with a compatible Framework](#harmonyos-dependencies). Common roles, names, values and states are mapped. Support for ARIA roles,
+accessible names and actions is partial. For example, Windows UI Automation can read a text field's
+value through `ValuePattern` but cannot set it. Test focus, navigation and spoken feedback with the
+target screen reader.
+
+The [browser host](./publishing-browser.md) draws to a canvas without exposing individual controls
+as accessible HTML elements. [ScreenReaderService](../native/screen-reader.md) can announce text on
+some hosts even when it cannot detect a screen reader.
 
 ## Text and localization
 
-Right-to-left layout, mixed-direction text and complex-script shaping are supported (see
-[Localization & Right-to-Left](./localization.md)). What is not:
+See [Localization & Right-to-Left](./localization.md) for supported scripts, bidirectional text
+and font fallback.
 
 ### No dictionary line breaking
 
@@ -22,7 +31,7 @@ Text, inline content, flex layout and block placement follow `Direction`. Grid c
 columns, absolutely positioned elements without offsets, scrollbars and multi-line column
 `FlexWrap` do not. In a right-to-left text input, a value longer than the field scrolls as it does
 left-to-right, and clicking puts the caret at the end. `dir="auto"` and `unicode-bidi` are not
-supported.
+supported. `text-align: justify` behaves like `start`.
 
 ## CSS subset
 
@@ -42,7 +51,7 @@ the missing ones are `:focus-visible`, `:visited`, `::selection`, `::marker` and
 
 ### Visual effects
 
-- `filter`
+- `filter` on an element itself. [Backdrop filters](./css.md#backdrop-filters) can affect the content behind it.
 - `object-fit` and `object-position` for images
 - `clip-path`
 - `text-shadow`
@@ -51,27 +60,52 @@ the missing ones are `:focus-visible`, `:visited`, `::selection`, `::marker` and
 
 CSS in components (`style="…"`, `<style>`, `.razor.css`) is translated into C# when they compile —
 see [CSS in Razor Components](./css.md). There is no loading of `.css` files at run time, no
-`@import`, and a CSS string built at run time is not parsed.
+`@import` or `@font-face`, and a CSS string built at run time is not parsed. The compiler warns
+about unsupported rules. It accepts `!important` with normal precedence.
 
 ## Input and interaction
 
 ### Single-pointer touch only
 
-Multi-touch is not supported. Android and iOS track only the primary pointer. Pinch-to-zoom and rotation gestures are not available.
+Android, iOS and HarmonyOS track only the primary pointer. Miko does not recognize pinch-to-zoom
+or two-finger rotation gestures.
 
 ### Soft keyboard on Android 8–10
 
-On Android 8.0–10 (API 26–29) the soft keyboard may cover input fields: the window's `windowSoftInputMode` decides what happens. On Android 11 (API 30) and later and on iOS, the page is laid out above the keyboard and the focused field scrolls into view.
+On Android 8.0–10 (API 26–29) the soft keyboard may cover input fields depending on the window's
+`windowSoftInputMode`. On Android 11 (API 30) and later and on iOS, the page is laid out above
+the docked keyboard and the focused field scrolls into view.
 
 ### iOS IME composition
 
 The iOS text input implementation supports IME composition (Japanese kana, Chinese pinyin), but **tap-to-position inside text** and **selection handles** are not implemented. You can type and compose, but tapping inside the text does not move the caret (it stays where typing left it).
 
+### HarmonyOS input and state
+
+The host accepts committed text. IME pre-edit text and hardware keyboard shortcuts are not mapped.
+If the system destroys the surface or process, the app recreates its navigation state. Save any
+data you need to recover separately.
+
 ## Component libraries
 
-### Miko.Native is preview
+### Native services vary by platform
 
-The `Miko.Native` package (camera, filesystem, clipboard, notifications, etc.) is a **preview API**. Interfaces and behavior may change between preview releases.
+The preview packages expose an evolving API. A service can resolve through dependency injection
+even if an operation is unavailable. Check the
+[capability table](../native/index.md#capability-support) and handle unsupported operations,
+permission denial and cancellation separately. For example, only the simulator implements splash
+screen control. Browser files in the in-memory filesystem disappear on reload. Browser and
+HarmonyOS local notifications support immediate delivery only.
+
+### Ionic navigation and gestures
+
+- The app controls [menu](../components/ionic/menu.md) visibility with `IsOpen`. Wire the menu
+  button's `OnClick` to open the drawer. Only the overlay presentation is available.
+- [Tabs](../components/ionic/tabs.md) share a navigation stack. Switching tabs clears the stack.
+- [Sliding items](../components/ionic/item.md) open or close on release after a horizontal swipe.
+  The row does not follow the finger continuously.
+- [Range](../components/ionic/range.md) supports a single knob. Dual knobs, ticks and Ionic's
+  `ionChange` and knob-move events are unavailable.
 
 ### IonDatetime differences
 
@@ -89,8 +123,13 @@ does not know which rendered item is the last of the whole list.
 
 ### Desktop trimming and Native AOT
 
-Trimming and Native AOT for desktop apps are not officially supported in 1.0.0-preview.1. The templates and examples do not enable trimming by default. iOS and Android use full AOT and are tested.
+Both [desktop templates](./publishing-desktop.md#trimming-and-native-aot) enable Native AOT
+for Release publishing. Test the published binary on each target OS, especially components and
+services created through reflection. Use `-p:PublishAot=false` for a managed publish.
 
-## What's next
+### HarmonyOS dependencies
 
-These limitations describe the 1.0 preview boundaries. Many of them — accessibility, dictionary line breaking, desktop trimming — are planned for future releases. See the [project repository](https://github.com/chaldea/miko) for the roadmap and issue tracker.
+Use workload 11.0.2 with the matching Framework, NDK bindings and graphics packages. The
+host requires `AccessibilityNodeProvider`, `DocumentViewPicker` and `PlatformServices`.
+Check that the app and host resolve the same Framework version
+before [publishing a HAP](./publishing-harmonyos.md#publish-a-hap).

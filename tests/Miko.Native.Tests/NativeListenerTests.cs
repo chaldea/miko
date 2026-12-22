@@ -68,4 +68,27 @@ public class NativeListenerTests
     {
         new DelegateNativeListener(() => { }).IsRemoved.ShouldBeFalse();
     }
+
+    [Fact]
+    public async Task Synchronous_cleanup_failure_is_shared_by_all_callers()
+    {
+        var listener = new DelegateNativeListener((Action)(() => throw new IOException("failed")));
+        var removal = listener.RemoveAsync();
+        await Should.ThrowAsync<IOException>(() => removal);
+        listener.RemoveAsync().ShouldBeSameAs(removal);
+    }
+
+    [Fact]
+    public async Task Concurrent_removals_wait_for_the_same_native_cleanup()
+    {
+        var completion = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        int calls = 0;
+        var listener = new DelegateNativeListener(() => { calls++; return completion.Task; });
+        var first = listener.RemoveAsync();
+        var second = listener.RemoveAsync();
+        second.IsCompleted.ShouldBeFalse();
+        completion.SetResult();
+        await Task.WhenAll(first, second);
+        calls.ShouldBe(1);
+    }
 }

@@ -28,6 +28,19 @@ public sealed class DesktopFilesystemServiceTests : IDisposable
     private string PathIn(string name) => Path.Combine(_root, name);
 
     [Fact]
+    public async Task Directory_copy_rejects_itself_and_descendants_before_creating_the_target()
+    {
+        var folder = PathIn("source");
+        System.IO.Directory.CreateDirectory(folder);
+        await Should.ThrowAsync<IOException>(() => _fs.CopyAsync(new() { From = folder, To = folder }));
+        var nested = Path.Combine(folder, "sub");
+        await Should.ThrowAsync<IOException>(() => _fs.CopyAsync(new() { From = folder, To = nested }));
+        System.IO.Directory.Exists(nested).ShouldBeFalse();
+        await _fs.CopyAsync(new() { From = folder, To = PathIn("source-copy") });
+        System.IO.Directory.Exists(PathIn("source-copy")).ShouldBeTrue();
+    }
+
+    [Fact]
     public async Task Should_round_trip_text_with_encoding()
     {
         var path = PathIn("hello.txt");
@@ -338,5 +351,47 @@ public sealed class DesktopFilesystemServiceTests : IDisposable
         var uri = new Uri(path).AbsoluteUri;
 
         DesktopFilesystemService.Resolve(uri, directory: null).ShouldBe(path);
+    }
+
+    [Theory]
+    [InlineData(Encoding.Utf8, 1)]
+    [InlineData(Encoding.Utf16, 3)]
+    public async Task Chunked_text_preserves_split_characters(Encoding encoding, int size)
+    {
+        const string text = "汉字🙂é";
+        var path = PathIn("text.txt");
+        await _fs.WriteFileAsync(new() { Path = path, DataBase64 = text, Encoding = encoding });
+        var chunks = new List<string>();
+        int ends = 0;
+        await _fs.ReadFileInChunksAsync(new() { Path = path, Encoding = encoding, ChunkSize = size },
+            (chunk, error) =>
+            {
+                error.ShouldBeNull();
+                if (chunk == null) ends++;
+                else chunks.Add(chunk.DataBase64!);
+            });
+        chunks.ShouldNotContain("");
+        string.Concat(chunks).ShouldBe(text);
+        ends.ShouldBe(1);
+    }
+
+    [Fact]
+    public async Task Invalid_base64_does_not_truncate_an_existing_file()
+    {
+        var path = PathIn("existing.bin");
+        await File.WriteAllTextAsync(path, "original");
+        await Should.ThrowAsync<FormatException>(() => _fs.WriteFileAsync(new() { Path = path, DataBase64 = "!" }));
+        (await File.ReadAllTextAsync(path)).ShouldBe("original");
+    }
+
+    [Fact]
+    public async Task Chunk_callback_exceptions_are_not_reported_as_a_second_file_error()
+    {
+        var path = PathIn("data.txt");
+        await File.WriteAllTextAsync(path, "hello");
+        int calls = 0;
+        await Should.ThrowAsync<InvalidOperationException>(() => _fs.ReadFileInChunksAsync(new() { Path = path, ChunkSize = 4 },
+            (_, _) => { calls++; throw new InvalidOperationException(); }));
+        calls.ShouldBe(1);
     }
 }

@@ -83,6 +83,32 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
     public static TheoryData<string> Templates() => new(TemplateRoots);
 
     [Theory]
+    [InlineData("miko-razor", "AotApp.csproj")]
+    [InlineData("miko-multiplatform", "AotApp.Desktop/AotApp.Desktop.csproj")]
+    public void Desktop_templates_default_to_native_aot_for_release_only(string template, string project)
+    {
+        var app = fixture.ScaffoldNamed(template, "AotApp");
+        string PublishAot(string configuration) => TemplatePackageFixture.Run("dotnet", "msbuild",
+            Path.Combine(app, project), "-nologo", "-getProperty:PublishAot", $"-p:Configuration={configuration}").Trim();
+
+        PublishAot("Release").ShouldBe("true");
+        PublishAot("Debug").ShouldNotBe("true");
+    }
+
+    [Fact]
+    public void HarmonyOS_template_uses_the_released_graphics_packages()
+    {
+        var app = fixture.ScaffoldNamed("miko-multiplatform", "HarmonyApp", "--harmonyos");
+        var project = XDocument.Load(Path.Combine(app, "HarmonyApp.HarmonyOS", "HarmonyApp.HarmonyOS.csproj"));
+        foreach (var library in new[] { "SkiaSharp", "HarfBuzzSharp" })
+        {
+            var package = project.Descendants("PackageReference")
+                .Single(p => (string?)p.Attribute("Include") == $"Chaldea.{library}.NativeAssets.HarmonyOS");
+            ((string?)package.Attribute("Version")).ShouldBe("11.0.2");
+        }
+    }
+
+    [Theory]
     [MemberData(nameof(Templates))]
     public void Should_pack_agent_assets_and_docs_into_template(string templateRoot)
     {

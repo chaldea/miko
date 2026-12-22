@@ -7,7 +7,7 @@ title: Miko
 
 **vs. Electron / WebView UIs** — no embedded browser to ship, update, or sandbox;
 dramatically smaller binaries and lower memory; everything runs in one managed .NET
-process with optional Native AOT.
+process. Desktop Release publishing defaults to Native AOT in both templates.
 
 **vs. .NET MAUI** — Razor instead of XAML, one Skia renderer on every platform (the UI
 looks identical across targets), and you can bring much of an existing Blazor component

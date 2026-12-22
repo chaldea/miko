@@ -3,7 +3,7 @@ namespace Miko.Native.ScreenReader;
 /// <summary>
 /// 屏幕阅读器与朗读。对应 Capacitor v8 的
 /// <see href="https://ionicframework.com/docs/native/screen-reader#api">Screen Reader API</see>。
-/// 支持平台：Android、iOS、Windowing。
+/// Android、iOS、Desktop、Browser、HarmonyOS、Simulator。具体成员的支持范围取决于宿主和系统权限。
 /// </summary>
 public interface IScreenReaderService
 {

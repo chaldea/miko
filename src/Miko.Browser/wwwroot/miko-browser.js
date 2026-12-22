@@ -335,7 +335,8 @@ function initialize(canvasId, title) {
 
 let nativeCallbacks;
 let openedBrowser = null;
-let networkSubscribed = false;
+let networkSubscribers = 0;
+const motionSubscribers = { devicemotion: 0, deviceorientation: 0 };
 let fallbackDeviceId;
 
 function selectFiles(multiple, accept, capture) {
@@ -350,7 +351,13 @@ function selectFiles(multiple, accept, capture) {
         try {
             if (input.showPicker) input.showPicker();
             else input.click();
-        } catch (error) { reject(error); }
+        } catch (error) {
+            if (error.name === 'AbortError') resolve([]);
+            else if (error.name === 'NotAllowedError' || error.name === 'SecurityError')
+                resolve({ error: 'denied' });
+            else if (error.name === 'NotSupportedError') resolve({ error: 'unsupported' });
+            else reject(error);
+        }
     });
 }
 
@@ -365,7 +372,8 @@ async function cameraPermission(request) {
         stream.getTracks().forEach(track => track.stop());
         return 'granted';
     } catch (error) {
-        if (error.name === 'NotAllowedError') return 'denied';
+        if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return 'denied';
+        if (error.name === 'NotFoundError' || error.name === 'NotSupportedError') return 'unsupported';
         throw error;
     }
 }
@@ -411,7 +419,22 @@ function closeBrowser() {
     return true;
 }
 
+// Read results are JSON objects. Return short status strings for expected DOM failures
+// so the managed caller can distinguish missing support, cancellation and denial.
+async function clipboardOperation(operation) {
+    if (!navigator.clipboard) return 'unsupported';
+    try {
+        return await operation(navigator.clipboard) ?? 'ok';
+    } catch (error) {
+        if (error.name === 'NotAllowedError' || error.name === 'SecurityError') return 'denied';
+        if (error.name === 'AbortError') return 'cancelled';
+        if (error.name === 'NotSupportedError') return 'unsupported';
+        throw error;
+    }
+}
+
 async function writeClipboardImage(dataUrl) {
+    if (!navigator.clipboard.write || !window.ClipboardItem) return 'unsupported';
     const response = await fetch(dataUrl);
     const blob = await response.blob();
     await navigator.clipboard.write([new ClipboardItem({ [blob.type]: blob })]);
@@ -441,6 +464,7 @@ async function readClipboard() {
         }
         return JSON.stringify({ value: '', type: 'text/plain' });
     }
+    if (!navigator.clipboard.readText) return 'unsupported';
     const value = await navigator.clipboard.readText();
     return JSON.stringify({ value, type: 'text/plain' });
 }
@@ -498,8 +522,7 @@ function notifyNetwork() {
 }
 
 function subscribeNetwork() {
-    if (networkSubscribed) return;
-    networkSubscribed = true;
+    if (++networkSubscribers !== 1) return;
     window.addEventListener('online', notifyNetwork);
     window.addEventListener('offline', notifyNetwork);
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -507,8 +530,7 @@ function subscribeNetwork() {
 }
 
 function unsubscribeNetwork() {
-    if (!networkSubscribed) return;
-    networkSubscribed = false;
+    if (networkSubscribers === 0 || --networkSubscribers !== 0) return;
     window.removeEventListener('online', notifyNetwork);
     window.removeEventListener('offline', notifyNetwork);
     const connection = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
@@ -549,10 +571,15 @@ function getCurrentPosition(optionsJson) {
     });
 }
 
+function positionError(error) {
+    return error.code === 1 ? 'denied' : error.code === 3 ? 'timeout' : 'unavailable';
+}
+
 function watchPosition(optionsJson) {
+    if (!navigator.geolocation) return 'unsupported';
     const id = navigator.geolocation.watchPosition(
         position => { nativeCallbacks.PositionChanged(String(id), positionJson(position), null); requestFrame(); },
-        error => { nativeCallbacks.PositionChanged(String(id), null, error.message); requestFrame(); },
+        error => { nativeCallbacks.PositionChanged(String(id), null, positionError(error)); requestFrame(); },
         positionOptions(optionsJson));
     return String(id);
 }
@@ -574,8 +601,9 @@ async function requestGeolocationPermission() {
     } catch (error) {
         requestError = error;
     }
-    if (navigator.permissions?.query) return checkGeolocationPermission();
-    return requestError?.code === 1 ? 'denied' : requestError ? 'prompt' : 'granted';
+    if (!requestError) return 'granted';
+    if (requestError.code === 1) return 'denied';
+    return checkGeolocationPermission();
 }
 
 const runtime = await dotnet.create();
@@ -614,7 +642,12 @@ setModuleImports('miko-browser-native', {
     motion: (acceleration, enabled) => {
         const type = acceleration ? 'devicemotion' : 'deviceorientation';
         if (!('on' + type in window)) return false;
-        window[enabled ? 'addEventListener' : 'removeEventListener'](type, acceleration ? onAcceleration : onOrientation);
+        const listener = acceleration ? onAcceleration : onOrientation;
+        if (enabled) {
+            if (++motionSubscribers[type] === 1) window.addEventListener(type, listener);
+        } else if (motionSubscribers[type] > 0 && --motionSubscribers[type] === 0) {
+            window.removeEventListener(type, listener);
+        }
         return true;
     },
     getLocationPath: locationPath,
@@ -626,9 +659,9 @@ setModuleImports('miko-browser-native', {
     getLanguage: () => navigator.language || 'en',
     openBrowser,
     closeBrowser,
-    writeClipboardText: text => navigator.clipboard.writeText(text),
-    writeClipboardImage,
-    readClipboard,
+    writeClipboardText: text => clipboardOperation(api => api.writeText ? api.writeText(text) : 'unsupported'),
+    writeClipboardImage: data => clipboardOperation(() => writeClipboardImage(data)),
+    readClipboard: () => clipboardOperation(readClipboard),
     getDeviceId,
     getDeviceInfo,
     getBatteryInfo,
@@ -639,7 +672,7 @@ setModuleImports('miko-browser-native', {
     supportsVibration: () => typeof navigator.vibrate === 'function',
     vibrate: pattern => navigator.vibrate(pattern.split(',').map(Number)),
     supportsGeolocation: () => Boolean(navigator.geolocation),
-    getCurrentPosition,
+    getCurrentPosition: options => getCurrentPosition(options).catch(positionError),
     watchPosition,
     clearPositionWatch: id => navigator.geolocation.clearWatch(Number(id)),
     checkGeolocationPermission,

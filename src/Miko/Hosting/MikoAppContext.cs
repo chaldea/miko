@@ -15,6 +15,10 @@ public sealed class MikoAppContext : IDisposable
     private readonly MikoAppOptions _options;
     private bool _disposed;
 
+    // Only Build() transfers ownership. A context constructed by an external container
+    // must never dispose that container.
+    internal IDisposable? OwnedProvider { get; set; }
+
     public MikoAppContext(
         IServiceProvider services,
         IOptions<MikoAppOptions> options,
@@ -64,12 +68,20 @@ public sealed class MikoAppContext : IDisposable
         }
     }
 
-    /// <summary>Disposes the component tree, its subscriptions and every media session owned by this context.</summary>
+    /// <summary>Disposes the component tree, media sessions and the service provider owned by a builder-created context.</summary>
     public void Dispose()
     {
         if (_disposed) return;
         _disposed = true;
-        Controller.Engine.GetRoot()?.DisposeComponentSubtree();
-        Controller.Engine.DisposeMediaSessions();
+        try
+        {
+            Controller.Engine.GetRoot()?.DisposeComponentSubtree();
+            Controller.Engine.DisposeMediaSessions();
+        }
+        finally
+        {
+            // Disposing the provider can re-enter Dispose through its context singleton.
+            OwnedProvider?.Dispose();
+        }
     }
 }

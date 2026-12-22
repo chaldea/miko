@@ -533,7 +533,10 @@ public partial class MikoSurfaceView : GLSurfaceView
 
         public void OnConfigurationChanged(global::Android.Content.Res.Configuration newConfig) { }
         public void OnActivityCreated(global::Android.App.Activity a, Bundle? savedInstanceState) { }
-        public void OnActivityDestroyed(global::Android.App.Activity a) { }
+        public void OnActivityDestroyed(global::Android.App.Activity a)
+        {
+            if (a == activity) view.NativeHost.ActivityResults.CancelAll();
+        }
         public void OnActivitySaveInstanceState(global::Android.App.Activity a, Bundle outState) { }
         public void OnActivityStarted(global::Android.App.Activity a) { }
         public void OnActivityStopped(global::Android.App.Activity a) { }

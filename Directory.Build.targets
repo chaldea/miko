@@ -1,16 +1,11 @@
 <Project>
-  <!-- Keep the local mapping scoped to OHOS. Actions supplies its own config and exact version. -->
-  <PropertyGroup Condition="'$(TargetPlatformIdentifier)' == 'ohos' and '$(GITHUB_ACTIONS)' != 'true'">
-    <OpenHarmonyFrameworkFeed Condition="'$(HOME)' == '' and '$(OpenHarmonyFrameworkFeed)' == ''">$(USERPROFILE)/projects/openharmony-net/artifacts/packages</OpenHarmonyFrameworkFeed>
-    <RestoreConfigFile Condition="'$(OpenHarmonyFrameworkFeed)' == ''">$(MSBuildThisFileDirectory)NuGet.HarmonyOS.config</RestoreConfigFile>
-    <RestoreAdditionalProjectSources Condition="'$(OpenHarmonyFrameworkFeed)' != ''">$(RestoreAdditionalProjectSources);$(OpenHarmonyFrameworkFeed)</RestoreAdditionalProjectSources>
-    <_HarmonyVersion>11.*-*</_HarmonyVersion>
+  <!-- Use the released Framework by default. Integration builds supply an exact version and feed. -->
+  <PropertyGroup Condition="'$(TargetPlatformIdentifier)' == 'ohos' and '$(OpenHarmonyFrameworkFeed)' != ''">
+    <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(OpenHarmonyFrameworkFeed)</RestoreAdditionalProjectSources>
   </PropertyGroup>
-  <PropertyGroup Condition="'$(OpenHarmonyFrameworkVersion)' != ''">
-    <_HarmonyVersion>[$(OpenHarmonyFrameworkVersion)]</_HarmonyVersion>
-  </PropertyGroup>
-  <ItemGroup Condition="'$(OpenHarmonySurface)' == 'true' and '$(_HarmonyVersion)' != ''">
-    <PackageReference Update="Chaldea.OpenHarmony.Framework" Version="$(_HarmonyVersion)" />
+  <ItemGroup Condition="'$(OpenHarmonySurface)' == 'true'">
+    <PackageReference Update="Chaldea.OpenHarmony.Framework" Version="11.0.2" Condition="'$(OpenHarmonyFrameworkVersion)' == ''" />
+    <PackageReference Update="Chaldea.OpenHarmony.Framework" Version="[$(OpenHarmonyFrameworkVersion)]" Condition="'$(OpenHarmonyFrameworkVersion)' != ''" />
   </ItemGroup>
 
   <!-- The workload treats every OHOS project as a self-contained app by default. -->
