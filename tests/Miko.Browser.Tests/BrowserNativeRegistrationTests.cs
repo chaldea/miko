@@ -59,4 +59,55 @@ public class BrowserNativeRegistrationTests
         await Should.ThrowAsync<ArgumentException>(() => service.OpenAsync(new OpenOptions { Url = "javascript:alert(1)" }));
         await Should.ThrowAsync<ArgumentException>(() => service.OpenAsync(new OpenOptions { Url = "/relative" }));
     }
+
+    [Fact]
+    public void Disposing_an_app_detaches_its_browser_events_without_stopping_other_apps()
+    {
+        using var first = MikoAppBuilder.CreateDefault().UseBrowserNative().Build();
+        using var second = MikoAppBuilder.CreateDefault().UseBrowserNative().Build();
+        var events = new List<string>();
+        first.Services.GetRequiredService<IAppService>().OnPause += () => events.Add("first");
+        first.Services.GetRequiredService<IKeyboardService>().OnKeyboardDidShow += _ => events.Add("keyboard");
+        second.Services.GetRequiredService<IAppService>().OnPause += () => events.Add("second");
+        BrowserNativeEvents.OnVisibilityChanged(false);
+        BrowserNativeEvents.OnKeyboardInsetChanged(0, 100);
+        events.ShouldBe(new[] { "first", "second", "keyboard" });
+        events.Clear();
+        first.Dispose();
+        BrowserNativeEvents.OnVisibilityChanged(false);
+        BrowserNativeEvents.OnKeyboardInsetChanged(0, 100);
+        events.ShouldBe(new[] { "second" });
+    }
+
+    [Fact]
+    public async Task Position_watches_report_specific_errors_and_release_only_owned_ids()
+    {
+        int id = 0;
+        var cleared = new List<string>();
+        using var service = new BrowserGeolocationService(_ => (++id).ToString(), cleared.Add);
+        var errors = new List<Exception?>();
+        var first = await service.WatchPositionAsync(new(), (_, e) => errors.Add(e));
+        var second = await service.WatchPositionAsync(new(), (_, e) => errors.Add(e));
+        BrowserNativeEvents.OnPositionChanged(first, null, "denied");
+        BrowserNativeEvents.OnPositionChanged(second, null, "timeout");
+        await service.ClearWatchAsync(first);
+        await service.ClearWatchAsync(first);
+        await service.ClearWatchAsync("another-app");
+        BrowserNativeEvents.OnPositionChanged(first, null, "timeout");
+        service.Dispose();
+        BrowserNativeEvents.OnPositionChanged(second, null, "denied");
+        errors.Count.ShouldBe(2);
+        errors[0].ShouldBeOfType<UnauthorizedAccessException>();
+        errors[1].ShouldBeOfType<TimeoutException>();
+        cleared.ShouldBe(new[] { first, second });
+    }
+
+    [Fact]
+    public void Clipboard_failures_have_portable_exception_types()
+    {
+        Should.Throw<UnauthorizedAccessException>(() => BrowserClipboardService.CheckAccess("denied"));
+        Should.Throw<PlatformNotSupportedException>(() => BrowserClipboardService.CheckAccess("unsupported"));
+        Should.Throw<OperationCanceledException>(() => BrowserClipboardService.CheckAccess("cancelled"));
+        BrowserClipboardService.CheckAccess("ok");
+    }
 }

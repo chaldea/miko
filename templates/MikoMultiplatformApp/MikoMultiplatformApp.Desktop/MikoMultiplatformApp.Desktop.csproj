@@ -4,10 +4,17 @@
     <OutputType>Exe</OutputType>
     <ApplicationIcon>app.ico</ApplicationIcon>
     <TargetFramework>net11.0</TargetFramework>
+    <PublishAot Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' == ''">true</PublishAot>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <StartupObject>MikoMultiplatformApp.Desktop.Program</StartupObject>
   </PropertyGroup>
+
+  <!-- Silk.NET discovers the GLFW window and input backends at runtime. -->
+  <ItemGroup Condition="'$(PublishAot)' == 'true'">
+    <TrimmerRootAssembly Include="Silk.NET.Windowing.Glfw" />
+    <TrimmerRootAssembly Include="Silk.NET.Input.Glfw" />
+  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\MikoMultiplatformApp\MikoMultiplatformApp.csproj" />

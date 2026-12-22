@@ -76,8 +76,11 @@ cd MyApp
 
 # Run on the desktop
 dotnet run --project MyApp.Desktop
-
 ```
+
+Use `dotnet publish MyApp.Desktop -c Release` for a native executable. Both desktop templates
+default to Native AOT for Release publishing. See [desktop publishing](./publishing-desktop.md)
+for native build prerequisites and managed publishing options.
 
 ### Browser
 
@@ -98,7 +101,7 @@ Install the HarmonyOS CLI and Native SDK, JDK 17 or later, and the HarmonyOS wor
 in a standalone .NET 11 SDK. Pass `--harmonyos` to include the HarmonyOS host.
 
 ```bash
-dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.1
+dotnet tool install -g Chaldea.OpenHarmony.Workload --version 11.0.2
 ohos workload install
 dotnet new miko-multiplatform --harmonyos -o MyApp
 cd MyApp

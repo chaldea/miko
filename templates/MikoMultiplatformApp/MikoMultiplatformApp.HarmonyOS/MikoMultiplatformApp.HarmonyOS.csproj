@@ -12,11 +12,11 @@
   <ItemGroup>
     <ProjectReference Include="../MikoMultiplatformApp/MikoMultiplatformApp.csproj" />
     <PackageReference Include="Miko.HarmonyOS" Version="1.0.0-dev" />
-    <PackageReference Include="Chaldea.SkiaSharp.NativeAssets.HarmonyOS" Version="11.0.1" />
-    <PackageReference Include="Chaldea.HarfBuzzSharp.NativeAssets.HarmonyOS" Version="11.0.1" />
+    <PackageReference Include="Chaldea.SkiaSharp.NativeAssets.HarmonyOS" Version="11.0.2" />
+    <PackageReference Include="Chaldea.HarfBuzzSharp.NativeAssets.HarmonyOS" Version="11.0.2" />
   </ItemGroup>
 
-  <!-- Framework 11.0.1 packages a Stage template. Overlay app resources on a private copy of it. -->
+  <!-- Framework packages a Stage template. Overlay app resources on a private copy of it. -->
   <Target Name="PrepareMikoHarmonyOSResources" BeforeTargets="_PackageOpenHarmonyHap">
     <PropertyGroup>
       <_MikoStageTemplate>$(IntermediateOutputPath)stage-template/</_MikoStageTemplate>

@@ -3,7 +3,7 @@ namespace Miko.Native.Geolocation;
 /// <summary>
 /// 定位与位置监听。对应 Capacitor v8 的
 /// <see href="https://ionicframework.com/docs/v8/native/geolocation#api">Geolocation API</see>。
-/// 支持平台：Android、iOS、Windowing。
+/// Android、iOS、Browser、HarmonyOS 和 Simulator 模拟。具体成员的支持范围取决于宿主和系统权限。
 /// </summary>
 public interface IGeolocationService
 {

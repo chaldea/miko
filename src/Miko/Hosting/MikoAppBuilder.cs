@@ -237,7 +237,9 @@ public class MikoAppBuilder
     {
         Services.AddSingleton<MikoAppContext>();
         var serviceProvider = Services.BuildServiceProvider();
-        return serviceProvider.GetRequiredService<MikoAppContext>();
+        var context = serviceProvider.GetRequiredService<MikoAppContext>();
+        context.OwnedProvider = serviceProvider;
+        return context;
     }
 }
 

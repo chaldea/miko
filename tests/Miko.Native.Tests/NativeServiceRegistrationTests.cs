@@ -63,10 +63,28 @@ public class NativeServiceRegistrationTests
     }
 
     [Fact]
-    public void Should_register_all_seventeen_capabilities_listed_in_the_issue()
+    public void Should_register_all_eighteen_capabilities()
     {
         // 防止新增能力时漏改注册：接口数量与 issue 的服务列表一致。
         AllServices.Count.ShouldBe(18);
+    }
+
+    [Fact]
+    public void All_public_capabilities_are_registered_and_keep_the_async_contract()
+    {
+        var interfaces = typeof(INativeListener).Assembly.GetExportedTypes()
+            .Where(t => t.IsInterface && t.Name.EndsWith("Service", StringComparison.Ordinal)).ToArray();
+        interfaces.Length.ShouldBe(18);
+        using var provider = new ServiceCollection().AddMikoNative().BuildServiceProvider();
+        foreach (var service in interfaces)
+        {
+            provider.GetRequiredService(service);
+            foreach (var method in service.GetMethods().Where(m => !m.IsSpecialName))
+            {
+                method.Name.ShouldEndWith("Async");
+                typeof(Task).IsAssignableFrom(method.ReturnType).ShouldBeTrue(method.ToString());
+            }
+        }
     }
 
     [Fact]

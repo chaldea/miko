@@ -4,6 +4,7 @@ using MobileCoreServices;
 using Miko.Native;
 using Miko.Native.Camera;
 using Photos;
+using PhotosUI;
 using UIKit;
 using MediaType = Miko.Native.Camera.MediaType;
 
@@ -25,12 +26,22 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
 
     private IosNativeHost Host => _hostContext.RequireHost<IosNativeHost>();
 
+    private static void EnsureCameraAvailable()
+    {
+        if (!UIImagePickerController.IsSourceTypeAvailable(UIImagePickerControllerSourceType.Camera))
+            throw new PlatformNotSupportedException("Camera capture is unavailable.");
+        if (AVCaptureDevice.GetAuthorizationStatus(AVAuthorizationMediaType.Video)
+            is AVAuthorizationStatus.Denied or AVAuthorizationStatus.Restricted)
+            throw new UnauthorizedAccessException("Camera access denied.");
+    }
+
     public async Task<MediaResult> TakePhotoAsync(TakePhotoOptions options)
     {
         ArgumentNullException.ThrowIfNull(options);
 
         var info = await PresentPickerAsync(picker =>
         {
+            EnsureCameraAvailable();
             picker.SourceType = UIImagePickerControllerSourceType.Camera;
             picker.MediaTypes = [UTType.Image];
             picker.CameraDevice = options.CameraDirection == CameraDirection.Front
@@ -45,8 +56,13 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
         var image = ResolveImage(info, options.Editable == PhotoEditMode.InApp);
         if (image is null) throw new InvalidOperationException("The picker returned no image.");
 
-        // 回调参数非空标注，但保存结果这里不关心（失败不应让整次拍照作废）。
-        if (options.SaveToGallery) image.SaveToPhotosAlbum((_, _) => { });
+        var saved = false;
+        if (options.SaveToGallery)
+        {
+            var completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            image.SaveToPhotosAlbum((_, error) => completion.TrySetResult(error == null));
+            saved = await completion.Task;
+        }
 
         var uri = (info.ValueForKey(UIImagePickerController.ImageUrl) as NSUrl)?.AbsoluteString;
 
@@ -54,7 +70,7 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
             Type: MediaType.Photo,
             Uri: uri,
             Thumbnail: EncodeThumbnail(image, options.EncodingType, options.Quality),
-            Saved: options.SaveToGallery,
+            Saved: saved,
             WebPath: uri,
             Metadata: options.IncludeMetadata ? DescribeImage(image, options.EncodingType) : null);
     }
@@ -65,6 +81,7 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
 
         var info = await PresentPickerAsync(picker =>
         {
+            EnsureCameraAvailable();
             picker.SourceType = UIImagePickerControllerSourceType.Camera;
             picker.MediaTypes = [UTType.Movie];
             picker.CameraCaptureMode = UIImagePickerControllerCameraCaptureMode.Video;
@@ -77,7 +94,7 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
             Type: MediaType.Video,
             Uri: url.AbsoluteString,
             Thumbnail: string.Empty,
-            Saved: options.SaveToGallery,
+            Saved: false,
             WebPath: url.AbsoluteString,
             Metadata: options.IncludeMetadata ? DescribeVideo(url) : null);
     }
@@ -168,16 +185,28 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
     public Task<EditPhotoResult> EditPhotoAsync(EditPhotoOptions options) => UnsupportedAsync<EditPhotoResult>();
     public Task<MediaResult> EditUriPhotoAsync(EditUriPhotoOptions options) => UnsupportedAsync<MediaResult>();
 
-    /// <summary>
-    /// 呈现系统的「管理所选照片」界面。
-    /// <para>
-    /// <c>PHPhotoLibrary.PresentLimitedLibraryPicker</c> 未出现在当前 .NET for iOS 绑定中，
-    /// 无法在不引入手写 P/Invoke 的前提下调用；明确抛出而不是静默返回当前库内容
-    /// （那会让调用方以为用户已经改过选择）。改用
-    /// <see cref="GetLimitedLibraryPhotosAsync"/> 读取当前授权范围。
-    /// </para>
-    /// </summary>
-    public Task<GalleryPhotos> PickLimitedLibraryPhotosAsync() => UnsupportedAsync<GalleryPhotos>();
+    /// <summary>iOS 15+ 等待用户完成有限访问范围的调整，再读取可见照片。</summary>
+    public async Task<GalleryPhotos> PickLimitedLibraryPhotosAsync()
+    {
+        if (!OperatingSystem.IsIOSVersionAtLeast(15)) throw Unsupported();
+        var status = PHPhotoLibrary.GetAuthorizationStatus(PHAccessLevel.ReadWrite);
+        if (status == PHAuthorizationStatus.Authorized) return ReadLimitedLibrary();
+        if (status != PHAuthorizationStatus.Limited)
+            throw new UnauthorizedAccessException("Request photo library access before updating the selection.");
+
+        var done = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        NSOperationQueue.MainQueue.AddOperation(() =>
+        {
+            try
+            {
+                PHPhotoLibrary.SharedPhotoLibrary.PresentLimitedLibraryPicker(
+                    Host.TopViewController, _ => done.TrySetResult());
+            }
+            catch (Exception error) { done.TrySetException(error); }
+        });
+        await done.Task;
+        return ReadLimitedLibrary();
+    }
 
     public Task<GalleryPhotos> GetLimitedLibraryPhotosAsync() => Task.FromResult(ReadLimitedLibrary());
 
@@ -203,6 +232,9 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
     public async Task<CameraPermissionStatus> RequestPermissionsAsync(CameraPluginPermissions? permissions = null)
     {
         var wanted = permissions?.Permissions ?? [];
+        if (wanted.Any(name => !string.Equals(name, "camera", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(name, "photos", StringComparison.OrdinalIgnoreCase)))
+            throw new ArgumentException("Expected camera or photos.", nameof(permissions));
         var wantCamera = wanted.Count == 0 || wanted.Contains("camera", StringComparer.OrdinalIgnoreCase);
         var wantPhotos = wanted.Count == 0 || wanted.Contains("photos", StringComparer.OrdinalIgnoreCase);
 
@@ -243,7 +275,12 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
                     lock (_pickerGate) _livePickerDelegates.Remove(pickerDelegate);
                 };
 
-                host.TopViewController.PresentViewController(picker, animated: true, completionHandler: null);
+                try { host.TopViewController.PresentViewController(picker, animated: true, completionHandler: null); }
+                catch
+                {
+                    lock (_pickerGate) _livePickerDelegates.Remove(pickerDelegate);
+                    throw;
+                }
             }
             catch (Exception ex)
             {
@@ -307,6 +344,9 @@ internal sealed class IosCameraService : NativeServiceBase, ICameraService
     /// <summary>读取「有限照片库」授权下应用可见的照片。</summary>
     private static GalleryPhotos ReadLimitedLibrary()
     {
+        if (PHPhotoLibrary.GetAuthorizationStatus(PHAccessLevel.ReadWrite)
+            is not (PHAuthorizationStatus.Authorized or PHAuthorizationStatus.Limited))
+            throw new UnauthorizedAccessException("Photo library access denied.");
         var photos = new List<GalleryPhoto>();
 
         using var options = new PHFetchOptions();

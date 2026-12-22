@@ -3,7 +3,7 @@ namespace Miko.Native.Network;
 /// <summary>
 /// 网络连接状态。对应 Capacitor v8 的
 /// <see href="https://ionicframework.com/docs/native/network#api">Network API</see>。
-/// 支持平台：Android、iOS、Windowing。
+/// Android、iOS、Desktop、Browser、HarmonyOS、Simulator。具体成员的支持范围取决于宿主和系统权限。
 /// </summary>
 public interface INetworkService
 {

@@ -3,7 +3,7 @@ namespace Miko.Native.Filesystem;
 /// <summary>
 /// 文件与目录操作。对应 Capacitor v8 的
 /// <see href="https://ionicframework.com/docs/v8/native/filesystem#api">Filesystem API</see>。
-/// 支持平台：Android、iOS、Windowing。
+/// Android、iOS、Desktop、Browser、HarmonyOS、Simulator。具体成员的支持范围取决于宿主和系统权限。
 /// </summary>
 public interface IFilesystemService
 {
@@ -17,7 +17,7 @@ public interface IFilesystemService
     Task<ReadFileResult> ReadFileAsync(ReadFileOptions options);
 
     /// <summary>
-    /// 分块读取文件（7.1+，仅原生平台），返回本次读取的标识。
+    /// 分块读取文件（7.1+），返回本次读取的标识。
     /// 回调的两个参数互斥：有数据时为数据块、出错时为异常；两者皆为 <c>null</c> 表示读取结束。
     /// </summary>
     Task<string> ReadFileInChunksAsync(ReadFileInChunksOptions options, Action<ReadFileResult?, Exception?> callback);

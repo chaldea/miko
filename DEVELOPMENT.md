@@ -41,10 +41,8 @@ PR 验证负责编译解决方案和运行测试。`chaldea/miko` 的 `main` 推
 
 ### 本地使用制品
 
-安装 HarmonyOS 工作负载后，宿主、测试和示例通过 [NuGet.HarmonyOS.config](NuGet.HarmonyOS.config)
-从 `~/projects/openharmony-net/artifacts/packages` 还原 `Chaldea.OpenHarmony.*`。
-该目录需要包含同版本的 Framework 和 NDK.Bindings，支持无障碍、文件选择和系统服务。
-[本地打包步骤](src/Miko.HarmonyOS/README.md#local-framework-packages) 包括两个 ABI 的构建命令。
+使用独立的 .NET 11.0.100 SDK，按[安装与升级指南](docs/Miko.Docs.Web/Content/guide/publishing-harmonyos.md)安装 HarmonyOS 工作负载 11.0.2。
+默认从 NuGet.org 还原 11.0.2 的 Framework、NDK.Bindings 和图形原生库。
 
 ```sh
 dotnet build src/Miko.HarmonyOS
@@ -52,11 +50,9 @@ dotnet test tests/Miko.HarmonyOS.Tests
 dotnet build examples/Ionic/IonicDemo.HarmonyOS
 ```
 
-默认选择本地源中 NuGet 版本最高的 11.x 包（含预发布版）。新打包后执行
-`dotnet restore miko.slnx --force-evaluate` 刷新已解析的版本。
-可用 `OpenHarmonyFrameworkVersion` 指定精确版本。使用其他目录时，联用
-`OpenHarmonyFrameworkFeed`（绝对路径）和 `OpenHarmonyFrameworkVersion`。
-工作负载和图形库仍使用各自的版本。
+联调[本地 Framework](src/Miko.HarmonyOS/README.md#local-framework-packages) 时，同时指定
+`OpenHarmonyFrameworkFeed`（绝对路径）和 `OpenHarmonyFrameworkVersion`（精确版本）。
+本地包应使用独立的预发布版本号，避免与正式包共用 NuGet 缓存。
 
 ## 解决方案结构
 

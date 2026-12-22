@@ -25,6 +25,7 @@ internal sealed class HarmonyNetworkService : INetworkService, IDisposable
     {
         add
         {
+            if (value == null) return;
             _changed += value;
             if (_watch != null) return;
             _watch = new();
@@ -45,7 +46,14 @@ internal sealed class HarmonyNetworkService : INetworkService, IDisposable
         {
             while (await timer.WaitForNextTickAsync(token))
             {
-                var current = await GetStatusAsync();
+                ConnectionStatus current;
+                try { current = await GetStatusAsync().WaitAsync(token); }
+                catch (IOException ex)
+                {
+                    // A transient Stage query failure must not disable all future updates.
+                    SurfaceApplication.Log(ex.Message);
+                    continue;
+                }
                 if (!token.IsCancellationRequested && current != last) _changed?.Invoke(current);
                 last = current;
             }

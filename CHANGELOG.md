@@ -6,6 +6,18 @@ All notable changes to Miko are documented in this file. The format is based on
 
 ## [Unreleased]
 
+### Native capabilities
+
+- `Miko.Native` joins the 1.0 stable API. All 18 services retain their existing task and
+  event signatures, including the [file picker](docs/Miko.Docs.Web/Content/native/file-picker.md).
+  See [platform support](docs/Miko.Docs.Web/Content/native/index.md#capability-support).
+- Browser clipboard and location errors distinguish denial, cancellation and timeouts.
+  Shared file operations preserve split Unicode characters during chunked reads.
+  Disposing a builder-created app context releases its service provider and active subscriptions.
+- Android camera results now expose the system thumbnail when supplied. Check `MediaResult.Saved`
+  for confirmed gallery persistence. HarmonyOS rejects a coarse-only location request when
+  the framework would ask for both permission levels.
+
 ### CSS in components
 
 - **Components can be styled with CSS** — in `style="…"`, in `<style>` elements, and in

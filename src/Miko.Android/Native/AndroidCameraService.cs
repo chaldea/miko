@@ -35,27 +35,34 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
         ArgumentNullException.ThrowIfNull(options);
 
         var host = Host;
-        var activity = host.RequireActivity();
 
         using var intent = new Intent(MediaStore.ActionImageCapture);
 
         // 不传 EXTRA_OUTPUT 时系统相机只在 Intent 里回一张缩略图（thumbnail），
         // 这正是 Capacitor 在未配置 FileProvider 时的行为。要拿全尺寸原图需要应用侧
         // 配置 FileProvider 并提供输出 URI，那属于平台清单配置职责。
-        var (requestCode, resultTask) = host.ActivityResults.Register();
-        activity.StartActivityForResult(intent, requestCode);
-
-        var result = await resultTask;
+        var result = await host.LaunchAsync(intent);
         if (!result.IsOk)
             throw new OperationCanceledException("The user cancelled taking a photo.");
 
         var uri = result.Data?.Data;
+        var thumbnail = string.Empty;
+        if (result.Data?.Extras?.Get("data") is global::Android.Graphics.Bitmap bitmap)
+        {
+            using var bytes = new MemoryStream();
+            var format = options.EncodingType == EncodingType.Png
+                ? global::Android.Graphics.Bitmap.CompressFormat.Png
+                : global::Android.Graphics.Bitmap.CompressFormat.Jpeg;
+            if (bitmap.Compress(format!, Math.Clamp(options.Quality, 0, 100), bytes))
+                thumbnail = Convert.ToBase64String(bytes.ToArray());
+        }
+        if (uri == null && thumbnail.Length == 0) throw new IOException("The camera returned no image.");
 
         return new MediaResult(
             Type: MediaType.Photo,
             Uri: uri?.ToString(),
-            Thumbnail: string.Empty,
-            Saved: options.SaveToGallery,
+            Thumbnail: thumbnail,
+            Saved: false,
             WebPath: uri?.ToString(),
             Metadata: options.IncludeMetadata ? ReadMetadata(host.Context, uri, MediaType.Photo) : null);
     }
@@ -65,24 +72,20 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
         ArgumentNullException.ThrowIfNull(options);
 
         var host = Host;
-        var activity = host.RequireActivity();
 
         using var intent = new Intent(MediaStore.ActionVideoCapture);
 
-        var (requestCode, resultTask) = host.ActivityResults.Register();
-        activity.StartActivityForResult(intent, requestCode);
-
-        var result = await resultTask;
+        var result = await host.LaunchAsync(intent);
         if (!result.IsOk)
             throw new OperationCanceledException("The user cancelled recording a video.");
 
-        var uri = result.Data?.Data;
+        var uri = result.Data?.Data ?? throw new IOException("The camera returned no video.");
 
         return new MediaResult(
             Type: MediaType.Video,
             Uri: uri?.ToString(),
             Thumbnail: string.Empty,
-            Saved: options.SaveToGallery,
+            Saved: false,
             WebPath: uri?.ToString(),
             Metadata: options.IncludeMetadata ? ReadMetadata(host.Context, uri, MediaType.Video) : null);
     }
@@ -107,7 +110,6 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
         ArgumentNullException.ThrowIfNull(options);
 
         var host = Host;
-        var activity = host.RequireActivity();
 
         var mimeType = options.MediaType switch
         {
@@ -126,10 +128,7 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
         if (options.AllowMultipleSelection)
             intent.PutExtra(Intent.ExtraAllowMultiple, true);
 
-        var (requestCode, resultTask) = host.ActivityResults.Register();
-        activity.StartActivityForResult(intent, requestCode);
-
-        var result = await resultTask;
+        var result = await host.LaunchAsync(intent);
         if (!result.IsOk)
             throw new OperationCanceledException("The user cancelled choosing media.");
 
@@ -151,6 +150,7 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
             picked.Add(Describe(host.Context, single, options));
         }
 
+        if (picked.Count == 0) throw new OperationCanceledException();
         return new MediaResults(picked);
     }
 
@@ -162,7 +162,6 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
         ArgumentNullException.ThrowIfNull(options);
 
         var host = Host;
-        var activity = host.RequireActivity();
 
         // Uri.Parse 对无法解析的字符串返回 null；放行会让下面的 edited.ToString() 崩溃。
         var uri = AndroidUri.Parse(options.Uri)
@@ -172,10 +171,8 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
         intent.SetDataAndType(uri, "image/*");
         intent.AddFlags(ActivityFlags.GrantReadUriPermission | ActivityFlags.GrantWriteUriPermission);
 
-        var (requestCode, resultTask) = host.ActivityResults.Register();
-        activity.StartActivityForResult(Intent.CreateChooser(intent, "Edit")!, requestCode);
-
-        var result = await resultTask;
+        using var chooser = Intent.CreateChooser(intent, "Edit")!;
+        var result = await host.LaunchAsync(chooser);
         if (!result.IsOk)
             throw new OperationCanceledException("The user cancelled editing the photo.");
 
@@ -186,7 +183,7 @@ internal sealed class AndroidCameraService : NativeServiceBase, ICameraService
             MediaType.Photo,
             edited.ToString(),
             string.Empty,
-            options.SaveToGallery,
+            false,
             edited.ToString(),
             options.IncludeMetadata ? ReadMetadata(host.Context, edited, MediaType.Photo) : null);
     }

@@ -8,7 +8,11 @@ The interfaces follow the [Ionic Capacitor v8](https://ionicframework.com/docs/v
 surface, mapped to C#: `Promise<T>` becomes `Task<T>`, `number` becomes `double`, `any` becomes
 `object?`, `Date` becomes `DateTimeOffset`, and JavaScript listeners become C# `event`s.
 
-See the [service directory](#capability-support) for all 18 interfaces and their platform support.
+The 1.0 API keeps all 18 service interfaces asynchronous. Use `await` even when a
+particular host returns an already completed task. Blocking on `.Result` or `.Wait()`
+can prevent the browser from delivering a Promise or a system dialog from completing.
+The [service directory](#capability-support) lists platform support for each interface.
+A stable signature does not guarantee that every device implements every operation.
 
 ## Setup
 
@@ -120,10 +124,12 @@ Inject the interface into any component:
         var result = await CameraService.TakePhotoAsync(new TakePhotoOptions
         {
             Quality = 90,
-            SaveToGallery = true,
+            EncodingType = EncodingType.Jpeg,
         });
 
         _imagePath = result.WebPath ?? result.Uri;
+        if (_imagePath == null && result.Thumbnail.Length > 0)
+            _imagePath = "data:image/jpeg;base64," + result.Thumbnail;
     }
 }
 ```
@@ -145,8 +151,17 @@ catch (PlatformNotSupportedException)
 }
 ```
 
-Permission denials surface separately as `UnauthorizedAccessException`, and user cancellation as
-`OperationCanceledException`.
+Permission queries and requests return a status. Check it before using a protected
+operation. An operation can still lose access after the check. Handle
+`UnauthorizedAccessException` for known permission failures, `OperationCanceledException`
+when the user dismisses a picker, and `TimeoutException` for a location deadline.
+Other failures, such as I/O errors or unexpected platform errors, can propagate to the
+caller. Keep the call and the `await` inside the same `try` block.
+
+Dispose the app context created by `Build()` at the end of its lifetime. This releases its
+service provider, including active watches and browser media URLs. Components should
+still unsubscribe when they leave the page. A host that creates the context through an
+external container owns that container's lifetime.
 
 ## Capability support
 
@@ -227,8 +242,11 @@ real desktop implementations rather than simulated ones.
 Permissions, manifests, and notification setup remain the app's responsibility; the interfaces
 expose only permission state and business parameters.
 
-- **Android** — declare permissions in `AndroidManifest.xml` (`CAMERA`, `ACCESS_FINE_LOCATION`,
-  `POST_NOTIFICATIONS`, …). Apps using the file picker or camera must forward
+- **Android** — declare permissions needed by your app in `AndroidManifest.xml`.
+  IonicDemo delegates capture to the system camera without declaring `CAMERA`. If your app
+  declares `CAMERA` for direct access, request it before capture. Location and notifications
+  may require `ACCESS_COARSE_LOCATION`, `ACCESS_FINE_LOCATION` or `POST_NOTIFICATIONS`.
+  Apps using the file picker or camera must forward
   activity results. Runtime camera, location and notification requests also need the permission callback.
 
   ```csharp
@@ -252,8 +270,9 @@ expose only permission state and business parameters.
   The document picker itself does not require broad storage permission.
 
 - **iOS** — declare usage descriptions in `Info.plist` (`NSCameraUsageDescription`,
-  `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryUsageDescription`, …). Calling a
-  capability without its description crashes the app.
+  `NSLocationWhenInUseUsageDescription`, `NSPhotoLibraryUsageDescription`,
+  `NSPhotoLibraryAddUsageDescription` for saving and `NSMicrophoneUsageDescription` for recording).
+  Calling a capability without its description can terminate the app.
 
 - **Push notifications** — APNS certificates and FCM configuration, plus the corresponding
   `AppDelegate` / `FirebaseMessagingService` wiring, live in your app. Miko.Native does not

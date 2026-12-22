@@ -41,8 +41,8 @@ This is a preview release. APIs may change before the stable 1.0 release. See [K
   sandbox — Miko renders with SkiaSharp directly.
 - **Smaller, lighter.** Dramatically smaller binaries and lower memory use; no separate
   renderer process.
-- **Pure .NET.** Your UI logic, layout, and rendering all run in one managed process,
-  with optional Native AOT for near-instant startup.
+- **Pure .NET.** Your UI logic, layout, and rendering all run in one process.
+  Both desktop templates publish with Native AOT by default in Release.
 
 ### vs. .NET MAUI
 

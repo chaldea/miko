@@ -8,11 +8,13 @@
     <IsPackable>true</IsPackable>
     <PackageId>Miko.Native</PackageId>
     <Authors>Miko</Authors>
-    <Description>Cross-platform native capability abstractions for Miko (app, camera, clipboard, filesystem, geolocation, notifications, and more). Platform packages supply the implementations. Preview in 1.0: the API may change.</Description>
+    <Description>Cross-platform native capability abstractions for Miko (app, camera, clipboard, filesystem, geolocation, notifications, and more). Platform packages supply the implementations.</Description>
     <!-- IntelliSense for package consumers. CS1591: not every public member is documented yet;
          CS1573/CS1574: param tags and crefs in existing comments still to clean up (Release-1.0.0 P1-B1). -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573;CS1574</NoWarn>
+    <!-- Guard the shipped surface on every build, including nullability and optional arguments. -->
+    <WarningsAsErrors>$(WarningsAsErrors);RS0016;RS0017;RS0024;RS0025;RS0036;RS0037;RS0041;RS0048;RS0050</WarningsAsErrors>
     <PackageTags>miko;native;platform;capacitor;abstractions</PackageTags>
     <PackageProjectUrl>https://github.com/chaldea/miko</PackageProjectUrl>
     <RepositoryUrl>https://github.com/chaldea/miko</RepositoryUrl>
@@ -23,13 +25,18 @@
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>
   </PropertyGroup>
 
+  <Target Name="RequireNativeApiBaseline" BeforeTargets="CoreCompile">
+    <Error Condition="!Exists('PublicAPI.Shipped.txt') Or !Exists('PublicAPI.Unshipped.txt')"
+           Text="Miko.Native requires both public API baseline files." />
+  </Target>
+
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.PublicApiAnalyzers" Version="5.3.0" PrivateAssets="all" />
     <ProjectReference Include="..\Miko\Miko.csproj" />
   </ItemGroup>
-
 
 </Project>

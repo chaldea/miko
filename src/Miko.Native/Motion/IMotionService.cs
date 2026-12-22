@@ -3,7 +3,7 @@ namespace Miko.Native.Motion;
 /// <summary>
 /// 加速度与方向传感器。对应 Capacitor v8 的
 /// <see href="https://ionicframework.com/docs/native/motion#api">Motion API</see>。
-/// 支持平台：Android、iOS。
+/// Android、iOS、Browser、HarmonyOS。具体成员的支持范围取决于宿主和系统权限。
 /// <para>
 /// iOS 上首次监听前需要在用户操作（点击等）中请求系统传感器权限，否则不会有采样回调。
 /// </para>

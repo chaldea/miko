@@ -22,7 +22,7 @@ internal sealed class AndroidClipboardService : NativeServiceBase, IClipboardSer
 
         // 图片需要经 ContentProvider 暴露 URI 才能放进剪贴板；仅凭 Data URL 做不到，
         // 明确不支持而不是悄悄写一段 base64 文本。
-        if (options.Image is not null)
+        if (options.String is null && options.Image is not null)
             throw new PlatformNotSupportedException(
                 $"{nameof(AndroidClipboardService)} cannot write images; only text and URLs are supported.");
 

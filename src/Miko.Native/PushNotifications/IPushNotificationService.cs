@@ -3,7 +3,7 @@ namespace Miko.Native.PushNotifications;
 /// <summary>
 /// APNS / FCM 推送。对应 Capacitor v8 的
 /// <see href="https://ionicframework.com/docs/native/push-notifications#api">Push Notifications API</see>。
-/// 支持平台：Android、iOS、Windowing。
+/// Android、iOS（需应用接入推送提供方）和 Simulator 模拟。具体成员的支持范围取决于宿主和系统权限。
 /// <para>
 /// APNS 证书、FCM 配置文件、清单与后台模式声明属于平台实现职责，不在本接口内暴露。
 /// </para>

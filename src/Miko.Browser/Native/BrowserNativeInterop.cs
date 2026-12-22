@@ -45,12 +45,12 @@ internal static partial class BrowserNativeInterop
     [JSImport("closeBrowser", Module)] internal static partial bool CloseBrowser();
 
     [JSImport("writeClipboardText", Module)]
-    [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
-    internal static partial Task WriteClipboardText(string text);
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> WriteClipboardText(string text);
 
     [JSImport("writeClipboardImage", Module)]
-    [return: JSMarshalAs<JSType.Promise<JSType.Void>>]
-    internal static partial Task WriteClipboardImage(string dataUrl);
+    [return: JSMarshalAs<JSType.Promise<JSType.String>>]
+    internal static partial Task<string> WriteClipboardImage(string dataUrl);
 
     [JSImport("readClipboard", Module)]
     [return: JSMarshalAs<JSType.Promise<JSType.String>>]

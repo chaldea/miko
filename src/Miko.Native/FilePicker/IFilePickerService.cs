@@ -15,6 +15,7 @@ public sealed record FilePickerOptions
 
     public string[] GetExtensions()
     {
+        ArgumentNullException.ThrowIfNull(Extensions);
         var result = new List<string>();
         foreach (var value in Extensions)
         {

@@ -82,6 +82,7 @@
         _running = true;
         try { _result = await operation(); }
         catch (OperationCanceledException) { _result = "Cancelled"; }
+        catch (TimeoutException) { _result = "Timed out"; }
         catch (PlatformNotSupportedException ex) { _result = "Unavailable: " + ex.Message; }
         catch (UnauthorizedAccessException) { _result = "Permission denied"; }
         catch (Exception ex) { _result = "Failed: " + ex.Message; }
@@ -135,13 +136,26 @@
 
     private Task ShowToast() => Run(async () => { await ToastService.ShowAsync(new() { Text = "Hello from Miko" }); return "Toast requested"; });
     private Task Gallery() => Run(async () => $"{(await CameraService.ChooseFromGalleryAsync(new())).Results.Count} selected");
-    private Task Capture() => Run(async () => (await CameraService.TakePhotoAsync(new())).Type.ToString());
+    private Task Capture() => Run(async () =>
+    {
+        // Android delegates to the system camera. Browser capture must stay in the click handler.
+        if (System.OperatingSystem.IsIOS())
+        {
+            var permission = await CameraService.RequestPermissionsAsync(new() { Permissions = ["camera"] });
+            if (permission.Camera != Miko.Native.PermissionState.Granted) return permission.Camera.ToString();
+        }
+        var photo = await CameraService.TakePhotoAsync(new());
+        return photo.WebPath ?? photo.Uri ?? (photo.Thumbnail.Length > 0 ? "Photo thumbnail received" : "No image");
+    });
     private Task Vibrate() => Run(async () => { await HapticsService.VibrateAsync(new() { Duration = 100 }); return "Vibration requested"; });
     private Task Locate() => Run(async () =>
     {
         var permission = await GeolocationService.CheckPermissionsAsync();
         if (permission.CoarseLocation != Miko.Native.PermissionState.Granted)
-            await GeolocationService.RequestPermissionsAsync();
+            permission = await GeolocationService.RequestPermissionsAsync();
+        if (permission.CoarseLocation != Miko.Native.PermissionState.Granted &&
+            permission.Location != Miko.Native.PermissionState.Granted)
+            return permission.CoarseLocation.ToString();
         var position = await GeolocationService.GetCurrentPositionAsync();
         return $"Accuracy: {position.Coords.Accuracy:F0} m";
     });

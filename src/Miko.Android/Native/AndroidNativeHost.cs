@@ -32,6 +32,32 @@ public sealed class AndroidNativeHost
     /// <summary>startActivityForResult 的结果中继。</summary>
     public AndroidActivityResultRelay ActivityResults { get; }
 
+    internal Task<ActivityResult> LaunchAsync(Intent intent)
+    {
+        var activity = RequireActivity();
+        var (code, result) = ActivityResults.Register();
+        try
+        {
+            activity.StartActivityForResult(intent, code);
+            return result;
+        }
+        catch (ActivityNotFoundException ex)
+        {
+            ActivityResults.Cancel(code);
+            throw new PlatformNotSupportedException("No activity can handle this request.", ex);
+        }
+        catch (Java.Lang.SecurityException ex)
+        {
+            ActivityResults.Cancel(code);
+            throw new UnauthorizedAccessException("Activity access denied.", ex);
+        }
+        catch
+        {
+            ActivityResults.Cancel(code);
+            throw;
+        }
+    }
+
     internal async Task RequestPermissionsAsync(params string[] permissions)
     {
         var activity = RequireActivity();
