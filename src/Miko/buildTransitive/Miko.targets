@@ -1,0 +1,21 @@
+<Project>
+  <!--
+    After switching from the physical path to a symlink, IncrementalClean can delete the
+    newly written reference assembly and runtime files as stale outputs. Track the same
+    local writes under the physical path used by the previous build. This also applies to
+    the host project that copies the Razor library and its dependencies.
+  -->
+  <Target Name="_MikoTrackAliasedOutputs" BeforeTargets="_CleanGetCurrentAndPriorFileWrites"
+          Condition="'$(OS)' != 'Windows_NT'">
+    <ConvertToAbsolutePath Paths=".">
+      <Output TaskParameter="AbsolutePaths" PropertyName="_MikoPhysicalDirectory" />
+    </ConvertToAbsolutePath>
+    <!-- Rebase local outputs only. MSBuild resolves relative writes from the working directory. -->
+    <ItemGroup Condition="'$(_MikoPhysicalDirectory)' != '$(MSBuildProjectDirectory)'">
+      <_MikoLocalOutputs Include="@(FileWrites);@(FileWritesShareable)"
+                         Condition="$([System.String]::Copy('%(FullPath)').StartsWith('$(ProjectDir)'))" />
+      <FileWrites Include="$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(_MikoLocalOutputs.FullPath)'))"
+                  Condition="'%(_MikoLocalOutputs.Identity)' != ''" />
+    </ItemGroup>
+  </Target>
+</Project>

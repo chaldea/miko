@@ -27,7 +27,7 @@ public class SceneDelegate : UIWindowSceneDelegate
 `UseIosNative()` registers the native capabilities and the platform services components use
 (haptics, orientation); `UseIosVideo()` registers the video backend.
 
-The easiest start is the template: `dotnet new install Miko.Templates::1.0.0-preview.1`, then
+The easiest start is the template: `dotnet new install Miko.Templates`, then
 `dotnet new miko-multiplatform -o MyApp`. It includes the scene lifecycle, app icon, launch screen
 and privacy manifest an App Store build needs. See the
 [documentation](https://chaldea.github.io/miko/) and the

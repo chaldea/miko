@@ -14,9 +14,7 @@ HTML and Razor, you already know how to build a Miko app; there is **no XAML to 
 Razor components  ─►  Miko source generator  ─►  native SkiaSharp rendering
 ```
 
-::: warning 1.0.0-preview.1
-This is a preview release. APIs may change before the stable 1.0 release. See [Known Limitations](./known-limitations.md) for the current feature boundaries.
-:::
+See [Known Limitations](./known-limitations.md) for the current feature boundaries.
 
 ## Highlights
 

@@ -38,7 +38,7 @@ dotnet publish MyApp.Desktop.csproj -c Release -r win-x64 -p:PublishAot=false --
 Add the build-time `Miko.Packaging` package to the desktop executable project.
 
 ```bash
-dotnet add MyApp.Desktop.csproj package Miko.Packaging --prerelease
+dotnet add MyApp.Desktop.csproj package Miko.Packaging
 ```
 
 Publishing runs the packager after the app is published. It selects a format from the target runtime identifier (RID). When you omit the RID, it uses the SDK host RID.
@@ -106,10 +106,11 @@ that loads types or assemblies dynamically.
 
 ## DevTools in Release builds
 
-The templates reference `Miko.DevTools` only in the Debug configuration:
+The templates reference `Miko.DevTools` only in the Debug configuration. Replace `VERSION`
+with the version used by your other Miko packages.
 
 ```xml
-<PackageReference Include="Miko.DevTools" Version="1.0.0-preview.1" Condition="'$(Configuration)' == 'Debug'" />
+<PackageReference Include="Miko.DevTools" Version="VERSION" Condition="'$(Configuration)' == 'Debug'" />
 ```
 
 And the startup code wraps `AddDevTools()` in `#if DEBUG`:

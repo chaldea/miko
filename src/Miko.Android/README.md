@@ -26,7 +26,7 @@ public class MainActivity : Activity
 - `ConfigurationChanges` keeps the Activity, and with it the app's state, across rotation, dark
   mode and font-size changes.
 
-The easiest start is the template: `dotnet new install Miko.Templates::1.0.0-preview.1`, then
+The easiest start is the template: `dotnet new install Miko.Templates`, then
 `dotnet new miko-multiplatform -o MyApp`.
 See the [documentation](https://chaldea.github.io/miko/) and the
 [Android publishing guide](https://chaldea.github.io/miko/guide/publishing-android).

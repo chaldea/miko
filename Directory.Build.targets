@@ -1,4 +1,9 @@
 <Project>
+  <!-- Source builds use project references, so NuGet does not import the package targets. -->
+  <Import Project="src/Miko/buildTransitive/Miko.targets" />
+  <Import Project="src/Miko.Razor.Compiler/build/Miko.Razor.Compiler.targets"
+          Condition="'$(UsingMicrosoftNETSdkRazor)' == 'true' and '$(UsingMicrosoftNETSdkWeb)' != 'true' and '$(_MikoRazorCompilerToolFramework)' == ''" />
+
   <!-- Use the released Framework by default. Integration builds supply an exact version and feed. -->
   <PropertyGroup Condition="'$(TargetPlatformIdentifier)' == 'ohos' and '$(OpenHarmonyFrameworkFeed)' != ''">
     <RestoreAdditionalProjectSources>$(RestoreAdditionalProjectSources);$(OpenHarmonyFrameworkFeed)</RestoreAdditionalProjectSources>

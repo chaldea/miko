@@ -10,7 +10,7 @@
     <IsPackable>true</IsPackable>
     <PackageId>Miko.Testing</PackageId>
     <Authors>Miko</Authors>
-    <Description>Testing utilities for Miko: render components and inspect layout in unit tests. Preview; the API may change.</Description>
+    <Description>Testing utilities for Miko: render components and inspect layout in unit tests.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeSymbols>true</IncludeSymbols>
     <SymbolPackageFormat>snupkg</SymbolPackageFormat>

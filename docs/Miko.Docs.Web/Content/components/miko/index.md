@@ -1,9 +1,9 @@
 # Miko Components
 
-`Miko.Components` is a preview library of Razor controls for media, editing, maps, and remote access. Add it to the project that contains your Razor files.
+`Miko.Components` provides Razor controls for media, editing, maps, and remote access. Add it to the project that contains your Razor files.
 
 ```bash
-dotnet add package Miko.Components --prerelease
+dotnet add package Miko.Components
 ```
 
 | Component | Use it for |

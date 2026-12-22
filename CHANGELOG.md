@@ -6,6 +6,14 @@ All notable changes to Miko are documented in this file. The format is based on
 
 ## [Unreleased]
 
+### Razor builds
+
+- On macOS and Linux, building through a symbolic link preserves component namespaces and
+  scoped imports. Switching between the link and the real path also preserves build outputs.
+- New multiplatform projects resolve shared dependencies through the same path as the host.
+  In existing projects built through a symlink, prefix relative host project references with
+  `$(MSBuildProjectDirectory)/` so NuGet restores the shared project's dependencies.
+
 ### Native capabilities
 
 - `Miko.Native` joins the 1.0 stable API. All 18 services retain their existing task and

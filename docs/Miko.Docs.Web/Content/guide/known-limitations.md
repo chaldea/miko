@@ -1,7 +1,7 @@
 # Known Limitations
 
 This page describes the limits of the current implementation. Check the documentation for the
-version of Miko you use, especially when upgrading from a preview.
+version of Miko you use.
 
 ## Accessibility
 
@@ -90,8 +90,8 @@ data you need to recover separately.
 
 ### Native services vary by platform
 
-The preview packages expose an evolving API. A service can resolve through dependency injection
-even if an operation is unavailable. Check the
+A native service can resolve through dependency injection even if the platform does not support
+a particular operation. Check the
 [capability table](../native/index.md#capability-support) and handle unsupported operations,
 permission denial and cancellation separately. For example, only the simulator implements splash
 screen control. Browser files in the in-memory filesystem disappear on reload. Browser and

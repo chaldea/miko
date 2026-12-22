@@ -10,7 +10,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="../MikoMultiplatformApp/MikoMultiplatformApp.csproj" />
+    <ProjectReference Include="$(MSBuildProjectDirectory)/../MikoMultiplatformApp/MikoMultiplatformApp.csproj" />
     <PackageReference Include="Miko.HarmonyOS" Version="1.0.0-dev" />
     <PackageReference Include="Chaldea.SkiaSharp.NativeAssets.HarmonyOS" Version="11.0.2" />
     <PackageReference Include="Chaldea.HarfBuzzSharp.NativeAssets.HarmonyOS" Version="11.0.2" />
