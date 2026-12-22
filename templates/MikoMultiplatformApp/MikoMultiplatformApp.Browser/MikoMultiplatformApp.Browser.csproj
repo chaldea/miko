@@ -11,7 +11,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\MikoMultiplatformApp\MikoMultiplatformApp.csproj" />
+    <ProjectReference Include="$(MSBuildProjectDirectory)/../MikoMultiplatformApp/MikoMultiplatformApp.csproj" />
     <PackageReference Include="Miko.Browser" Version="1.0.0-dev" />
   </ItemGroup>
 

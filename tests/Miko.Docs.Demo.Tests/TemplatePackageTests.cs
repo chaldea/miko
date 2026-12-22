@@ -224,7 +224,9 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
     [InlineData("miko-razor")]
     public void Should_resolve_every_project_reference_when_the_name_is_not_an_identifier(string template)
     {
-        var app = fixture.ScaffoldNamed(template, "my-app");
+        var app = template == "miko-multiplatform"
+            ? fixture.ScaffoldNamed(template, "my-app", "--browser", "--harmonyos")
+            : fixture.ScaffoldNamed(template, "my-app");
 
         var projects = Directory.EnumerateFiles(app, "*.csproj", SearchOption.AllDirectories).ToList();
         projects.ShouldNotBeEmpty();
@@ -232,8 +234,11 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
         {
             foreach (var reference in XDocument.Load(project).Descendants("ProjectReference"))
             {
-                var include = reference.Attribute("Include")!.Value.Replace('\\', Path.DirectorySeparatorChar);
-                File.Exists(Path.GetFullPath(Path.Combine(Path.GetDirectoryName(project)!, include)))
+                // Restore must see the same project root even when the host is opened via a symlink.
+                var include = reference.Attribute("Include")!.Value;
+                include.ShouldStartWith("$(MSBuildProjectDirectory)/");
+                var path = include.Replace("$(MSBuildProjectDirectory)", Path.GetDirectoryName(project)!);
+                File.Exists(Path.GetFullPath(path))
                     .ShouldBeTrue($"{Path.GetRelativePath(app, project)} references missing {include}");
             }
         }

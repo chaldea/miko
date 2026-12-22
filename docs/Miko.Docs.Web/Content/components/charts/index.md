@@ -12,7 +12,7 @@ platform and use Miko's text pipeline (font fallback, right-to-left text, comple
 Reference the package and register the charts on the app builder:
 
 ```bash
-dotnet add package Miko.Charts --prerelease
+dotnet add package Miko.Charts
 ```
 
 ```csharp
@@ -173,5 +173,3 @@ chart.SaveImage("chart.png");                // or: using var surface = chart.Ge
 - There is no XAML: the chart properties are component parameters, and LiveCharts' commands
   (`DataPointerDownCommand` …) are `EventCallback` parameters.
 - The wheel does not zoom (see [Cartesian interaction](./cartesian.md#interaction)).
-
-`Miko.Charts` is a preview package: its API may change before 1.0.

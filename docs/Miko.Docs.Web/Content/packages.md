@@ -12,9 +12,9 @@ tools and templates.
 | [`Miko.DevTools`](https://www.nuget.org/packages/Miko.DevTools) | Runtime debugging tools: DOM and layout tree, console, and resource inspector. Development only. |
 | [`Miko.Simulator`](https://www.nuget.org/packages/Miko.Simulator) | Device simulator host for previewing mobile apps on desktop. Development only. |
 | [`Miko.McpServer`](https://www.nuget.org/packages/Miko.McpServer) | MCP debug server that exposes a running app over localhost. Development only. |
-| [`Miko.Components`](https://www.nuget.org/packages/Miko.Components) | **Preview** — Extended components (native video player, danmaku, camera, barcode scanner, network camera with pan / tilt, VNC remote desktop). APIs may change. |
-| [`Miko.Charts`](https://www.nuget.org/packages/Miko.Charts) | **Preview** — Animated charts ported from LiveCharts2: cartesian, pie, polar and map. APIs may change. See [Charts](./components/charts/index.md). |
-| [`Miko.Testing`](https://www.nuget.org/packages/Miko.Testing) | **Preview** — Testing utilities. APIs may change. |
+| [`Miko.Components`](https://www.nuget.org/packages/Miko.Components) | Extended components (native video player, danmaku, camera, barcode scanner, network camera with pan / tilt, VNC remote desktop). |
+| [`Miko.Charts`](https://www.nuget.org/packages/Miko.Charts) | Animated charts ported from LiveCharts2: cartesian, pie, polar and map. See [Charts](./components/charts/index.md). |
+| [`Miko.Testing`](https://www.nuget.org/packages/Miko.Testing) | Utilities for rendering components and checking styles, layout and interactions in unit tests. |
 | [`Miko.Razor.Compiler`](https://www.nuget.org/packages/Miko.Razor.Compiler) | Source generator that compiles `.razor` components and routes. |
 | [`Miko.Templates`](https://www.nuget.org/packages/Miko.Templates) | `dotnet new` templates for scaffolding Miko apps. |
 
@@ -42,17 +42,13 @@ The quickest path is the templates package, which scaffolds a project with the r
 references already wired up:
 
 ```bash
-dotnet new install Miko.Templates::1.0.0-preview.1
+dotnet new install Miko.Templates
 dotnet new miko-razor -o MyApp
 ```
 
 To add the engine to an existing project manually:
 
 ```bash
-dotnet add package Miko --prerelease
-dotnet add package Miko.Windowing --prerelease   # for a desktop window
+dotnet add package Miko
+dotnet add package Miko.Windowing   # for a desktop window
 ```
-
-::: warning 1.0.0-preview.1
-This is a preview release. Packages must be installed with explicit version numbers (`::1.0.0-preview.1`) or the `--prerelease` flag. APIs may change before the stable 1.0 release.
-:::

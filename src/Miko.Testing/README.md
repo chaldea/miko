@@ -17,10 +17,10 @@ This testing framework provides utilities for unit testing Miko applications. Cu
 
 ## Installation
 
-Add the package to your test project (it is a preview; the API may change):
+Run this command in your test project directory.
 
 ```bash
-dotnet add package Miko.Testing --prerelease
+dotnet add package Miko.Testing
 ```
 
 ## Quick Start

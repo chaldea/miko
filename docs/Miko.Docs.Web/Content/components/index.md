@@ -5,7 +5,7 @@ Miko ships ready-made Razor component libraries on top of the built-in [elements
 | Library | Status | Reference |
 | --- | --- | --- |
 | `Miko.Ionic` | Port of the Ionic Framework components, with Material Design and iOS modes. Used by every app template. | [Ionic components](./ionic/index.md) |
-| `Miko.Charts` | **Preview.** Animated charts ported from LiveCharts2: line, column, pie, gauge, scatter, financial, polar and map. | [Charts](./charts/index.md) |
-| `Miko.Components` | **Preview.** Media, document, editor, map, scanner, and remote desktop controls. | [Miko Components](./miko/index.md) |
+| `Miko.Charts` | Animated charts ported from LiveCharts2: line, column, pie, gauge, scatter, financial, polar and map. | [Charts](./charts/index.md) |
+| `Miko.Components` | Media, document, editor, map, scanner, and remote desktop controls. | [Miko Components](./miko/index.md) |
 
 To build your own components, see [Razor Components](../guide/razor-components.md).

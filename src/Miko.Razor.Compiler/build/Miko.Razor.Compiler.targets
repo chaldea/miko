@@ -1,14 +1,32 @@
 <Project>
 
   <!--
+    On Unix, AssignTargetPath resolves relative items from the physical working directory.
+    If the project was opened through a symlink, the SDK treats them as external files and
+    encodes just the file name. Use MSBuild's project-relative item metadata before encoding
+    so nested components keep their namespaces, import hierarchy and unique hint names.
+  -->
+  <Target Name="_MikoPreserveRazorComponentPaths" BeforeTargets="AssignRazorComponentTargetPaths"
+          Condition="'$(OS)' != 'Windows_NT'">
+    <ConvertToAbsolutePath Paths=".">
+      <Output TaskParameter="AbsolutePaths" PropertyName="_MikoRazorWorkingDirectory" />
+    </ConvertToAbsolutePath>
+    <ItemGroup Condition="'$(_MikoRazorWorkingDirectory)' != '$(MSBuildProjectDirectory)'">
+      <RazorComponent Condition="'%(RazorComponent.TargetPath)' == '' and '%(RazorComponent.Link)' == '' and
+                                 $([System.String]::Copy('%(RazorComponent.FullPath)').StartsWith('$(ProjectDir)'))">
+        <TargetPath>$([MSBuild]::MakeRelative('$(MSBuildProjectDirectory)', '%(RazorComponent.FullPath)'))</TargetPath>
+      </RazorComponent>
+    </ItemGroup>
+  </Target>
+
+  <!--
     Component CSS isolation (ISSUE-161). The Razor SDK finds each component's `.razor.css` file
     (ScopedCssInput) and gives the component a scope id (`b-xxxxxxxxxx`, the CssScope metadata the
     generator already reads). Miko compiles the CSS into the component instead of bundling it for a
     browser, so the generator needs the file itself: pass it as an AdditionalFile. The generator
     pairs it with its component by the SDK's convention (the component's path + `.css`).
 
-    NuGet imports this file for package consumers; the in-repo projects import it directly
-    (examples/Directory.Build.targets, tests/Miko.Razor.Tests).
+    NuGet imports this file for package consumers. Directory.Build.targets imports it in the repo.
   -->
   <Target Name="_MikoAddScopedCssToRazorGenerator"
           AfterTargets="_PrepareRazorSourceGenerators"

@@ -17,7 +17,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\MikoMultiplatformApp\MikoMultiplatformApp.csproj" />
+    <ProjectReference Include="$(MSBuildProjectDirectory)/../MikoMultiplatformApp/MikoMultiplatformApp.csproj" />
     <PackageReference Include="Miko.Windowing" Version="1.0.0-dev" />
     <!-- DevTools (F12 inspector) is a debugging aid: Release builds do not reference it. -->
     <PackageReference Include="Miko.DevTools" Version="1.0.0-dev" Condition="'$(Configuration)' == 'Debug'" />

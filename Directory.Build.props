@@ -13,8 +13,7 @@
   <!--
     Centralized versioning for all packages.
     - VersionPrefix: base version (1.0.0)
-    - VersionSuffix: defaults to "dev" for local builds, CI overrides with preview/release tags
-    - Local builds produce 1.0.0-dev, which sorts lower than 1.0.0-preview.N in NuGet
+    - VersionSuffix: defaults to "dev" for local builds, the release workflow sets Version from the tag
   -->
   <PropertyGroup>
     <VersionPrefix>1.0.0</VersionPrefix>
