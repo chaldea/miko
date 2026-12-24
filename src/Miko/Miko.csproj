@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <AllowUnsafeBlocks Condition="'$(MikoBackend)' == 'Managed'">true</AllowUnsafeBlocks>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -35,6 +36,17 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(MikoBackend)' == 'Managed'">
+    <InternalsVisibleTo Include="Miko.iOS" />
+    <InternalsVisibleTo Include="Miko.Android" />
+    <InternalsVisibleTo Include="Miko.Engine.Tests" />
+    <ProjectReference Include="../Miko.Engine/Miko.Engine.csproj" />
+    <Compile Remove="Rendering/GpuResourceCache.cs;Graphics/GraphicsDevice.cs;Graphics/WindowRenderTarget.cs;Text/HarfBuzzShaper.cs" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MikoBackend)' != 'Managed'">
+    <Compile Remove="Graphics/Managed/**/*.cs" />
     <!--
       The rendering backend is sealed inside this assembly (ISSUE-162): its packages flow to consumers
       for their runtime and native assets only, never for compile. Code outside Miko cannot name an
@@ -72,4 +84,8 @@
     <Compile Remove="$(CompilerGeneratedFilesOutputPath)\**\*.cs" />
   </ItemGroup>
 
+  <Target Name="ValidateMikoBackend" BeforeTargets="PrepareForBuild"
+          Condition="'$(MikoBackend)' != '' and '$(MikoBackend)' != 'Managed' and '$(MikoBackend)' != 'Skia'">
+    <Error Text="MikoBackend must be Skia or Managed." />
+  </Target>
 </Project>

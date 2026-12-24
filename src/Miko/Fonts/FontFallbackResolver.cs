@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Miko.Common;
-using SkiaSharp;
 
 namespace Miko.Fonts;
 

@@ -22,7 +22,7 @@ namespace Miko.Android;
 /// <summary>
 /// 承载 Miko 渲染引擎的 Android GL 视图。负责：
 /// 引擎初始化、按像素密度缩放的渲染、动画/热重载帧推进，以及触摸输入转发。
-/// GL 上下文与帧缓冲由 <see cref="MikoGLRenderer"/> 管理（GLES 2，RGBA8888 + 8 位模板）。
+/// GL 上下文与帧缓冲由 <see cref="MikoGLRenderer"/> 管理（Skia 使用 GLES 2，托管后端使用 GLES 3 全屏传输）。
 /// </summary>
 public partial class MikoSurfaceView : GLSurfaceView
 {
@@ -71,7 +71,11 @@ public partial class MikoSurfaceView : GLSurfaceView
     public MikoSurfaceView(Context context, MikoAppContext appContext) : base(context)
     {
         // EGL 配置必须在设置渲染器之前给出，渲染模式（下方）必须在之后。
+#if MIKO_MANAGED
+        SetEGLContextClientVersion(3);
+#else
         SetEGLContextClientVersion(2);
+#endif
         SetEGLConfigChooser(8, 8, 8, 8, 0, 8);
         SetRenderer(new MikoGLRenderer(OnPaintSurface, OnGraphicsDeviceChanged));
 
@@ -251,7 +255,9 @@ public partial class MikoSurfaceView : GLSurfaceView
         if (!_initialized)
         {
             _context.RegisterFonts();
-            _controller.Initialize(canvas, logicalWidth, logicalHeight);
+            // RenderFrame clears the surface and draws at device density below. A
+            // logical-size paint here would decode and scale the same images twice.
+            _controller.InitializeForRenderFrame(canvas, logicalWidth, logicalHeight, _density);
             _controller.RunPostInitHooks();
             _frameTimer.Start();
             _initialized = true;

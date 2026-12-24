@@ -1,7 +1,6 @@
 using Miko.Common;
 using Miko.Graphics;
 using Miko.Platform.Video;
-using SkiaSharp;
 
 namespace Miko.Core.DomElements;
 

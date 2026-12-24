@@ -6,7 +6,6 @@ using Miko.Core.DomElements;
 using Miko.Layout;
 using Miko.Rendering;
 using Miko.Styling;
-using SkiaSharp;
 
 namespace Miko.Benchmarks.Benchmarks;
 

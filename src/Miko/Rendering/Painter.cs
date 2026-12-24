@@ -4,7 +4,6 @@ using Miko.Fonts;
 using Miko.Graphics;
 using Miko.Highlight;
 using Miko.Styling;
-using SkiaSharp;
 
 namespace Miko.Rendering;
 
@@ -46,6 +45,12 @@ internal class Painter
     /// （内容寻址、只读命中）不同，paint 是会被写入的可变状态。</para>
     /// </summary>
     private readonly SKPaint _textPaint = new() { IsAntialias = true };
+#if MIKO_MANAGED
+    // Reuse lightweight raster paints for the hot box paths.
+    private SKPaint? _managedFillPaint;
+    private SKPaint? _managedStrokePaint;
+    private SKPaint? _managedImagePaint;
+#endif
 
     public Painter(SKCanvas canvas)
     {
@@ -104,6 +109,12 @@ internal class Painter
             float shadowBottomRightRadius = bottomRightRadius + shadow.SpreadRadius;
             float shadowBottomLeftRadius = bottomLeftRadius + shadow.SpreadRadius;
 
+#if MIKO_MANAGED
+            if (!shadow.Inset && shadow.BlurRadius > 0 &&
+                _canvas.TryDrawBoxShadow(rect.ToSKRect(), shadowRect.ToSKRect(), topLeftRadius, topRightRadius,
+                    bottomRightRadius, bottomLeftRadius, shadow.SpreadRadius, shadow.Color.ToSKColor(), shadow.BlurRadius / 2f))
+                continue;
+#endif
             using var maskFilter = shadow.BlurRadius > 0
                 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, shadow.BlurRadius / 2f)
                 : null;
@@ -123,6 +134,10 @@ internal class Painter
             }
             else
             {
+#if MIKO_MANAGED
+                if (_canvas.TryDrawBoxShadow(rect.ToSKRect(), shadowRect.ToSKRect(), topLeftRadius, topRightRadius,
+                    bottomRightRadius, bottomLeftRadius, shadow.SpreadRadius, paint)) continue;
+#endif
                 // 外阴影: 在背景之下绘制
                 // Outer shadows must not tint the source box itself. Remove the source shape
                 // from the canvas before painting the blurred shadow; otherwise a transparent
@@ -165,13 +180,31 @@ internal class Painter
     {
         if (color.A == 0) return; // 透明背景不绘制
 
+#if MIKO_MANAGED
+        var paint = _managedFillPaint ??= new SKPaint();
+        paint.Color = color.ToSKColor();
+        paint.Style = SKPaintStyle.Fill;
+        paint.IsAntialias = true;
+        paint.Shader = null;
+        paint.MaskFilter = null;
+        paint.ImageFilter = null;
+        paint.ColorFilter = null;
+#else
         using var paint = new SKPaint
         {
             Color = color.ToSKColor(),
             Style = SKPaintStyle.Fill,
             IsAntialias = true
         };
+#endif
 
+#if MIKO_MANAGED
+        if (topLeftRadius > 0 && topLeftRadius == topRightRadius && topLeftRadius == bottomRightRadius && topLeftRadius == bottomLeftRadius)
+        {
+            _canvas.DrawRoundRect(rect.ToSKRect(), topLeftRadius, topLeftRadius, paint);
+            return;
+        }
+#endif
         if (topLeftRadius > 0 || topRightRadius > 0 || bottomRightRadius > 0 || bottomLeftRadius > 0)
         {
             using var path = CreateRoundRectPath(rect.ToSKRect(), topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
@@ -191,6 +224,18 @@ internal class Painter
         if (width <= 0 || color.A == 0 || style == BorderStyle.None) return;
 
         using var pathEffect = CreateBorderPathEffect(style, width);
+#if MIKO_MANAGED
+        var paint = _managedStrokePaint ??= new SKPaint();
+        paint.Color = color.ToSKColor();
+        paint.StrokeWidth = width;
+        paint.Style = SKPaintStyle.Stroke;
+        paint.IsAntialias = true;
+        paint.PathEffect = pathEffect;
+        paint.Shader = null;
+        paint.MaskFilter = null;
+        paint.ImageFilter = null;
+        paint.ColorFilter = null;
+#else
         using var paint = new SKPaint
         {
             Color = color.ToSKColor(),
@@ -199,6 +244,7 @@ internal class Painter
             IsAntialias = true,
             PathEffect = pathEffect
         };
+#endif
 
         // 将绘制矩形向内收缩半个边框宽度，使描边完全在 BorderBox 内部
         float halfWidth = width / 2;
@@ -237,6 +283,18 @@ internal class Painter
         if (width <= 0 || color.A == 0 || style == BorderStyle.None) return;
 
         using var pathEffect = CreateBorderPathEffect(style, width);
+#if MIKO_MANAGED
+        var paint = _managedStrokePaint ??= new SKPaint();
+        paint.Color = color.ToSKColor();
+        paint.StrokeWidth = width;
+        paint.Style = SKPaintStyle.Stroke;
+        paint.IsAntialias = true;
+        paint.PathEffect = pathEffect;
+        paint.Shader = null;
+        paint.MaskFilter = null;
+        paint.ImageFilter = null;
+        paint.ColorFilter = null;
+#else
         using var paint = new SKPaint
         {
             Color = color.ToSKColor(),
@@ -245,6 +303,7 @@ internal class Painter
             IsAntialias = true,
             PathEffect = pathEffect
         };
+#endif
 
         // 描边中心线位于边框盒外扩 (offset + width/2) 处，使轮廓内缘正好距边框盒 offset。
         float expand = offset + width / 2f;
@@ -1035,6 +1094,22 @@ internal class Painter
         if (image == null) return;
         // 模板图标（如 Ionicons）用元素的 color 着色：以图像 alpha 作为遮罩，
         // 用 SrcIn 混合替换其 RGB，对应 CSS 的 fill: currentColor。
+        var dst = snapToPixels ? SnapToDevicePixels(rect) : rect.ToSKRect();
+        var (ratioX, ratioY) = ScaleRatios(bitmap, dst);
+#if MIKO_MANAGED
+        if (tint is not { } managedTint)
+        {
+            _canvas.DrawImage(image, dst, SamplingFor(ratioX, ratioY));
+        }
+        else
+        {
+            var paint = _managedImagePaint ??= new SKPaint();
+            paint.IsAntialias = true;
+            paint.ColorFilter = SKColorFilter.CreateBlendMode(managedTint.ToSKColor(), SKBlendMode.SrcIn);
+            _canvas.DrawImage(image, dst, SamplingFor(ratioX, ratioY), paint);
+            paint.ColorFilter = null;
+        }
+#else
         using var colorFilter = tint is { } t
             ? SKColorFilter.CreateBlendMode(t.ToSKColor(), SKBlendMode.SrcIn)
             : null;
@@ -1043,10 +1118,8 @@ internal class Painter
             IsAntialias = true,
             ColorFilter = colorFilter
         };
-
-        var dst = snapToPixels ? SnapToDevicePixels(rect) : rect.ToSKRect();
-        var (ratioX, ratioY) = ScaleRatios(bitmap, dst);
         _canvas.DrawImage(image, dst, SamplingFor(ratioX, ratioY), paint);
+#endif
         Diagnostics.FrameTimingDiagnostics.RecordImageDraw(probe);
     }
 
@@ -1295,6 +1368,10 @@ internal class Painter
         _canvas.Save();
         if (topLeftRadius > 0 || topRightRadius > 0 || bottomRightRadius > 0 || bottomLeftRadius > 0)
         {
+#if MIKO_MANAGED
+            if (_canvas.TryClipRounded(rect.ToSKRect(), topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius))
+                return;
+#endif
             using var path = CreateRoundRectPath(rect.ToSKRect(), topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
             _canvas.ClipPath(path, SKClipOperation.Intersect, antialias: true);
         }
@@ -1671,6 +1748,12 @@ internal class Painter
     /// </summary>
     private static SKPath CreateRoundRectPath(SKRect rect, float topLeft, float topRight, float bottomRight, float bottomLeft)
     {
+#if MIKO_MANAGED
+        var path = SKPath.Rent();
+        path.AddRoundRect(rect, new SKPoint(topLeft, topLeft), new SKPoint(topRight, topRight),
+            new SKPoint(bottomRight, bottomRight), new SKPoint(bottomLeft, bottomLeft));
+        return path;
+#else
         var radii = new SKPoint[]
         {
             new(topLeft, topLeft),
@@ -1687,6 +1770,7 @@ internal class Painter
         path.AddRoundRect(roundRect);
 #pragma warning restore CS0618
         return path;
+#endif
     }
 
     /// <summary>

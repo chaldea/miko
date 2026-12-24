@@ -4,7 +4,9 @@ using Miko.Platform;
 using Miko.Rendering;
 using Miko.Routing;
 using Miko.Styling;
+#if !MIKO_MANAGED
 using SkiaSharp;
+#endif
 
 /// <summary>
 /// White-box tests and benchmarks drive the engine with a raw <see cref="SKCanvas"/>

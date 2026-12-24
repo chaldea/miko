@@ -33,9 +33,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <PackageReference Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.158.0" />
-    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.158.0" PrivateAssets="compile;contentfiles;analyzers;build" />
-    <PackageReference Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="15.0.0" />
+    <PackageReference Condition="'$(MikoBackend)' != 'Managed'" Include="SkiaSharp.NativeAssets.WebAssembly" Version="4.158.0" />
+    <PackageReference Condition="'$(MikoBackend)' != 'Managed'" Include="SkiaSharp.HarfBuzz" Version="4.158.0" PrivateAssets="compile;contentfiles;analyzers;build" />
+    <PackageReference Condition="'$(MikoBackend)' != 'Managed'" Include="HarfBuzzSharp.NativeAssets.WebAssembly" Version="15.0.0" />
   </ItemGroup>
 
 </Project>

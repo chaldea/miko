@@ -1,7 +1,6 @@
 using Miko.Fonts;
 using Miko.Rendering;
 using Miko.Text;
-using SkiaSharp;
 
 namespace Miko.Graphics.Skia;
 
@@ -49,10 +48,14 @@ internal sealed class SkiaGraphicsFactory : IGraphicsFactory
         }
 
         // SKBitmap.Decode throws on data no codec recognizes; the contract here is to return null.
+#if MIKO_MANAGED
+        var bitmap = SKBitmap.Decode(data);
+#else
         using var skData = SKData.CreateCopy(data);
         using var codec = SKCodec.Create(skData);
         if (codec == null) return null;
         var bitmap = SKBitmap.Decode(codec);
+#endif
         return bitmap == null ? null : new SkiaImage(bitmap);
     }
 

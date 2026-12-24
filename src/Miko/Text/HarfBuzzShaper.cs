@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using HarfBuzzSharp;
-using SkiaSharp;
 using Buffer = HarfBuzzSharp.Buffer;
 
 namespace Miko.Text;

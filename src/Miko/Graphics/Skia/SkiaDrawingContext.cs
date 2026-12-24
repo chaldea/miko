@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Miko.Common;
 using Miko.Rendering;
-using SkiaSharp;
 
 namespace Miko.Graphics.Skia;
 

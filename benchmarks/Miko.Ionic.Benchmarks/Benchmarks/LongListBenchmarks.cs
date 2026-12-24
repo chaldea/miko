@@ -3,7 +3,6 @@ using Miko.Core;
 using Miko.Hosting;
 using Miko.Ionic.Benchmarks.Helpers;
 using Miko.Ionic.Benchmarks.Pages;
-using SkiaSharp;
 
 namespace Miko.Ionic.Benchmarks.Benchmarks;
 

@@ -1,5 +1,4 @@
 using Miko.Common;
-using SkiaSharp;
 
 namespace Miko.Fonts;
 
@@ -21,11 +20,17 @@ public class RegisteredFont : IDisposable
     {
         FamilyName = familyName;
         Format = format;
-        _fontData = fontData;
 
         // Create typeface from font data
+#if MIKO_MANAGED
+        // Keep one private copy, shared by the registration and the font table reader.
+        _fontData = (byte[])fontData.Clone();
+        Typeface = SKTypeface.FromOwnedBytes(_fontData)
+#else
+        _fontData = fontData;
         using var stream = new MemoryStream(fontData);
         Typeface = SKTypeface.FromStream(stream)
+#endif
             ?? throw new InvalidOperationException($"Failed to create typeface from font data for '{familyName}'");
 
         Weight = ConvertToFontWeight(Typeface.FontWeight);

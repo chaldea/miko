@@ -1,6 +1,5 @@
 using Miko.Common;
 using Miko.Graphics.Skia;
-using SkiaSharp;
 
 namespace Miko.Graphics;
 
@@ -43,7 +42,11 @@ public sealed class RenderSurface : IDisposable
     internal SKSurface Surface => _surface;
 
     /// <summary>把已记录的绘制命令提交给后端（GPU 表面在合成或呈现之前调用）。</summary>
+#if MIKO_MANAGED
+    public void Flush() => ObjectDisposedException.ThrowIf(_disposed, this);
+#else
     public void Flush() => _surface.Flush();
+#endif
 
     /// <summary>当前内容的快照（独立于之后的绘制）。调用方拥有返回值。</summary>
     public Image Snapshot() => new SkiaImage(_surface.Snapshot());
@@ -53,12 +56,17 @@ public sealed class RenderSurface : IDisposable
     /// </summary>
     public byte[] EncodePng()
     {
+#if MIKO_MANAGED
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        return _surface.Bitmap.EncodePng();
+#else
         using var bitmap = new SKBitmap(new SKImageInfo(Width, Height, SKColorType.Rgba8888, SKAlphaType.Premul));
         if (!_surface.ReadPixels(bitmap.Info, bitmap.GetPixels(), bitmap.RowBytes, 0, 0))
             throw new InvalidOperationException("The surface could not be read back.");
         using var data = bitmap.Encode(SKEncodedImageFormat.Png, 100)
             ?? throw new InvalidOperationException("The surface could not be encoded as PNG.");
         return data.ToArray();
+#endif
     }
 
     /// <summary>
@@ -74,6 +82,9 @@ public sealed class RenderSurface : IDisposable
         if (pixels.Length < required)
             throw new ArgumentException($"The pixel buffer must contain at least {required} bytes.", nameof(pixels));
 
+#if MIKO_MANAGED
+        _surface.Bitmap.Read(pixels);
+#else
         var handle = System.Runtime.InteropServices.GCHandle.Alloc(pixels, System.Runtime.InteropServices.GCHandleType.Pinned);
         try
         {
@@ -85,6 +96,7 @@ public sealed class RenderSurface : IDisposable
         {
             handle.Free();
         }
+#endif
     }
 
     /// <summary>读取一个像素（alpha 未预乘）。坐标越界时抛出 <see cref="ArgumentOutOfRangeException"/>。</summary>
@@ -93,10 +105,15 @@ public sealed class RenderSurface : IDisposable
         if ((uint)x >= (uint)Width) throw new ArgumentOutOfRangeException(nameof(x));
         if ((uint)y >= (uint)Height) throw new ArgumentOutOfRangeException(nameof(y));
 
+#if MIKO_MANAGED
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        var c = _surface.Bitmap.GetPixel(x, y);
+#else
         using var pixel = new SKBitmap(new SKImageInfo(1, 1, SKColorType.Rgba8888, SKAlphaType.Unpremul));
         if (!_surface.ReadPixels(pixel.Info, pixel.GetPixels(), pixel.RowBytes, x, y))
             throw new InvalidOperationException("The surface could not be read back.");
         var c = pixel.GetPixel(0, 0);
+#endif
         return new Color(c.Red, c.Green, c.Blue, c.Alpha);
     }
 

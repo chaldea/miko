@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsAotCompatible>true</IsAotCompatible>
+    <Description>Managed software rasterizer for Miko.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+  </PropertyGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Miko" />
+    <InternalsVisibleTo Include="Miko.iOS" />
+    <InternalsVisibleTo Include="Miko.Engine.Tests" />
+    <InternalsVisibleTo Include="Miko.Benchmarks" />
+    <InternalsVisibleTo Include="Miko.Ionic.Benchmarks" />
+    <EmbeddedResource Include="../../docs/Miko.Docs.Demo/Assets/Inter-Latin.ttf" LogicalName="Inter-Latin.ttf" />
+    <None Include="../../docs/Miko.Docs.Demo/Assets/Inter-OFL.txt" Pack="true" PackagePath="/" />
+  </ItemGroup>
+</Project>

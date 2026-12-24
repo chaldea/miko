@@ -15,7 +15,7 @@
     <ProjectReference Include="../IonicDemo/IonicDemo.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="Chaldea.SkiaSharp.NativeAssets.HarmonyOS" Version="$(OpenHarmonyPackageVersion)" />
-    <PackageReference Include="Chaldea.HarfBuzzSharp.NativeAssets.HarmonyOS" Version="$(OpenHarmonyPackageVersion)" />
+    <PackageReference Condition="'$(MikoBackend)' != 'Managed'" Include="Chaldea.SkiaSharp.NativeAssets.HarmonyOS" Version="$(OpenHarmonyPackageVersion)" />
+    <PackageReference Condition="'$(MikoBackend)' != 'Managed'" Include="Chaldea.HarfBuzzSharp.NativeAssets.HarmonyOS" Version="$(OpenHarmonyPackageVersion)" />
   </ItemGroup>
 </Project>

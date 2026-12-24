@@ -1,10 +1,13 @@
 using System.Collections.Concurrent;
+#if MIKO_MANAGED
+using System.Text;
+#else
 using HarfBuzzSharp;
+#endif
 using Miko.Common;
 using Direction = Miko.Common.Direction;
 using Miko.Fonts;
 using Miko.Text.Bidi;
-using SkiaSharp;
 
 namespace Miko.Text;
 
@@ -49,7 +52,9 @@ internal static class TextShaping
     {
         Cache.Clear();
         MeasureFonts.Clear();
+#if !MIKO_MANAGED
         HarfBuzzShaper.Clear();
+#endif
     }
 
     /// <param name="direction">Paragraph direction; <c>null</c> takes it from the first strong character.</param>
@@ -102,11 +107,16 @@ internal static class TextShaping
                 int limit = start + 1;
                 while (limit < end && (levels?[limit] ?? 0) == level) limit++;
 
+#if MIKO_MANAGED
+                runs.Add(LayoutManaged(text, start, limit - start, fontRun.Typeface, font, fontSize, level, letterSpacing));
+                runLevels.Add(level);
+#else
                 foreach (var (itemStart, itemLength, script) in SplitByScript(text, start, limit))
                 {
                     runs.Add(ShapeItem(text, itemStart, itemLength, fontRun.Typeface, font, fontSize, level, script, letterSpacing));
                     runLevels.Add(level);
                 }
+#endif
                 start = limit;
             }
         }
@@ -126,6 +136,39 @@ internal static class TextShaping
         return new ShapedText(ordered, x, height, fontRuns[0].Typeface, (paragraphLevel & 1) != 0);
     }
 
+#if MIKO_MANAGED
+    private static ShapedRun LayoutManaged(string text, int start, int length, SKTypeface typeface, SKFont font,
+        float size, byte level, float spacing)
+    {
+        bool rtl = (level & 1) != 0;
+        if (!rtl && TextComplexity.IsSimple(text.AsSpan(start, length)))
+            return LayoutSimple(text, start, length, typeface, font, size, spacing);
+
+        var glyphs = font.GetGlyphs(text.AsSpan(start, length));
+        var positions = new SKPoint[glyphs.Length];
+        var advances = new float[glyphs.Length];
+        var clusters = new int[glyphs.Length];
+        int offset = start, index = 0;
+        foreach (var rune in text.AsSpan(start, length).EnumerateRunes())
+        {
+            clusters[index++] = offset;
+            offset += rune.Utf16SequenceLength;
+        }
+        if (rtl)
+        {
+            Array.Reverse(glyphs);
+            Array.Reverse(clusters);
+        }
+        float pen = 0;
+        for (int i = 0; i < glyphs.Length; i++)
+        {
+            positions[i] = new SKPoint(pen, 0);
+            advances[i] = font.Advance(glyphs[i]) + spacing;
+            pen += advances[i];
+        }
+        return new ShapedRun(typeface, size, glyphs, positions, advances, clusters, start, length, rtl, pen);
+    }
+#else
     /// <summary>
     /// Splits [start, limit) where the script changes (UAX #24 Script, from HarfBuzz's tables), so each
     /// item reaches the right shaper. Common and Inherited characters (spaces, punctuation, marks)
@@ -209,6 +252,7 @@ internal static class TextShaping
     }
 
     /// <summary>Nominal glyphs and advances, as the simple path measures them.</summary>
+#endif
     private static ShapedRun LayoutSimple(string text, int start, int length, SKTypeface typeface, SKFont font,
         float fontSize, float letterSpacing)
     {

@@ -1,9 +1,10 @@
+#if !MIKO_MANAGED
+using Svg.Skia;
+#endif
 using System.Collections.Concurrent;
 using Miko.Common;
 using Miko.Graphics;
 using Miko.Graphics.Skia;
-using SkiaSharp;
-using Svg.Skia;
 
 namespace Miko.Platform.Resources;
 
@@ -312,7 +313,13 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
         if (stream == null) return null;
 
         // 格式按解析出的清单名判定：逻辑路径与清单名的扩展名相同，但清单名是真正被打开的那个。
-        return IsSvg(manifestName) ? RenderSvg(stream, cacheKey) : SKBitmap.Decode(stream);
+        if (IsSvg(manifestName)) return RenderSvg(stream, cacheKey);
+#if MIKO_MANAGED
+        if (manifestName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+            manifestName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase))
+            return SKBitmap.DecodeResource(stream);
+#endif
+        return SKBitmap.Decode(stream);
     }
 
     private async Task<SKBitmap?> DecodeHttpAsync(string url, string cacheKey, CancellationToken ct)

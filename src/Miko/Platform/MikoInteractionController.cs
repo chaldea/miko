@@ -327,6 +327,22 @@ public sealed class MikoInteractionController
 
     /// <summary>初始化引擎并构建首帧 DOM 树。</summary>
     public void Initialize(IDrawingContext canvas, float width, float height)
+        => Initialize(canvas, width, height, paint: true);
+
+    /// <summary>
+    /// 供紧接着调用 RenderFrame 的宿主使用。按逻辑尺寸布局，按设备倍率准备首屏资源，
+    /// 由宿主在清屏和设置缩放后绘制一次。直接使用 Initialize 的调用方仍会立即绘制。
+    /// </summary>
+    public void InitializeForRenderFrame(IDrawingContext canvas, float width, float height, float deviceScale)
+    {
+        Initialize(canvas, width, height, paint: false);
+#if MIKO_MANAGED
+        if (_engine.GetCurrentLayout() is { } root)
+            FirstFrameImages.Prepare(root, width, height, deviceScale);
+#endif
+    }
+
+    private void Initialize(IDrawingContext canvas, float width, float height, bool paint)
     {
         // Install the sync context before BuildRoot so that OnInitializedAsync
         // continuations are captured and posted back to the dispatcher (render thread).
@@ -337,7 +353,7 @@ public sealed class MikoInteractionController
         finally { SynchronizationContext.SetSynchronizationContext(prevCtx); }
         // 首次布局就用上平台的滚动条样式，免得第一帧按 Classic 排完、下一帧再整树重排。
         SyncScrollbarStyle();
-        _engine.Initialize(root, _options.StyleSheets, canvas, width, height);
+        _engine.Initialize(root, _options.StyleSheets, canvas, width, height, transition: null, paint);
     }
 
     /// <summary>

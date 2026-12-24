@@ -4,7 +4,9 @@ using System.Text;
 using SharpCompress.Archives;
 using UglyToad.PdfPig;
 using UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor;
+#if !MIKO_MANAGED
 using UglyToad.PdfPig.Rendering.Skia;
+#endif
 
 namespace Miko.Components.Reader;
 
@@ -63,6 +65,10 @@ public sealed class FileReaderSource : IReaderSource, IAsyncDisposable
             {
                 int pageNumber = int.Parse(entry.Id, CultureInfo.InvariantCulture) + 1;
                 var page = _pdf.GetPage(pageNumber);
+#if MIKO_MANAGED
+                // The optional Skia page factory is unavailable in the software build.
+                return new ReaderTextContent(ContentOrderTextExtractor.GetText(page));
+#else
                 if (_options.ReflowPdf) return new ReaderTextContent(ContentOrderTextExtractor.GetText(page));
                 // Cap raster memory even for PDFs with enormous media boxes.
                 double area = page.Width * page.Height;
@@ -71,6 +77,7 @@ public sealed class FileReaderSource : IReaderSource, IAsyncDisposable
                 using var png = _pdf.GetPageAsPng(pageNumber, scale);
                 cancellationToken.ThrowIfCancellationRequested();
                 return new ReaderImageContent(ReadBounded(png, cancellationToken));
+#endif
             }
             byte[] data;
             if (_zipEntries.TryGetValue(entry.Id, out var zipEntry))
@@ -121,8 +128,12 @@ public sealed class FileReaderSource : IReaderSource, IAsyncDisposable
                     }
                     break;
                 case ".pdf":
+#if MIKO_MANAGED
+                    _pdf = PdfDocument.Open(_path);
+#else
                     _pdf = PdfDocument.Open(_path, SkiaRenderingParsingOptions.Instance);
                     _pdf.AddSkiaPageFactory();
+#endif
                     _document = Indexed(title, _pdf.NumberOfPages, "Page");
                     break;
                 case ".epub":

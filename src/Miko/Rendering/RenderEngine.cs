@@ -6,7 +6,6 @@ using Miko.Graphics;
 using Miko.Graphics.Skia;
 using Miko.Layout;
 using Miko.Styling;
-using SkiaSharp;
 
 namespace Miko.Rendering;
 
@@ -999,7 +998,8 @@ public class RenderEngine
             }
         }
 
-        if (style.BackgroundImage?.Bitmap != null)
+        // Bitmap would rasterize the entire SVG viewBox just to test for presence.
+        if (style.BackgroundImage is { OriginalWidth: > 0, OriginalHeight: > 0 })
         {
             RenderBackgroundImage(style, box.BoxModel.PaddingBox);
         }
@@ -1008,7 +1008,6 @@ public class RenderEngine
     private void RenderBackgroundImage(ComputedStyle style, RectF area)
     {
         var bgImage = style.BackgroundImage!;
-        var bitmap = bgImage.Bitmap!;
         var imgWidth = bgImage.OriginalWidth;
         var imgHeight = bgImage.OriginalHeight;
 
@@ -1071,7 +1070,8 @@ public class RenderEngine
         float rasterScale = QuantizeRasterScale(_painter!.DeviceScale);
         var renderBitmap = bgImage.RenderAtSize(
             (int)MathF.Ceiling(drawWidth * rasterScale),
-            (int)MathF.Ceiling(drawHeight * rasterScale)) ?? bitmap;
+            (int)MathF.Ceiling(drawHeight * rasterScale));
+        if (renderBitmap == null) return;
 
         // Template icons (Ionicons SVG masks) are tinted with the element's color — CSS fill: currentColor.
         Color? tint = bgImage.IsTemplate ? style.Color : (Color?)null;

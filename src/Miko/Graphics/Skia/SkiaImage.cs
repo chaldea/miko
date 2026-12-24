@@ -1,6 +1,7 @@
-using Miko.Rendering;
-using SkiaSharp;
+#if !MIKO_MANAGED
 using Svg.Skia;
+#endif
+using Miko.Rendering;
 
 namespace Miko.Graphics.Skia;
 
@@ -115,6 +116,7 @@ internal sealed class SkiaImage : Image
         return image == null ? null : new SkiaImage(image);
     }
 
+#if !MIKO_MANAGED
     /// <summary>
     /// 把后端纹理包装为图像。用 <c>FromTexture</c>（非 <c>FromAdoptedTexture</c>）：纹理所有权仍属调用方，
     /// 图像释放时不得销毁它。
@@ -126,6 +128,7 @@ internal sealed class SkiaImage : Image
         return image == null ? null : new SkiaImage(image);
     }
 
+#endif
     private static SKImageInfo InfoFor(int width, int height, ImagePixelFormat format)
     {
         var (colorType, alphaType) = ColorTypeFor(format);
@@ -151,7 +154,11 @@ internal sealed class SkiaImage : Image
         if (rowBytes < info.RowBytes || destination.Length < (long)rowBytes * (_height - 1) + info.RowBytes) return false;
 
         // Drawn premultiplied (what a raster canvas draws into), then read back unpremultiplied.
+#if MIKO_MANAGED
+        using var bitmap = new SKBitmap(info);
+#else
         using var bitmap = new SKBitmap(info.WithAlphaType(SKAlphaType.Premul));
+#endif
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.Transparent);
@@ -172,12 +179,16 @@ internal sealed class SkiaImage : Image
             }
         }
 
+#if MIKO_MANAGED
+        bitmap.Read(destination, format == ImagePixelFormat.Bgra8888, rowBytes);
+#else
         using var unpremul = new SKBitmap(info);
         using var pixmap = bitmap.PeekPixels();
         if (!pixmap.ReadPixels(unpremul.Info, unpremul.GetPixels(), unpremul.RowBytes, 0, 0)) return false;
         var pixels = unpremul.GetPixelSpan();
         for (int y = 0; y < _height; y++)
             pixels.Slice(y * unpremul.RowBytes, info.RowBytes).CopyTo(destination.Slice(y * rowBytes, info.RowBytes));
+#endif
         return true;
     }
 

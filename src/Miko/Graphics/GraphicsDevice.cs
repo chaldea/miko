@@ -1,6 +1,5 @@
 using Miko.Graphics.Skia;
 using Miko.Rendering;
-using SkiaSharp;
 
 namespace Miko.Graphics;
 

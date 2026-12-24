@@ -1,6 +1,5 @@
 using Miko.Graphics;
 using Miko.Graphics.Skia;
-using SkiaSharp;
 
 namespace Miko.Platform.Video;
 
@@ -32,6 +31,30 @@ public enum VideoColorSpace
 /// </summary>
 public static class Nv12FrameComposer
 {
+#if MIKO_MANAGED
+    public static string? ShaderError => null;
+
+    public static Image? Compose(Image yImage, Image uvImage, int width, int height, GraphicsDevice device,
+        VideoColorSpace colorSpace = VideoColorSpace.Bt709)
+    {
+        var y = SkiaImage.Require(yImage).ToSKImage()?.Bitmap;
+        var uv = SkiaImage.Require(uvImage).ToSKImage()?.Bitmap;
+        if (y == null || uv == null || width <= 0 || height <= 0 || width > y.Width || height > y.Height) return null;
+        var m = ColumnMajorMatrix(colorSpace);
+        var result = new SKBitmap(width, height);
+        for (int row = 0; row < height; row++)
+        for (int col = 0; col < width; col++)
+        {
+            var luma = y.GetPixel(col, row).Red - 16;
+            var chroma = uv.GetPixel(col * uv.Width / width, row * uv.Height / height);
+            byte Channel(int i) => (byte)Math.Clamp(m[i] * luma + m[i + 3] * (chroma.Red - 128)
+                + m[i + 6] * (chroma.Green - 128), 0, 255);
+            result.Pixels[row * width + col] = new SKColor(Channel(0), Channel(1), Channel(2)).Packed;
+        }
+        return new SkiaImage(result);
+    }
+
+#else
     // 采样两张纹理并做 YUV→RGB。窄带输入：Y 归一化后减 16/255，UV 减 128/255。
     // 若 uv 平面只有 r 通道可用（部分驱动对 Rg88 的处理差异），g 退化为 r 会导致偏色，
     // 因此这里显式取 .rg 两通道。
@@ -160,6 +183,7 @@ public static class Nv12FrameComposer
     /// 按分辨率选择色彩矩阵：高清内容（高度 ≥ 720）用 BT.709，其余用 BT.601。
     /// 这是容器未声明色彩空间时的通行启发式，与浏览器/播放器一致。
     /// </summary>
+#endif
     public static VideoColorSpace SelectColorSpace(int height)
         => height >= 720 ? VideoColorSpace.Bt709 : VideoColorSpace.Bt601;
 
