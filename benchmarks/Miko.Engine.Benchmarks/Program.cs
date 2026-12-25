@@ -26,7 +26,12 @@ if (scene != "Raster")
 }
 var startup = RuntimeProbe.Capture();
 var clock = Stopwatch.StartNew();
-using var surface = GraphicsDevice.Software.CreateSurface(390, 844)!;
+var builder = new MikoEngineBuilder();
+#if !MIKO_MANAGED
+builder.Services.AddSkiaGraphics();
+#endif
+var engine = builder.Build();
+using var surface = engine.Graphics.CreateSurface(390, 844);
 var canvas = surface.Context;
 var text = canvas.Graphics.CreateText("Miko 123", new TextStyle("Arial", 16));
 var blue = new Color(32, 98, 228);
@@ -68,7 +73,7 @@ startup.Report("first", initialized, 1);
 steady.Report("sample", finished, frames);
 
 // Exercise the same layout and semantics contract on headless and windowed machines.
-var engine = new MikoEngineBuilder().Build();
+
 var button = new ButtonElement { TextContent = "Save" };
 var root = new DivElement { Children = { button } };
 engine.Initialize(root, [], canvas, surface.Width, surface.Height);

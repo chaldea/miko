@@ -26,4 +26,7 @@
     <ProjectReference Include="..\..\..\..\src\Miko.Components\Miko.Components.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(MikoBackend)' == 'Skia'">
+    <ProjectReference Include="../../../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
+  </ItemGroup>
 </Project>

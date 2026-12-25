@@ -34,12 +34,12 @@ public abstract class SilkWindowGraphics : IDisposable
     public static GraphicsAPI WindowApi => s_useMetal.Value ? GraphicsAPI.None : GraphicsAPI.Default;
 
     /// <summary>为已初始化的窗口创建呈现后端。在窗口线程的 <c>Load</c> 回调中调用。</summary>
-    public static SilkWindowGraphics Create(IWindow window)
+    public static SilkWindowGraphics Create(IWindow window, IGraphicsFactory graphics)
     {
         ArgumentNullException.ThrowIfNull(window);
         if (s_useMetal.Value && OperatingSystem.IsMacOS())
-            return new MetalWindowGraphics(window);
-        return new GlWindowGraphics(window);
+            return new MetalWindowGraphics(window, graphics);
+        return new GlWindowGraphics(window, graphics);
     }
 
     /// <summary>当前后端的 GPU 设备。<see cref="Initialize"/> 之后可用。</summary>

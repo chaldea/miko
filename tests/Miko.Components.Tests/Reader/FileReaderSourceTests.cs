@@ -116,6 +116,12 @@ public sealed class FileReaderSourceTests : IDisposable
                 decoded.ShouldNotBeNull();
                 decoded.Width.ShouldBe(200);
                 decoded.Height.ShouldBe(300);
+                var pixels = new byte[200 * 300 * 4];
+                decoded.ReadPixels(pixels, Graphics.ImagePixelFormat.Rgba8888).ShouldBeTrue();
+                if (entry == document.Entries[0])
+                    pixels.ShouldContain((byte)0, "the text page has ink");
+                else
+                    pixels.AsSpan((150 * 200 + 100) * 4, 4).ToArray().ShouldBe(new byte[] { 255, 0, 0, 255 });
             }
         }
         await using (var source = new FileReaderSource(path, new() { ReflowPdf = true }))

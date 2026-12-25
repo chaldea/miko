@@ -1,6 +1,5 @@
 using System.Reflection;
 using Miko.Common;
-using Miko.Graphics.Skia;
 using Miko.Platform.Resources;
 using Shouldly;
 using SkiaSharp;
@@ -260,7 +259,7 @@ public class ResourceManagerTests
         entry.Scheme.ShouldBe(MediaSourceScheme.Resource);
         entry.State.ShouldBe(CachedResourceState.Loaded);
         entry.PixelWidth.ShouldBe(bmp!.Width);
-        entry.ByteCount.ShouldBe(((SkiaImage)bmp).Bitmap!.ByteCount);
+        entry.ByteCount.ShouldBe(checked(bmp.Width * bmp.Height * 4));
     }
 
     [Fact]

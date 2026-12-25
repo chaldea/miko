@@ -6,7 +6,6 @@
     <OpenHarmonySurface>true</OpenHarmonySurface>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <Description>HarmonyOS XComponent / OpenGL ES host for Miko.</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>
@@ -23,4 +22,7 @@
   <ItemDefinitionGroup>
     <Content Pack="false" />
   </ItemDefinitionGroup>
+  <ItemGroup>
+    <Compile Include="../PlatformGraphics/GlPresentation.cs" Link="Graphics/GlPresentation.cs" />
+  </ItemGroup>
 </Project>

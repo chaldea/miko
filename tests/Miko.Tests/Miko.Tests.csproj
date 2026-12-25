@@ -55,4 +55,7 @@
     <Compile Include="..\Shared\FakeCameraBackend.cs" Link="Shared\FakeCameraBackend.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
+  </ItemGroup>
 </Project>

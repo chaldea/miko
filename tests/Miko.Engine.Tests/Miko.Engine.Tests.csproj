@@ -6,7 +6,7 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/Miko.Engine/Miko.Engine.csproj" />
+    <ProjectReference Include="../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
     <ProjectReference Include="../../src/Miko/Miko.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
     <PackageReference Include="xunit" Version="2.9.3" />

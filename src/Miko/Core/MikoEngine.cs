@@ -5,7 +5,6 @@ using Miko.Common;
 using Miko.Core.DomElements;
 using Miko.Events;
 using Miko.Graphics;
-using Miko.Graphics.Skia;
 using Miko.Layout;
 using Miko.Platform.Video;
 using Miko.Rendering;
@@ -254,7 +253,7 @@ public partial class MikoEngine
     internal void Initialize(Element root, List<StyleSheet> styleSheets, IDrawingContext context, float viewportWidth, float viewportHeight, NavigationTransitionInfo? transition, bool paint)
     {
         // 绘制目标先验证：只接受 Miko 创建的上下文，免得树已换掉才发现画不出来。
-        var canvas = SkiaDrawingContext.Require(context, nameof(context));
+        RenderEngine.RequirePainter(context);
         // Capture old layout for scroll position restoration (ISSUE-092)
         var oldLayout = _currentLayout;
 
@@ -310,7 +309,7 @@ public partial class MikoEngine
         _lastAssignedMutationVersion = _mutations.Version;
         _lastAnimationReconciledVersion = -1;
         _lastAnimationDeclarationVersion = -1;
-        _renderEngine.SetCanvas(canvas);
+        _renderEngine.SetCanvas(context);
 
         _logger.LogInformation("Engine initialized with viewport {Width}x{Height}", viewportWidth, viewportHeight);
 
@@ -1790,7 +1789,7 @@ public partial class MikoEngine
     /// 惰性解码本地 poster 文件（首帧前占位）。仅处理可读的本地文件路径；
     /// 远程 URL 的获取交由应用层设置 <see cref="VideoElement.PosterBitmap"/>。失败时静默忽略。
     /// </summary>
-    private static void EnsurePosterDecoded(VideoElement video)
+    private void EnsurePosterDecoded(VideoElement video)
     {
         if (video.PosterBitmap != null) return;
         if (string.IsNullOrEmpty(video.Poster)) return;
@@ -1799,7 +1798,7 @@ public partial class MikoEngine
         try
         {
             using var stream = File.OpenRead(video.Poster);
-            video.PosterBitmap = SKBitmap.Decode(stream);
+            video.PosterBitmap = Graphics.DecodeImage(stream);
         }
         catch
         {

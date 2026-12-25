@@ -3,7 +3,6 @@
     <TargetFramework>net11.0-ohos</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <OpenHarmonyPackageVersion>11.0.2</OpenHarmonyPackageVersion>
     <InvariantGlobalization>true</InvariantGlobalization>
     <OpenHarmonySurface>true</OpenHarmonySurface>

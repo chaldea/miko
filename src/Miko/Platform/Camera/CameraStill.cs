@@ -1,5 +1,5 @@
 using Miko.Graphics;
-using Miko.Graphics.Skia;
+using Miko.Graphics.Default;
 
 namespace Miko.Platform.Camera;
 
@@ -119,22 +119,14 @@ internal static class CameraPhotoEncoder
             canvas.DrawImage(image, SKRect.Create(-source.Width / 2f, -source.Height / 2f, source.Width, source.Height), sampling);
         }
 
-#if MIKO_MANAGED
         var encoded = options.Format == CameraPhotoFormat.Png
             ? target.EncodePng()
-            : new Engine.JpegEncoder().Encode(target, options.Quality);
+            : new JpegEncoder().Encode(target, options.Quality);
         return new CameraPhoto(encoded, options.Format, width, height);
-#else
-        var format = options.Format == CameraPhotoFormat.Png ? SKEncodedImageFormat.Png : SKEncodedImageFormat.Jpeg;
-        using var data = target.Encode(format, Math.Clamp(options.Quality, 1, 100))
-            ?? throw new InvalidOperationException("The photo could not be encoded.");
-        return new CameraPhoto(data.ToArray(), options.Format, width, height);
-#endif
     }
 
     private static SKBitmap Decode(CameraStill still, out SKEncodedOrigin origin, out bool isJpeg)
     {
-#if MIKO_MANAGED
         origin = SKEncodedOrigin.TopLeft;
         isJpeg = false;
         if (still.EncodedData is { } data)
@@ -142,42 +134,11 @@ internal static class CameraPhotoEncoder
             // The managed decoder already applies EXIF orientation. Preserve original
             // bytes only when that transform was the identity.
             var bitmap = SKBitmap.Decode(data) ?? throw new InvalidOperationException("Unsupported still image.");
-            isJpeg = data is [0xff, 0xd8, 0xff, ..] && new Engine.JpegDecoder(data).ReadInfo().Orientation == 1;
+            isJpeg = data is [0xff, 0xd8, 0xff, ..] && new JpegDecoder(data).ReadInfo().Orientation == 1;
             return bitmap;
         }
-        using var image = SkiaImage.FromPixels(still.Width, still.Height, still.PixelFormat, still.Pixels!, still.RowBytes);
+        using var image = DefaultImage.FromPixels(still.Width, still.Height, still.PixelFormat, still.Pixels!, still.RowBytes);
         return image?.ToSKImage()?.Bitmap.Clone() ?? throw new InvalidOperationException("The still has no pixels.");
-#else
-        if (still.EncodedData is { } encoded)
-        {
-            using var stream = new SKMemoryStream(encoded);
-            using var codec = SKCodec.Create(stream) ?? throw new InvalidOperationException("The camera returned an image that cannot be decoded.");
-            origin = codec.EncodedOrigin;
-            isJpeg = codec.EncodedFormat == SKEncodedImageFormat.Jpeg;
-            var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
-            var bitmap = new SKBitmap(info);
-            var result = codec.GetPixels(info, bitmap.GetPixels());
-            if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput))
-            {
-                bitmap.Dispose();
-                throw new InvalidOperationException($"The camera returned an image that cannot be decoded ({result}).");
-            }
-            return bitmap;
-        }
-
-        origin = SKEncodedOrigin.TopLeft;
-        isJpeg = false;
-        using var image = SkiaImage.FromPixels(still.Width, still.Height, still.PixelFormat, still.Pixels!, still.RowBytes)
-            ?? throw new InvalidOperationException("The still has no pixels.");
-        var raster = image.ToSKImage() ?? throw new InvalidOperationException("The still has no pixels.");
-        var copy = new SKBitmap(new SKImageInfo(still.Width, still.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
-        if (!raster.ReadPixels(copy.Info, copy.GetPixels(), copy.RowBytes, 0, 0))
-        {
-            copy.Dispose();
-            throw new InvalidOperationException("The still has no pixels.");
-        }
-        return copy;
-#endif
     }
 
     /// <summary>

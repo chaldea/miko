@@ -298,7 +298,7 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
     private void OnLoad()
     {
         // Metal 后端要在主线程把图层挂到窗口视图上，因此后端在这里创建。
-        _graphics = SilkWindowGraphics.Create(_window!);
+        _graphics = SilkWindowGraphics.Create(_window!, _appController.Engine.Graphics);
         _inputMethod.SetWindowHandle(_window!.Native?.Win32?.Hwnd ?? IntPtr.Zero);
         _inputMethod.SetLogicalViewport(_windowWidth, _windowHeight);
 

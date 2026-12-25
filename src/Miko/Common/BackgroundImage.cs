@@ -1,6 +1,3 @@
-#if !MIKO_MANAGED
-using Svg.Skia;
-#endif
 using System.Reflection;
 
 namespace Miko.Common;

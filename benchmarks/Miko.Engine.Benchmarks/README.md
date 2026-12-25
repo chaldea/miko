@@ -1,7 +1,7 @@
 # Comparing the Miko renderers
 
-Skia is the default while the performance gate is open. Select the experimental
-C# software renderer with `-p:MikoBackend=Managed` on the **application** build.
+The managed C# software renderer is the default. Select the optional Skia
+provider with `-p:MikoBackend=Skia` on the **application** build.
 The property applies to the project graph. Use the same property for restore,
 build and publish. Build one configuration at a time in a given checkout.
 The core library and iOS projects use separate intermediate and output

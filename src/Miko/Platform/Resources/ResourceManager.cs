@@ -1,10 +1,7 @@
-#if !MIKO_MANAGED
-using Svg.Skia;
-#endif
 using System.Collections.Concurrent;
 using Miko.Common;
 using Miko.Graphics;
-using Miko.Graphics.Skia;
+using Miko.Graphics.Default;
 
 namespace Miko.Platform.Resources;
 
@@ -78,8 +75,12 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
     /// </summary>
     /// <param name="httpClient">用于网络源的 HttpClient；为空时新建一个默认实例。</param>
     /// <param name="assemblyProvider">资源程序集提供器；为空时使用默认提供器（仅包含入口程序集）。</param>
-    public ResourceManager(HttpClient? httpClient = null, IResourceAssemblyProvider? assemblyProvider = null)
+    private readonly IGraphicsFactory _graphics;
+
+    public ResourceManager(HttpClient? httpClient = null, IResourceAssemblyProvider? assemblyProvider = null,
+        IGraphicsFactory? graphics = null)
     {
+        _graphics = graphics ?? DefaultGraphicsFactory.Instance;
         _http = httpClient ?? new HttpClient();
         _assemblyProvider = assemblyProvider ?? new ResourceAssemblyProvider();
     }
@@ -258,7 +259,7 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
                 _ => null,
             };
             // 每个缓存条目一个图像实例：共享同一路径的元素拿到同一个对象，绘制侧按实例缓存的包装随之共享。
-            return bitmap == null ? null : new SkiaImage(bitmap);
+            return bitmap;
         }
         catch
         {
@@ -267,7 +268,7 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
         }
     }
 
-    private SKBitmap? DecodeFile(string path, string cacheKey)
+    private Image? DecodeFile(string path, string cacheKey)
     {
         // 智能路径解析：支持多种场景
         string? resolvedPath = ResolveFilePath(path);
@@ -279,7 +280,8 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
             using var stream = File.OpenRead(resolvedPath);
             return RenderSvg(stream, cacheKey);
         }
-        return SKBitmap.Decode(resolvedPath);
+        using var file = File.OpenRead(resolvedPath);
+        return _graphics.DecodeImage(file);
     }
 
     /// <summary>
@@ -302,7 +304,7 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
         return null;
     }
 
-    private SKBitmap? DecodeResource(string resourcePath, string cacheKey)
+    private Image? DecodeResource(string resourcePath, string cacheKey)
     {
         // 逻辑路径（res://Assets/a.svg）→ 真实清单资源名，换算封装在 EmbeddedResources（ISSUE-139）。
         var located = EmbeddedResources.Locate(_assemblyProvider, resourcePath);
@@ -314,15 +316,13 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
 
         // 格式按解析出的清单名判定：逻辑路径与清单名的扩展名相同，但清单名是真正被打开的那个。
         if (IsSvg(manifestName)) return RenderSvg(stream, cacheKey);
-#if MIKO_MANAGED
-        if (manifestName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
-            manifestName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase))
-            return SKBitmap.DecodeResource(stream);
-#endif
-        return SKBitmap.Decode(stream);
+        if (_graphics is DefaultGraphicsFactory && (manifestName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
+            manifestName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)))
+            return SKBitmap.DecodeResource(stream) is { } bitmap ? new DefaultImage(bitmap) : null;
+        return _graphics.DecodeImage(stream);
     }
 
-    private async Task<SKBitmap?> DecodeHttpAsync(string url, string cacheKey, CancellationToken ct)
+    private async Task<Image?> DecodeHttpAsync(string url, string cacheKey, CancellationToken ct)
     {
         // 只计「取字节」的耗时，不含解码：面板展示的是网络开销，解码是 CPU 开销。
         var started = System.Diagnostics.Stopwatch.GetTimestamp();
@@ -344,7 +344,7 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
             using var stream = new MemoryStream(bytes);
             return RenderSvg(stream, cacheKey);
         }
-        return SKBitmap.Decode(bytes);
+        return _graphics.DecodeImage(bytes);
     }
 
     private void RecordNetworkLoad(string url, long byteCount, TimeSpan duration, string? error)
@@ -359,7 +359,7 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
         Interlocked.Increment(ref _diagnosticsVersion);
     }
 
-    private static SKBitmap? DecodeData(string dataUri)
+    private Image? DecodeData(string dataUri)
     {
         // data:[<mime>][;base64],<payload>
         var comma = dataUri.IndexOf(',');
@@ -370,7 +370,7 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
         if (meta.Contains("base64", StringComparison.OrdinalIgnoreCase))
         {
             var bytes = Convert.FromBase64String(payload);
-            return SKBitmap.Decode(bytes);
+            return _graphics.DecodeImage(bytes);
         }
         // 非 base64 的 data URI（URL 编码文本）当前不支持位图解码。
         return null;
@@ -382,16 +382,12 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
     /// 记入 <see cref="_logicalSizes"/>，让 <c>&lt;img&gt;</c> 的内禀尺寸保持为 <c>viewBox</c>，
     /// 布局不受影响。
     /// </summary>
-    private SKBitmap? RenderSvg(Stream stream, string cacheKey)
+    private Image? RenderSvg(Stream stream, string cacheKey)
     {
-        var svg = new SKSvg();
-        svg.Load(stream);
-        if (svg.Picture == null) return null;
-
-        int logicalW = (int)svg.Picture.CullRect.Width;
-        int logicalH = (int)svg.Picture.CullRect.Height;
-        if (logicalW <= 0) logicalW = 16;
-        if (logicalH <= 0) logicalH = 16;
+        using var svg = _graphics.DecodeImage(stream);
+        if (svg == null) return null;
+        int logicalW = svg.Width;
+        int logicalH = svg.Height;
 
         // 等比放大到长边至少 MinSvgRasterSize；已足够大的 viewBox 保持 1:1（factor = 1）。
         int longSide = Math.Max(logicalW, logicalH);
@@ -399,20 +395,15 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
         int w = logicalW * factor;
         int h = logicalH * factor;
 
-        var bitmap = new SKBitmap(w, h);
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Clear(SKColors.Transparent);
-        if (factor != 1)
-            canvas.Scale(factor);
-
-        // 使用之前在 ISSUE-073 中添加的抗锯齿设置
-        using var paint = new SKPaint { IsAntialias = true };
-        canvas.DrawPicture(svg.Picture, paint);
+        using var surface = _graphics.CreateSurface(w, h);
+        surface.Context.Clear(Common.Color.Transparent);
+        surface.Context.DrawImage(svg, new Common.RectF(0, 0, w, h));
+        surface.Flush();
 
         if (factor != 1)
             _logicalSizes[cacheKey] = (logicalW, logicalH);
 
-        return bitmap;
+        return surface.Snapshot();
     }
 
     private static bool IsSvg(string nameOrUrl) =>
@@ -451,8 +442,8 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
                 continue;
             }
 
-            var image = task.Status == TaskStatus.RanToCompletion ? task.Result as SkiaImage : null;
-            if (image?.Bitmap is not { } bitmap)
+            var image = task.Status == TaskStatus.RanToCompletion ? task.Result : null;
+            if (image is not { } bitmap)
             {
                 result.Add(new CachedResourceInfo(key, source.Scheme, 0, 0, 0, CachedResourceState.Failed));
                 continue;
@@ -463,7 +454,7 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
                 source.Scheme,
                 bitmap.Width,
                 bitmap.Height,
-                bitmap.ByteCount,
+                checked(bitmap.Width * bitmap.Height * 4),
                 CachedResourceState.Loaded));
         }
 

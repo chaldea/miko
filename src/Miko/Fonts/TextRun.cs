@@ -1,10 +1,19 @@
 
+#if MIKO_MANAGED
 namespace Miko.Fonts;
+#else
+namespace Miko.Graphics.Skia.Fonts;
+#endif
 
 /// <summary>
 /// Represents a segment of text with a specific font for rendering
 /// </summary>
-public class TextRun
+#if MIKO_MANAGED
+public
+#else
+internal
+#endif
+class TextRun
 {
     /// <summary>
     /// The text content of this run

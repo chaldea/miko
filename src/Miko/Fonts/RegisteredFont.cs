@@ -14,6 +14,7 @@ public class RegisteredFont : IDisposable
     internal SKFontStyleSlant Slant { get; }
 
     private readonly byte[] _fontData;
+    internal Stream OpenStream() => new MemoryStream(_fontData, writable: false);
     private bool _disposed;
 
     public RegisteredFont(string familyName, byte[] fontData, FontFormat format)
@@ -22,15 +23,9 @@ public class RegisteredFont : IDisposable
         Format = format;
 
         // Create typeface from font data
-#if MIKO_MANAGED
         // Keep one private copy, shared by the registration and the font table reader.
         _fontData = (byte[])fontData.Clone();
         Typeface = SKTypeface.FromOwnedBytes(_fontData)
-#else
-        _fontData = fontData;
-        using var stream = new MemoryStream(fontData);
-        Typeface = SKTypeface.FromStream(stream)
-#endif
             ?? throw new InvalidOperationException($"Failed to create typeface from font data for '{familyName}'");
 
         Weight = ConvertToFontWeight(Typeface.FontWeight);

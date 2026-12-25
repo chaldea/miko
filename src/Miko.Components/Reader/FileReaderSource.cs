@@ -1,4 +1,6 @@
 using System.Globalization;
+using Miko.Graphics;
+using Miko.Common;
 using System.IO.Compression;
 using System.Text;
 using SharpCompress.Archives;
@@ -65,15 +67,14 @@ public sealed class FileReaderSource : IReaderSource, IAsyncDisposable
             {
                 int pageNumber = int.Parse(entry.Id, CultureInfo.InvariantCulture) + 1;
                 var page = _pdf.GetPage(pageNumber);
-#if MIKO_MANAGED
-                // The optional Skia page factory is unavailable in the software build.
-                return new ReaderTextContent(ContentOrderTextExtractor.GetText(page));
-#else
                 if (_options.ReflowPdf) return new ReaderTextContent(ContentOrderTextExtractor.GetText(page));
                 // Cap raster memory even for PDFs with enormous media boxes.
                 double area = page.Width * page.Height;
                 if (!double.IsFinite(area) || area <= 0) throw new InvalidDataException("Invalid PDF page size.");
                 float scale = (float)Math.Min(_options.PdfScale, Math.Sqrt(_options.MaxPdfPixels / area));
+#if MIKO_MANAGED
+                return RenderPage(page, scale, cancellationToken);
+#else
                 using var png = _pdf.GetPageAsPng(pageNumber, scale);
                 cancellationToken.ThrowIfCancellationRequested();
                 return new ReaderImageContent(ReadBounded(png, cancellationToken));
@@ -97,6 +98,46 @@ public sealed class FileReaderSource : IReaderSource, IAsyncDisposable
             return Path.GetExtension(_path).Equals(".epub", StringComparison.OrdinalIgnoreCase)
                 ? new ReaderTextContent(EpubReader.ReadText(data)) : new ReaderImageContent(data);
         }, cancellationToken);
+
+#if MIKO_MANAGED
+    // PdfPig positions text and scanned images in points relative to the bottom of the page.
+    // This fallback preserves their placement without requiring a native PDF renderer.
+    private ReaderImageContent RenderPage(UglyToad.PdfPig.Content.Page page, float scale, CancellationToken ct)
+    {
+        int width = Math.Max(1, checked((int)Math.Round(page.Width * scale)));
+        int height = Math.Max(1, checked((int)Math.Round(page.Height * scale)));
+        if ((long)width * height > _options.MaxPdfPixels)
+            throw new InvalidDataException("PDF page exceeds the pixel limit.");
+        using var surface = GraphicsDevice.Software.CreateSurface(width, height)
+            ?? throw new InvalidDataException("Cannot create a PDF page surface.");
+        var context = surface.Context;
+        context.Clear(Color.White);
+        foreach (var image in page.GetImages())
+        {
+            ct.ThrowIfCancellationRequested();
+            if ((long)image.WidthInSamples * image.HeightInSamples > _options.MaxPdfPixels)
+                throw new InvalidDataException("PDF image exceeds the pixel limit.");
+            using var decoded = image.TryGetPng(out var png)
+                ? context.Graphics.DecodeImage(png)
+                : context.Graphics.DecodeImage(image.RawMemory.Span);
+            if (decoded == null) throw new NotSupportedException("Unsupported PDF image encoding.");
+            var rect = image.BoundingBox;
+            context.DrawImage(decoded, new RectF((float)rect.Left * scale, height - (float)rect.Top * scale,
+                (float)rect.Width * scale, (float)rect.Height * scale));
+        }
+        foreach (var letter in page.Letters)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (letter.PointSize <= 0 || string.IsNullOrWhiteSpace(letter.Value)) continue;
+            var text = context.Graphics.CreateText(letter.Value, new TextStyle("Arial", (float)letter.PointSize * scale));
+            context.DrawText(text, (float)letter.StartBaseLine.X * scale, height - (float)letter.StartBaseLine.Y * scale, Color.Black);
+        }
+        surface.Flush();
+        var bytes = surface.EncodePng();
+        CheckSize(bytes.Length);
+        return new ReaderImageContent(bytes);
+    }
+#endif
 
     private async Task<T> RunAsync<T>(Func<T> work, CancellationToken ct)
     {

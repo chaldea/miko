@@ -5,14 +5,14 @@ namespace Miko.Graphics;
 /// 对外只暴露尺寸（ISSUE-162）。
 ///
 /// <para>通过 <see cref="IGraphicsFactory"/>（解码、像素）或 <see cref="GraphicsDevice"/>
-/// （GPU 纹理、视频平面）创建；不能在核心库之外派生。</para>
+/// （GPU 纹理、视频平面）创建。</para>
 ///
 /// <para><b>所有权</b>：自己创建的图像由自己释放。引擎交出的图像（<c>ImageElement.Image</c>、
 /// 视频帧源返回的帧）归引擎或帧源所有，使用方不得释放。</para>
 /// </summary>
 public abstract class Image : IDisposable
 {
-    private protected Image()
+    protected Image()
     {
     }
 

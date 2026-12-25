@@ -1,17 +1,46 @@
 using System.Collections.Concurrent;
 using Miko.Common;
+#if MIKO_MANAGED
 using Miko.Fonts;
+using BackendImage = Miko.Graphics.Default.DefaultImage;
+using BackendContext = Miko.Graphics.Default.DefaultDrawingContext;
+#else
+using Miko.Graphics.Skia.Fonts;
+using BackendImage = Miko.Graphics.Skia.SkiaImage;
+using BackendContext = Miko.Graphics.Skia.SkiaDrawingContext;
+using Miko.Rendering;
+#endif
 using Miko.Graphics;
 using Miko.Highlight;
 using Miko.Styling;
 
+#if MIKO_MANAGED
 namespace Miko.Rendering;
+#else
+namespace Miko.Graphics.Skia.Rendering;
+#endif
 
 /// <summary>
 /// 绘制工具
 /// </summary>
-internal class Painter
+internal class Painter : IRenderPainter, IDisposable
 {
+    private SKPaint? _layerPaint;
+    public void Dispose()
+    {
+        _layerPaint?.Dispose();
+        _textPaint.Dispose();
+    }
+
+    public void DrawBackdrop(RectF rect, List<BackdropEffect> effects)
+    {
+        var bounds = rect.ToSKRect();
+        using var filter = BackdropFilters.Create(effects, bounds);
+        using var replace = new SKPaint { BlendMode = SKBlendMode.Src };
+        _canvas.SaveLayer(new SKCanvasSaveLayerRec { Bounds = bounds, Backdrop = filter, Paint = replace });
+        _canvas.Restore();
+    }
+
     /// <summary>绘制字体缓存键（见 <see cref="CreateHighQualityFont"/>）。</summary>
     private readonly record struct FontKey(SKTypeface Typeface, float FontSize);
 
@@ -1273,18 +1302,18 @@ internal class Painter
     /// </summary>
     public void DrawImage(Image image, RectF rect, Color? tint = null, bool snapToPixels = true)
     {
-        var source = Graphics.Skia.SkiaImage.Require(image);
+        var source = BackendImage.Require(image);
         if (source.Bitmap is { } bitmap)
         {
             DrawImage(bitmap, rect, tint, snapToPixels);
         }
-        else if (source.SkImage is { } skImage)
+        else if (tint == null && source.SkImage is { } skImage)
         {
             DrawImage(skImage, rect);
         }
-        else if (source.Picture != null)
+        else if (source.Picture != null || tint != null)
         {
-            Graphics.Skia.SkiaDrawingContext.For(_canvas).DrawImage(image, rect, ImageSampling.Auto, tint);
+            BackendContext.For(_canvas).DrawImage(image, rect, ImageSampling.Auto, tint);
         }
     }
 
@@ -1321,8 +1350,9 @@ internal class Painter
     /// <para><paramref name="paint"/> 由调用方持有并复用，避免每帧每元素新建 <see cref="SKPaint"/>
     /// （native 资源，不 Dispose 即泄漏）。</para>
     /// </summary>
-    public int SaveLayerAlpha(byte alpha, RectF bounds, SKPaint paint, bool initializeWithPrevious = false)
+    public int SaveLayerAlpha(byte alpha, RectF bounds, bool initializeWithPrevious = false)
     {
+        var paint = _layerPaint ??= new SKPaint();
         paint.Color = new SKColor(255, 255, 255, alpha);
         if (initializeWithPrevious)
             return _canvas.SaveLayer(new SKCanvasSaveLayerRec { Bounds = bounds.ToSKRect(), Paint = paint,
@@ -1334,8 +1364,9 @@ internal class Painter
     /// 无 bounds 的 alpha 合成层。仅用于「层就是整个画布」的场景（如页面转场的整层淡入淡出），
     /// 此时按裁剪区分配离屏层本就是正确尺寸。逐元素的 opacity 一律用带 bounds 的重载。
     /// </summary>
-    public int SaveLayerAlpha(byte alpha, SKPaint paint)
+    public int SaveLayerAlpha(byte alpha)
     {
+        var paint = _layerPaint ??= new SKPaint();
         paint.Color = new SKColor(255, 255, 255, alpha);
         return _canvas.SaveLayer(paint);
     }
@@ -2092,7 +2123,7 @@ internal class Painter
         _canvas.Concat(in matrix);
     }
 
-    internal void DrawOverscrollGlow(RectF viewport, float overscroll, bool horizontal)
+    public void DrawOverscrollGlow(RectF viewport, float overscroll, bool horizontal)
     {
         if (overscroll == 0f || viewport.Width <= 0f || viewport.Height <= 0f)
             return;

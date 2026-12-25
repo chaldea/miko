@@ -6,10 +6,18 @@ using HarfBuzzSharp;
 #endif
 using Miko.Common;
 using Direction = Miko.Common.Direction;
+#if MIKO_MANAGED
 using Miko.Fonts;
+#else
+using Miko.Graphics.Skia.Fonts;
+#endif
 using Miko.Text.Bidi;
 
+#if MIKO_MANAGED
 namespace Miko.Text;
+#else
+namespace Miko.Graphics.Skia.Text;
+#endif
 
 /// <summary>
 /// Lays out one line of text for measuring and drawing (ISSUE-157): font fallback, bidi levels,
@@ -145,15 +153,24 @@ internal static class TextShaping
             return LayoutSimple(text, start, length, typeface, font, size, spacing);
 
         var glyphs = font.GetGlyphs(text.AsSpan(start, length));
-        var positions = new SKPoint[glyphs.Length];
-        var advances = new float[glyphs.Length];
         var clusters = new int[glyphs.Length];
         int offset = start, index = 0;
         foreach (var rune in text.AsSpan(start, length).EnumerateRunes())
         {
+            if (rtl && UnicodeBidiData.TryGetBracket(rune.Value, out int mirror, out _) &&
+                font.GetGlyph(mirror) is > 0 and var mirrored)
+                glyphs[index] = mirrored;
             clusters[index++] = offset;
             offset += rune.Utf16SequenceLength;
         }
+        if (text.AsSpan(start, length).Contains('\u200D'))
+        {
+            int count = Graphics.Default.Ligatures.Substitute(typeface.Substitutions.Span, glyphs, clusters);
+            Array.Resize(ref glyphs, count);
+            Array.Resize(ref clusters, count);
+        }
+        var positions = new SKPoint[glyphs.Length];
+        var advances = new float[glyphs.Length];
         if (rtl)
         {
             Array.Reverse(glyphs);
@@ -163,7 +180,9 @@ internal static class TextShaping
         for (int i = 0; i < glyphs.Length; i++)
         {
             positions[i] = new SKPoint(pen, 0);
-            advances[i] = font.Advance(glyphs[i]) + spacing;
+            int next = rtl ? i - 1 : i + 1;
+            int end = (uint)next < (uint)clusters.Length ? clusters[next] : start + length;
+            advances[i] = font.Advance(glyphs[i]) + spacing * (end - clusters[i]);
             pen += advances[i];
         }
         return new ShapedRun(typeface, size, glyphs, positions, advances, clusters, start, length, rtl, pen);

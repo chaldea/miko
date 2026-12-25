@@ -64,7 +64,7 @@ public class BackgroundImageTests
     [Fact]
     public void FromBitmap_ShouldWrapExistingBitmap()
     {
-        var bitmap = CreateTestBitmap(5, 5);
+        var bitmap = new Miko.Graphics.Default.RasterBitmap(5, 5);
 
         var bg = BackgroundImage.FromBitmap(bitmap);
 
@@ -144,7 +144,7 @@ public class BackgroundImageTests
     public void RenderAtSize_BitmapSource_ShouldIgnoreSize()
     {
         // 位图源是固定分辨率，放大它只会插值，不会更清晰：直接返回原图。
-        var bitmap = CreateTestBitmap(10, 10);
+        var bitmap = new Miko.Graphics.Default.RasterBitmap(10, 10);
         var bg = BackgroundImage.FromBitmap(bitmap);
 
         bg.RenderAtSize(30, 30).ShouldBe(bitmap);
@@ -173,7 +173,7 @@ public class BackgroundImageTests
     [Fact]
     public void OriginalWidth_ShouldReturnBitmapDimensions()
     {
-        var bitmap = CreateTestBitmap(24, 18);
+        var bitmap = new Miko.Graphics.Default.RasterBitmap(24, 18);
         var bg = BackgroundImage.FromBitmap(bitmap);
 
         bg.OriginalWidth.ShouldBe(24);
@@ -183,7 +183,7 @@ public class BackgroundImageTests
     [Fact]
     public void DefaultProperties_ShouldMatchBrowserDefaults()
     {
-        var bitmap = CreateTestBitmap(4, 4);
+        var bitmap = new Miko.Graphics.Default.RasterBitmap(4, 4);
         var bg = BackgroundImage.FromBitmap(bitmap);
 
         bg.Repeat.ShouldBe(BackgroundRepeat.Repeat);
@@ -201,7 +201,7 @@ public class BackgroundImageTests
     [Fact]
     public void Style_BackgroundImage_ShouldMerge()
     {
-        var bitmap = CreateTestBitmap(4, 4);
+        var bitmap = new Miko.Graphics.Default.RasterBitmap(4, 4);
         var bg = BackgroundImage.FromBitmap(bitmap);
 
         var style1 = new Style();
@@ -215,8 +215,8 @@ public class BackgroundImageTests
     [Fact]
     public void Style_BackgroundImage_ShouldNotOverrideExisting()
     {
-        var bitmap1 = CreateTestBitmap(4, 4);
-        var bitmap2 = CreateTestBitmap(8, 8);
+        var bitmap1 = new Miko.Graphics.Default.RasterBitmap(4, 4);
+        var bitmap2 = new Miko.Graphics.Default.RasterBitmap(8, 8);
         var bg1 = BackgroundImage.FromBitmap(bitmap1);
         var bg2 = BackgroundImage.FromBitmap(bitmap2);
 

@@ -1,10 +1,14 @@
 using Miko.Core;
+#if MIKO_MANAGED && MIKO_BENCHMARK
+using SkiaDrawingContext = Miko.Graphics.Default.DefaultDrawingContext;
+#else
 using Miko.Graphics.Skia;
+#endif
 using Miko.Platform;
 using Miko.Rendering;
 using Miko.Routing;
 using Miko.Styling;
-#if !MIKO_MANAGED
+#if !MIKO_MANAGED || !MIKO_BENCHMARK
 using SkiaSharp;
 #endif
 

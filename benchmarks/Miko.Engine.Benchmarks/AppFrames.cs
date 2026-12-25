@@ -18,7 +18,7 @@ internal static class AppFrames
             "IonicDemo" => IonicDemo.App.CreateContext(),
             _ => throw new ArgumentException("Expected Anime or IonicDemo.")
         };
-        using var surface = GraphicsDevice.Software.CreateSurface(width * scale, height * scale)!;
+        using var surface = context.Engine.Graphics.CreateSurface(width * scale, height * scale)!;
         var controller = context.Controller;
         context.RegisterFonts();
         controller.InitializeForRenderFrame(surface.Context, width, height, scale);

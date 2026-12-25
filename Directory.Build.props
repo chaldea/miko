@@ -1,11 +1,13 @@
 <Project>
-  <PropertyGroup Condition="'$(MikoBackend)' == 'Managed'">
+  <!-- Only example heads and comparison runners opt in to the external package. -->
+  <PropertyGroup>
+    <MikoBackend Condition="'$(MikoBackend)' == ''">Managed</MikoBackend>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MikoBackend)' == 'Managed' and '$(MSBuildProjectName)' != 'Miko.Graphics.Skia'">
     <DefineConstants>$(DefineConstants);MIKO_MANAGED</DefineConstants>
   </PropertyGroup>
 
-  <!-- Keep the two Miko.dll dependency graphs separate. Incremental iOS bundles
-       also retain native frameworks from the previous backend if paths overlap. -->
-  <PropertyGroup Condition="'$(MikoBackend)' == 'Managed' and ('$(MSBuildProjectName)' == 'Miko' or $(MSBuildProjectName.EndsWith('.iOS')))">
+  <PropertyGroup Condition="'$(MikoBackend)' == 'Managed' and $(MSBuildProjectName.EndsWith('.iOS'))">
     <BaseIntermediateOutputPath>obj/managed/</BaseIntermediateOutputPath>
     <BaseOutputPath>bin/managed/</BaseOutputPath>
     <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>

@@ -48,7 +48,7 @@ public class BootstrapIconsTests : IDisposable
         var typeface = _fontManager.GetTypeface("bootstrap-icons", FontWeight.Normal);
         typeface.ShouldNotBeNull();
 
-        using var font = new SKFont(typeface);
+        using var font = new Miko.Graphics.Default.RasterFont(typeface);
         ushort glyphId = font.GetGlyph(codepoint);
 
         glyphId.ShouldNotBe((ushort)0, $"Icon {iconName} (U+{(int)codepoint:X4}) should have a glyph");
@@ -81,7 +81,7 @@ public class BootstrapIconsTests : IDisposable
 
         using var surface = SKSurface.Create(new SKImageInfo(100, 100));
         using var canvas = surface.Canvas;
-        using var font = new SKFont(typeface, 24);
+        using var font = new SKFont(Miko.Graphics.Skia.Fonts.FontManager.Instance.GetTypeface("bootstrap-icons", FontWeight.Normal), 24);
         using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
 
         canvas.Clear(SKColors.White);
@@ -155,7 +155,7 @@ public class BootstrapIconsTests : IDisposable
         typeface.ShouldNotBeNull();
 
         // Verify icon glyph exists
-        using var font = new SKFont(typeface);
+        using var font = new Miko.Graphics.Default.RasterFont(typeface);
         ushort glyphId = font.GetGlyph('\uf101');
         glyphId.ShouldNotBe((ushort)0, "WOFF font should contain alarm icon glyph");
     }
@@ -176,7 +176,7 @@ public class BootstrapIconsTests : IDisposable
 
         using var surface = SKSurface.Create(new SKImageInfo(width, height));
         var canvas = surface.Canvas;
-        using var font = new SKFont(typeface, 48);
+        using var font = new SKFont(Miko.Graphics.Skia.Fonts.FontManager.Instance.GetTypeface("bootstrap-icons", FontWeight.Normal), 48);
         using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
 
         canvas.Clear(SKColors.White);
@@ -230,7 +230,7 @@ public class BootstrapIconsTests : IDisposable
 
         using var surface = SKSurface.Create(new SKImageInfo(width, height));
         var canvas = surface.Canvas;
-        using var font = new SKFont(typeface, 32);
+        using var font = new SKFont(Miko.Graphics.Skia.Fonts.FontManager.Instance.GetTypeface("bootstrap-icons", FontWeight.Normal), 32);
         using var paint = new SKPaint { Color = SKColors.Black, IsAntialias = true };
 
         canvas.Clear(SKColors.White);

@@ -5,7 +5,7 @@
     <Project Path="docs/Miko.Docs.Demo.Browser/Miko.Docs.Demo.Browser.csproj" />
   </Folder>
   <Folder Name="/src/">
-    <Project Path="src/Miko.Engine/Miko.Engine.csproj" />
+    <Project Path="src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
     <Project Path="src/Miko.Android/Miko.Android.csproj" />
     <Project Path="src/Miko.Browser/Miko.Browser.csproj" />
     <Project Path="src/Miko.HarmonyOS/Miko.HarmonyOS.csproj" />

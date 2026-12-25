@@ -65,10 +65,10 @@ public class ColorTests
     }
 
     [Fact]
-    public void ToSKColor_ShouldConvertCorrectly()
+    public void ToRasterColor_ShouldConvertCorrectly()
     {
         var color = Color.FromRgba(255, 128, 64, 200);
-        var skColor = color.ToSKColor();
+        var skColor = color.ToRasterColor();
 
         skColor.Red.ShouldBe((byte)255);
         skColor.Green.ShouldBe((byte)128);

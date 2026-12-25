@@ -1,3 +1,4 @@
+using Miko.Graphics.Default;
 using Miko.Graphics;
 using Miko.Common;
 using Xunit;
@@ -43,7 +44,6 @@ public class RasterTests
         Assert.Equal(204, RedAtCenter());
     }
 
-#if MIKO_MANAGED
     [Fact]
     public void FirstFrameDecodesVisiblePackagedImagesOnly()
     {
@@ -59,7 +59,7 @@ public class RasterTests
         using var hidden = Load();
         static Layout.LayoutBox Box(RasterBitmap bitmap, float y) => new()
         {
-            Element = new Core.DomElements.ImageElement { Image = new Graphics.Skia.SkiaImage(bitmap) },
+            Element = new Core.DomElements.ImageElement { Image = new Graphics.Default.DefaultImage(bitmap) },
             ComputedStyle = new(),
             BoxModel = new() { Content = new(0, y, 300, 400) }
         };
@@ -77,7 +77,6 @@ public class RasterTests
         Assert.Equal(Environment.ProcessorCount == 1, b.IsDeferred);
         Assert.Equal(400, root.Children[1].BoxModel.Content.Y);
     }
-#endif
 
     [Fact]
     public void ClippedLayerBlendsOnceAndRestoresTransform()

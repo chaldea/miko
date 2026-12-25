@@ -9,7 +9,7 @@ namespace Miko.Windowing.Common;
 /// OpenGL 呈现后端（Windows/Linux）。窗口的 GL 上下文由 <see cref="SilkWindowThreadRunner"/>
 /// 转交给渲染线程；窗口帧缓冲的包装表面按尺寸/FBO 复用（见 <see cref="WindowRenderTarget"/>）。
 /// </summary>
-internal sealed class GlWindowGraphics(IWindow window) : SilkWindowGraphics
+internal sealed class GlWindowGraphics(IWindow window, IGraphicsFactory graphics) : SilkWindowGraphics
 {
     private GL? _gl;
     private WindowRenderTarget? _renderTarget;
@@ -28,7 +28,7 @@ internal sealed class GlWindowGraphics(IWindow window) : SilkWindowGraphics
 
         try
         {
-            Device = GraphicsDevice.CreateOpenGl(name => glContext.TryGetProcAddress(name, out var addr) ? addr : IntPtr.Zero);
+            Device = GlPresentation.Create(graphics, name => glContext.TryGetProcAddress(name, out var addr) ? addr : IntPtr.Zero);
         }
         catch (InvalidOperationException ex)
         {

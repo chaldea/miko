@@ -71,13 +71,9 @@ public partial class MikoSurfaceView : GLSurfaceView
     public MikoSurfaceView(Context context, MikoAppContext appContext) : base(context)
     {
         // EGL 配置必须在设置渲染器之前给出，渲染模式（下方）必须在之后。
-#if MIKO_MANAGED
         SetEGLContextClientVersion(3);
-#else
-        SetEGLContextClientVersion(2);
-#endif
         SetEGLConfigChooser(8, 8, 8, 8, 0, 8);
-        SetRenderer(new MikoGLRenderer(OnPaintSurface, OnGraphicsDeviceChanged));
+        SetRenderer(new MikoGLRenderer(appContext.Engine.Graphics, OnPaintSurface, OnGraphicsDeviceChanged));
 
         _context = appContext;
         _controller = appContext.Controller;

@@ -29,6 +29,9 @@ public static class App
         // Phone-portrait viewport showcases the Ionic mobile layout.
         builder.UseSize(390, 844);
 
+#if !MIKO_MANAGED
+        builder.Services.AddSkiaGraphics();
+#endif
         builder.AddIonic();
         builder.AddStyleSheet(GlobalStyles.Create());
         builder.Services.AddScoped<ComponentService>();

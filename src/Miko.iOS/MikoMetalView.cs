@@ -33,11 +33,9 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
     private readonly MikoInteractionController _controller;
     private readonly IMTLCommandQueue _queue;
     private readonly GraphicsDevice _gpu;
-#if MIKO_MANAGED
     private RenderSurface? _rasterSurface;
     private IMTLBuffer? _uploadBuffer;
     private volatile bool _uploadPending;
-#endif
     private readonly Action<IDrawingContext> _paint;
     private readonly Stopwatch _frameTimer = new();
     private float _scale;
@@ -66,7 +64,9 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
         var device = Device!;
         _queue = device.CreateCommandQueue()
             ?? throw new InvalidOperationException("Failed to create a Metal command queue.");
-        _gpu = GraphicsDevice.CreateMetal(device.Handle, _queue.Handle);
+        _gpu = _controller.Engine.Graphics is IGraphicsDeviceFactory gpu
+            ? gpu.CreateMetal(device.Handle, _queue.Handle)
+            : GraphicsDevice.Software;
         _gpu.ResourceCacheLimit = GraphicsDevice.DefaultResourceCacheLimit;
         // 设备随视图存活、不会重建，交给引擎一次即可（供视频帧源零拷贝包装解码纹理）。
         _controller.Engine.GraphicsDevice = _gpu;
@@ -125,33 +125,26 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
         if (width <= 0 || height <= 0) return;
 
         // CAMetalLayer 每帧轮换可绘制纹理，包装对象随帧新建、随帧释放。
-#if MIKO_MANAGED
         // Only the drawable rotates. Reuse the CPU surface across frames to avoid a full
         // screen allocation on each display link and preserve pixels outside dirty regions.
-        if (_rasterSurface?.Width != width || _rasterSurface.Height != height)
+        if (_gpu == GraphicsDevice.Software && (_rasterSurface?.Width != width || _rasterSurface.Height != height))
         {
             _rasterSurface?.Dispose();
-            _rasterSurface = _gpu.CreateSurface(width, height);
+            _rasterSurface = _controller.Engine.Graphics.CreateSurface(width, height);
         }
-        var surface = _rasterSurface;
-#else
-        using var surface = _gpu.CreateMetalSurface(texture.Handle, width, height);
-#endif
+        using var drawableSurface = _gpu == GraphicsDevice.Software ? null : _gpu.CreateMetalSurface(texture.Handle, width, height);
+        var surface = drawableSurface ?? _rasterSurface;
         if (surface == null) return;
 
         RenderFrame(surface.Context, width, height);
 
         // 先提交本帧的绘制命令，再在同一队列上用一个命令缓冲呈现。
-#if !MIKO_MANAGED
         _gpu.Flush();
-#endif
         var commandBuffer = _queue.CommandBuffer();
         if (commandBuffer == null) return;
         using (commandBuffer)
         {
-#if MIKO_MANAGED
-            EncodeUpload(commandBuffer, surface, texture);
-#endif
+            if (drawableSurface == null) EncodeUpload(commandBuffer, surface, texture);
             // 本帧登记的视频纹理在呈现缓冲完成（即本帧绘制命令已执行完）后释放。
             var retained = MetalFrameResources.TakePending();
             if (retained != null)
@@ -168,7 +161,6 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
         }
     }
 
-#if MIKO_MANAGED
     // Only the view thread acquires buffers. The completion handler signals when
     // Metal has finished reading the cached one. Never stall a frame waiting for it.
     private void EncodeUpload(IMTLCommandBuffer command, RenderSurface surface, IMTLTexture texture)
@@ -187,7 +179,7 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
         if (cache) _uploadBuffer = buffer;
         try
         {
-            MetalPresenter.CopyPixels(surface.Surface.Bitmap, buffer.Contents, stride);
+            surface.CopyBgra(buffer.Contents, stride);
             using var blit = command.BlitCommandEncoder ?? throw new InvalidOperationException("Metal blit unavailable.");
             blit.CopyFromBuffer(buffer, 0, (nuint)stride, length, new MTLSize(surface.Width, surface.Height, 1),
                 texture, 0, 0, default);
@@ -204,7 +196,6 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
             if (!cache) buffer.Dispose();
         }
     }
-#endif
 
     private void RenderFrame(IDrawingContext canvas, int pixelWidth, int pixelHeight)
     {
@@ -215,14 +206,12 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
 
         if (!_initialized)
         {
-#if MIKO_MANAGED
-            Engine.RasterFontManager.ResolvePingFang = static () =>
+            Graphics.Default.RasterFontManager.ResolvePingFang = static () =>
             {
                 using var font = new CoreText.CTFont("PingFangSC-Regular", 16);
                 using var descriptor = font.GetFontDescriptor();
                 return descriptor?.GetAttributes()?.Url?.Path;
             };
-#endif
             _context.RegisterFonts();
             // PaintFrame clears this drawable and paints at the display scale.
             _controller.InitializeForRenderFrame(canvas, logicalWidth, logicalHeight, _scale);
@@ -352,10 +341,8 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
             _controller.Engine.Accessibility.Invalidated -= AccessibilityInvalidated;
             _controller.Engine.DisposeMediaSessions();
             _controller.Engine.GraphicsDevice = null;
-#if MIKO_MANAGED
             _rasterSurface?.Dispose();
             _uploadBuffer?.Dispose();
-#endif
             _gpu.Dispose();
             _queue.Dispose();
         }

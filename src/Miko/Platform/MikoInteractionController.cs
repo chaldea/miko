@@ -336,10 +336,8 @@ public sealed class MikoInteractionController
     public void InitializeForRenderFrame(IDrawingContext canvas, float width, float height, float deviceScale)
     {
         Initialize(canvas, width, height, paint: false);
-#if MIKO_MANAGED
         if (_engine.GetCurrentLayout() is { } root)
             FirstFrameImages.Prepare(root, width, height, deviceScale);
-#endif
     }
 
     private void Initialize(IDrawingContext canvas, float width, float height, bool paint)

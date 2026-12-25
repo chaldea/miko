@@ -18,9 +18,7 @@ internal sealed class MikoGLRenderer : Java.Lang.Object, GLSurfaceView.IRenderer
 {
     private readonly Action<RenderSurface, GraphicsDevice> _paint;
     private readonly Action<GraphicsDevice?> _deviceChanged;
-#if !MIKO_MANAGED
     private readonly int[] _queryBuffer = new int[3];
-#endif
     private GraphicsDevice? _device;
     private WindowRenderTarget? _target;
     private int _width;
@@ -30,8 +28,11 @@ internal sealed class MikoGLRenderer : Java.Lang.Object, GLSurfaceView.IRenderer
 
     /// <param name="paint">GL 线程：绘制一帧（表面归渲染器所有）。</param>
     /// <param name="deviceChanged">GL 线程：设备创建或因上下文丢失而作废时通知（作废时为 <c>null</c>）。</param>
-    public MikoGLRenderer(Action<RenderSurface, GraphicsDevice> paint, Action<GraphicsDevice?> deviceChanged)
+    private readonly IGraphicsFactory _graphics;
+
+    public MikoGLRenderer(IGraphicsFactory graphics, Action<RenderSurface, GraphicsDevice> paint, Action<GraphicsDevice?> deviceChanged)
     {
+        _graphics = graphics;
         _paint = paint;
         _deviceChanged = deviceChanged;
     }
@@ -63,27 +64,25 @@ internal sealed class MikoGLRenderer : Java.Lang.Object, GLSurfaceView.IRenderer
         long cpu = probe ? global::Android.OS.Debug.ThreadCpuTimeNanos() : 0;
         var jit = probe ? System.Runtime.JitInfo.GetCompilationTime(currentThread: true) : default;
         var paused = probe ? GC.GetTotalPauseDuration() : default;
-#if !MIKO_MANAGED
-        GLES20.GlClear(GLES20.GlColorBufferBit | GLES20.GlDepthBufferBit | GLES20.GlStencilBufferBit);
-#endif
+        if (_graphics is IGraphicsDeviceFactory) GLES20.GlClear(GLES20.GlColorBufferBit | GLES20.GlDepthBufferBit | GLES20.GlStencilBufferBit);
 
         if (_device == null)
         {
-            _device = GraphicsDevice.CreateOpenGl();
+            _device = GlPresentation.Create(_graphics);
             _target = _device.CreateWindowRenderTarget();
             _deviceChanged(_device);
         }
 
-#if MIKO_MANAGED
-        // GLSurfaceView presents framebuffer zero. The managed presenter blits
-        // the whole color buffer and never reads depth, stencil or MSAA state.
-        var surface = _target!.Acquire(_width, _height, 0);
-#else
-        GLES20.GlGetIntegerv(GLES20.GlFramebufferBinding, _queryBuffer, 0);
-        GLES20.GlGetIntegerv(GLES20.GlStencilBits, _queryBuffer, 1);
-        GLES20.GlGetIntegerv(GLES20.GlSamples, _queryBuffer, 2);
-        var surface = _target!.Acquire(_width, _height, (uint)_queryBuffer[0], _queryBuffer[2], _queryBuffer[1]);
-#endif
+        RenderSurface? surface;
+        if (_device is GlPresentation)
+            surface = _target!.Acquire(_width, _height, 0);
+        else
+        {
+            GLES20.GlGetIntegerv(GLES20.GlFramebufferBinding, _queryBuffer, 0);
+            GLES20.GlGetIntegerv(GLES20.GlStencilBits, _queryBuffer, 1);
+            GLES20.GlGetIntegerv(GLES20.GlSamples, _queryBuffer, 2);
+            surface = _target!.Acquire(_width, _height, (uint)_queryBuffer[0], _queryBuffer[2], _queryBuffer[1]);
+        }
         if (surface == null) return;
 
         long acquired = probe ? Stopwatch.GetTimestamp() : 0;

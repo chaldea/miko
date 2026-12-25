@@ -61,8 +61,11 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
     }
 
     /// <summary>主线程：创建设备与命令队列，并把 <c>CAMetalLayer</c> 挂到窗口的内容视图上。</summary>
-    public MetalWindowGraphics(IWindow window)
+    private readonly IGraphicsFactory _graphics;
+
+    public MetalWindowGraphics(IWindow window, IGraphicsFactory graphics)
     {
+        _graphics = graphics;
         _window = window;
         _nsWindow = window.Native?.Cocoa
             ?? throw new PlatformNotSupportedException("The window does not expose a Cocoa NSWindow.");
@@ -111,7 +114,9 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
 
     public override void Initialize()
     {
-        Device = GraphicsDevice.CreateMetal(_device, _queue);
+        Device = _graphics is IGraphicsDeviceFactory gpu
+            ? gpu.CreateMetal(_device, _queue)
+            : new MetalPresenter(_graphics, _device, _queue);
         Device.ResourceCacheLimit = GraphicsDevice.DefaultResourceCacheLimit;
     }
 
