@@ -5,7 +5,6 @@ using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Miko.Core;
 using Miko.Platform;
-using Silk.NET.Windowing;
 
 namespace Miko.Windowing;
 
@@ -64,7 +63,7 @@ internal struct UiaVariant
 }
 
 [SupportedOSPlatform("windows")]
-internal sealed unsafe partial class WindowsAccessibility(IWindow window, MikoInteractionController controller,
+internal sealed unsafe partial class WindowsAccessibility(DesktopWindow window, MikoInteractionController controller,
     ILogger logger, nint hwnd) : DesktopAccessibility(window, controller, logger)
 {
     private static readonly ConcurrentDictionary<nint, WindowsAccessibility> Hosts = new();

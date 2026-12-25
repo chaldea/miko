@@ -1,7 +1,7 @@
 Miko uses third-party code and assets distributed under the licenses below. This file ships in
 every Miko NuGet package and in apps created from the Miko templates.
 
-Package dependencies resolved from NuGet (SkiaSharp, Svg.Skia, Silk.NET, Microsoft.Extensions.*,
+Package dependencies resolved from NuGet (SkiaSharp, Svg.Skia, Microsoft.Extensions.*,
 ...) carry their own license files and are not repeated here.
 
 ===============================================================================

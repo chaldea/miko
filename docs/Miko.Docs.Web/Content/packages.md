@@ -25,7 +25,7 @@ package that owns the window / surface / native input:
 
 | Package | Platform |
 | --- | --- |
-| `Miko.Windowing` | Desktop — Windows, Linux, macOS (Silk.NET). |
+| `Miko.Windowing` | Desktop — Windows (Win32), Linux (X11), macOS (AppKit). |
 | `Miko.Browser` | Browser — .NET WebAssembly, Canvas rendering and web native capabilities. |
 | `Miko.Android` | Android. |
 | `Miko.iOS` | iOS. |

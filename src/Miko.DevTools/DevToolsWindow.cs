@@ -10,11 +10,8 @@ using Miko.Graphics;
 using Miko.Hosting;
 using Miko.Layout;
 using Miko.Platform;
+using Miko.Windowing;
 using Miko.Windowing.Common;
-using Silk.NET.Input;
-using Silk.NET.Maths;
-using Silk.NET.Windowing;
-using SilkMouseButton = Silk.NET.Input.MouseButton;
 
 namespace Miko.DevTools;
 
@@ -37,8 +34,7 @@ internal class DevToolsWindow : ISilkEventLoopWindow
     private readonly EventDispatcher _eventDispatcher = new();
 
     // 事件循环线程持有：原生窗口、输入与线程编排。
-    private IWindow? _window;
-    private IInputContext? _inputContext;
+    private DesktopWindow? _window;
     private SilkWindowThreadRunner? _runner;
     private volatile bool _closeRequested;
 
@@ -116,24 +112,19 @@ internal class DevToolsWindow : ISilkEventLoopWindow
         // 还没轮到创建就已被关闭（快速连按 F12）：不必开出一个立刻消失的窗口。
         if (_closeRequested) return;
 
-        var options = WindowOptions.Default with
+        var options = new WindowOptions
         {
             Title = "Miko DevTools",
-            Size = new Vector2D<int>(_width, _height),
+            Size = new WindowPoint(_width, _height),
             // macOS 的 Metal 后端需要不带 GL 上下文的窗口。
             API = SilkWindowGraphics.WindowApi,
-            // GL 上下文由 runner 转交给渲染线程。
-            IsContextControlDisabled = true,
-            // 自行管理缓冲交换：空闲跳帧时我们**什么都不画**，若仍让 Silk 自动交换，
-            // 就会把未绘制的后备缓冲呈现出来，与绘制过的缓冲交替 → 画面闪烁。
-            // 只有真正画了一帧才呈现（见 RenderIteration）。
-            ShouldSwapAutomatically = false,
         };
 
-        var window = Window.Create(options);
+        var window = DesktopWindow.Create(options);
         _window = window;
         window.Load += OnLoad;
         window.Resize += OnResize;
+        window.Exposed += () => OnResize(window.Size);
 
         var runner = new SilkWindowThreadRunner(window, InitGraphics, RenderIteration, ShutdownGraphics)
         {
@@ -141,7 +132,6 @@ internal class DevToolsWindow : ISilkEventLoopWindow
             // 无视觉工作时不产帧，按此间隔让出 CPU 后重新检查（见 ISSUE-117），
             // 否则空转会持续占满一个核心（并连带影响同进程的主窗口）。
             IdleDelayMilliseconds = Math.Max(1, 1000 / Math.Max(1, _options.TargetFramesPerSecond)),
-            // Silk 的 Close() 会在调用线程上同步触发 Closing，因此关闭请求只在事件循环线程上执行。
             MainThreadIteration = () =>
             {
                 if (_closeRequested) window.Close();
@@ -162,10 +152,6 @@ internal class DevToolsWindow : ISilkEventLoopWindow
         }
         finally
         {
-            _inputContext?.Dispose();
-            _inputContext = null;
-            // Reset 对从未初始化的窗口是空操作（Create 中途失败时）。
-            _window?.Reset();
             _window?.Dispose();
             _window = null;
             _bridge.OnWindowClosed(this);
@@ -178,41 +164,11 @@ internal class DevToolsWindow : ISilkEventLoopWindow
         // Metal 后端要在主线程把图层挂到窗口视图上，因此后端在这里创建。
         _graphics = SilkWindowGraphics.Create(_window!, _engine.Graphics);
 
-        _inputContext = _window!.CreateInput();
-        foreach (var mouse in _inputContext.Mice)
-        {
-            mouse.MouseDown += OnMouseDown;
-            mouse.MouseUp += OnMouseUp;
-            mouse.MouseMove += OnMouseMove;
-            mouse.Scroll += OnMouseScroll;
-        }
-
-        foreach (var keyboard in _inputContext.Keyboards)
-        {
-            keyboard.KeyDown += OnKeyDown;
-        }
+        _window!.Input += _messages.Enqueue;
     }
 
-    private void OnResize(Vector2D<int> size)
+    private void OnResize(WindowPoint size)
         => _messages.Enqueue(SilkInputMessage.Resize(size.X, size.Y));
-
-    private void OnMouseDown(IMouse mouse, SilkMouseButton button)
-        => _messages.Enqueue(SilkInputMessage.Pointer(
-            SilkInputMessageKind.PointerDown, mouse.Position.X, mouse.Position.Y, SilkKeyMap.ToMikoButton(button)));
-
-    private void OnMouseUp(IMouse mouse, SilkMouseButton button)
-        => _messages.Enqueue(SilkInputMessage.Pointer(
-            SilkInputMessageKind.PointerUp, mouse.Position.X, mouse.Position.Y, SilkKeyMap.ToMikoButton(button)));
-
-    private void OnMouseMove(IMouse mouse, System.Numerics.Vector2 position)
-        => _messages.Enqueue(SilkInputMessage.Pointer(SilkInputMessageKind.PointerMove, position.X, position.Y));
-
-    private void OnMouseScroll(IMouse mouse, ScrollWheel scrollWheel)
-        => _messages.Enqueue(SilkInputMessage.Scroll(
-            mouse.Position.X, mouse.Position.Y, scrollWheel.X * -40f, scrollWheel.Y * -40f));
-
-    private void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
-        => _messages.Enqueue(SilkInputMessage.Keyboard(SilkInputMessageKind.KeyDown, SilkKeyMap.ToMikoKey(key)));
 
     // ---------------------------------------------------------------------
     // 渲染线程
@@ -304,7 +260,6 @@ internal class DevToolsWindow : ISilkEventLoopWindow
         canvas.Restore();
         surface.Flush();
 
-        // 我们接管了呈现（ShouldSwapAutomatically = false）：只有真正画了一帧才呈现。
         _graphics.Present();
         return true;
     }

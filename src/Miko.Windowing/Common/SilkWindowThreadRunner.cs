@@ -1,5 +1,4 @@
 using System.Runtime.ExceptionServices;
-using Silk.NET.Windowing;
 
 namespace Miko.Windowing.Common;
 
@@ -17,7 +16,7 @@ namespace Miko.Windowing.Common;
 /// </summary>
 public sealed class SilkWindowThreadRunner
 {
-    private readonly IWindow _window;
+    private readonly DesktopWindow _window;
     private readonly Action _initializeRenderThread;
     private readonly Func<bool> _renderIteration;
     private readonly Action _shutdownRenderThread;
@@ -27,7 +26,7 @@ public sealed class SilkWindowThreadRunner
     private ExceptionDispatchInfo? _renderFailure;
 
     public SilkWindowThreadRunner(
-        IWindow window,
+        DesktopWindow window,
         Action initializeRenderThread,
         Func<bool> renderIteration,
         Action shutdownRenderThread)

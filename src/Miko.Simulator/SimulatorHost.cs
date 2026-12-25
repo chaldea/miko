@@ -8,12 +8,9 @@ using Miko.Events;
 using Miko.Graphics;
 using Miko.Hosting;
 using Miko.Platform;
+using Miko.Windowing;
 using Miko.Windowing.Common;
-using Silk.NET.Core;
-using Silk.NET.Input;
-using Silk.NET.Maths;
-using Silk.NET.Windowing;
-using SilkMouseButton = Silk.NET.Input.MouseButton;
+using SilkInputMethod = Miko.Windowing.Common.SilkInputMethod;
 
 namespace Miko.Simulator;
 
@@ -30,7 +27,7 @@ namespace Miko.Simulator;
 /// </para>
 /// <para>
 /// 窗口呈现走 <see cref="SilkWindowGraphics"/>：macOS 上是 Metal，与被预览的 iOS 应用在真机上
-/// 使用同一条 Skia 渲染路径（ISSUE-147）；Windows/Linux 为 OpenGL。
+/// 使用同一条 Metal 呈现路径（ISSUE-147）；Windows/Linux 为 OpenGL。
 /// </para>
 /// </summary>
 public sealed class SimulatorHost : Native.ISimulatedDeviceSource
@@ -55,8 +52,7 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
     private readonly MikoEngine _panelEngine = new MikoEngineBuilder().Build();
     private readonly EventDispatcher _panelDispatcher = new();
 
-    private IWindow? _window;
-    private IInputContext? _inputContext;
+    private DesktopWindow? _window;
     private SilkWindowGraphics? _graphics;
     private GraphicsDevice? _gpu;
     private SilkWindowThreadRunner? _windowRunner;
@@ -99,8 +95,7 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
     private const long KeyRepeatIntervalMs = 33;
 
     // 触屏指针光标（半透明圆圈，模拟触摸交互）。
-    private ICursor? _touchCursor;
-    private IMouse? _primaryMouse;
+    private CursorImage? _touchCursor;
     private bool _isTouchCursorActive;
 
     private volatile bool _panelNeedsRebuild = true;
@@ -196,7 +191,7 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
                     _inputMethod.Commit(message.Text!);
                     break;
                 case SilkInputMessageKind.Resize:
-                    ApplyResize(new Vector2D<int>((int)message.X, (int)message.Y));
+                    ApplyResize(new WindowPoint((int)message.X, (int)message.Y));
                     break;
             }
         }
@@ -239,24 +234,18 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
         _windowWidth = deviceW + DeviceMargin * 2 + PanelWidth;
         _windowHeight = Math.Max(deviceH + DeviceMargin * 2, 480);
 
-        var options = WindowOptions.Default with
+        var options = new WindowOptions
         {
             Title = _options.Title ?? $"{_appContext.Options.Title} — Simulator",
-            Size = new Vector2D<int>(_windowWidth, _windowHeight),
+            Size = new WindowPoint(_windowWidth, _windowHeight),
             // macOS 的 Metal 后端需要不带 GL 上下文的窗口。
             API = SilkWindowGraphics.WindowApi,
-            IsContextControlDisabled = true,
-            // 手动交换缓冲：稳态空闲时（应用与面板均无视觉工作）整帧跳过绘制与交换，
-            // 避免每秒 60 次全量重绘造成的 GC 压力（ISSUE-096）。
-            ShouldSwapAutomatically = false,
         };
 
-        // 与桌面宿主相同：让 Silk.NET 找到随应用发布的 libglfw，并在 Linux 上让 GLFW 的错误可见。
-        Miko.Windowing.Common.SilkLibraryResolver.Install();
-        Miko.Windowing.Common.GlfwDiagnostics.Install();
-        _window = Window.Create(options);
+        _window = DesktopWindow.Create(options);
         _window.Load += OnLoad;
         _window.Resize += OnResize;
+        _window.Exposed += () => _needsPresent = true;
 
         _logger.LogInformation("Starting Miko simulator: {Title}", options.Title);
         _windowRunner = new SilkWindowThreadRunner(
@@ -269,11 +258,8 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
             BeforeEvents = _inputMethod.ApplyPendingState,
             AfterEvents = _inputMethod.ApplyPendingState,
         };
-        _windowRunner.Run();
-
-        _inputContext?.Dispose();
-        _window.Reset();
-        _window.Dispose();
+        try { _windowRunner.Run(); }
+        finally { _window.Dispose(); }
     }
 
     // 当前朝向下应用看到的逻辑视口尺寸。
@@ -299,25 +285,10 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
     {
         // Metal 后端要在主线程把图层挂到窗口视图上，因此后端在这里创建。
         _graphics = SilkWindowGraphics.Create(_window!, _appController.Engine.Graphics);
-        _inputMethod.SetWindowHandle(_window!.Native?.Win32?.Hwnd ?? IntPtr.Zero);
+        _inputMethod.SetWindowHandle(OperatingSystem.IsWindows() ? _window!.Handle : 0);
         _inputMethod.SetLogicalViewport(_windowWidth, _windowHeight);
 
-        _inputContext = _window!.CreateInput();
-        foreach (var mouse in _inputContext.Mice)
-        {
-            _primaryMouse ??= mouse;
-            mouse.MouseDown += OnMouseDown;
-            mouse.MouseUp += OnMouseUp;
-            mouse.MouseMove += OnMouseMove;
-            mouse.Scroll += OnMouseScroll;
-        }
-        foreach (var keyboard in _inputContext.Keyboards)
-        {
-            keyboard.KeyChar += OnKeyChar;
-            keyboard.KeyDown += OnKeyDown;
-            keyboard.KeyUp += OnKeyUp;
-        }
-
+        _window!.Input += OnInput;
         CreateTouchCursor();
     }
 
@@ -403,7 +374,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
     /// </summary>
     private void CreateTouchCursor()
     {
-        if (_inputContext == null || _inputContext.Mice.Count == 0) return;
 
         const int size = 32;           // 缩小位图尺寸
         const int radius = 12;         // 缩小圆半径
@@ -437,29 +407,16 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
             }
         }
 
-        try
-        {
-            var cursor = _primaryMouse!.Cursor;
-            // Silk.NET ICursor 通过 Image 属性设置自定义位图，配合 HotspotX/Y 指定热点。
-            cursor.Image = new RawImage(size, size, new Memory<byte>(pixels));
-            cursor.HotspotX = centerX;
-            cursor.HotspotY = centerY;
-            // 缓存一个标志，表示我们已设置好自定义图像，随后只需切换 Type 即可。
-            _touchCursor = cursor;
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to create touch cursor, falling back to default pointer");
-        }
+        _touchCursor = new CursorImage(size, size, pixels, centerX, centerY);
     }
 
-    private void OnResize(Vector2D<int> size)
+    private void OnResize(WindowPoint size)
     {
         _inputMethod.SetLogicalViewport(size.X, size.Y);
         _inputMessages.Enqueue(SilkInputMessage.Resize(size.X, size.Y));
     }
 
-    private void ApplyResize(Vector2D<int> size)
+    private void ApplyResize(WindowPoint size)
     {
         _windowWidth = size.X;
         _windowHeight = size.Y;
@@ -553,7 +510,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
 
         surface.Flush();
 
-        // 手动呈现（ShouldSwapAutomatically = false，见 Run 中窗口选项）。
         _graphics.Present();
         return true;
     }
@@ -725,16 +681,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
     private (float x, float y) ToPanelCoords(float x, float y)
         => (x - (_windowWidth - PanelWidth), y);
 
-    private void OnMouseDown(IMouse mouse, SilkMouseButton button)
-    {
-        float x = mouse.Position.X, y = mouse.Position.Y;
-        _inputMessages.Enqueue(SilkInputMessage.Pointer(
-            SilkInputMessageKind.PointerDown,
-            x,
-            y,
-            SilkKeyMap.ToMikoButton(button)));
-    }
-
     private void HandleMouseDown(float x, float y, Events.MouseButton button)
     {
         // 面板在上层，优先判断。面板区域的输入归面板，不穿透到设备层。
@@ -751,16 +697,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
             _appPointerActive = true;
             _appController.OnPointerDown(ax, ay, button, PointerType.Touch);
         }
-    }
-
-    private void OnMouseUp(IMouse mouse, SilkMouseButton button)
-    {
-        float x = mouse.Position.X, y = mouse.Position.Y;
-        _inputMessages.Enqueue(SilkInputMessage.Pointer(
-            SilkInputMessageKind.PointerUp,
-            x,
-            y,
-            SilkKeyMap.ToMikoButton(button)));
     }
 
     private void HandleMouseUp(float x, float y, Events.MouseButton button)
@@ -780,17 +716,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
         {
             HandlePanelMouseUp(x, y);
         }
-    }
-
-    private void OnMouseMove(IMouse mouse, System.Numerics.Vector2 position)
-    {
-        float x = position.X, y = position.Y;
-        bool inPanel = x >= Volatile.Read(ref _windowWidth) - PanelWidth;
-        bool inDevice = !inPanel && InDeviceOnWindowThread(x, y);
-
-        // 鼠标进入/离开设备画面时切换光标：在设备区显示触屏圆圈，在面板或空白区恢复默认箭头。
-        UpdateCursorForRegion(inDevice);
-        _inputMessages.Enqueue(SilkInputMessage.Pointer(SilkInputMessageKind.PointerMove, x, y));
     }
 
     private void HandleMouseMove(float x, float y)
@@ -821,32 +746,19 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
         }
     }
 
-    /// <summary>根据鼠标是否在设备画面区域切换光标样式。</summary>
-    private void UpdateCursorForRegion(bool inDeviceArea)
+    private void OnInput(SilkInputMessage message)
     {
-        if (_primaryMouse == null || _touchCursor == null) return;
-
-        if (inDeviceArea && !_isTouchCursorActive)
+        if (message.Kind == SilkInputMessageKind.PointerMove)
         {
-            // 进入设备区：切换为触屏光标（Type = Custom 使用之前设置的 Image）。
-            _primaryMouse.Cursor.Type = CursorType.Custom;
-            _isTouchCursorActive = true;
+            bool touch = message.X < Volatile.Read(ref _windowWidth) - PanelWidth
+                && InDeviceOnWindowThread(message.X, message.Y);
+            if (touch != _isTouchCursorActive)
+            {
+                _window!.SetCursor(default, touch ? _touchCursor : null);
+                _isTouchCursorActive = touch;
+            }
         }
-        else if (!inDeviceArea && _isTouchCursorActive)
-        {
-            // 离开设备区：恢复默认箭头。
-            _primaryMouse.Cursor.Type = CursorType.Standard;
-            _primaryMouse.Cursor.StandardCursor = StandardCursor.Default;
-            _isTouchCursorActive = false;
-        }
-    }
-
-    private void OnMouseScroll(IMouse mouse, ScrollWheel scrollWheel)
-    {
-        float x = mouse.Position.X, y = mouse.Position.Y;
-        float deltaY = scrollWheel.Y * -40f;
-        float deltaX = scrollWheel.X * -40f;
-        _inputMessages.Enqueue(SilkInputMessage.Scroll(x, y, deltaX, deltaY));
+        _inputMessages.Enqueue(message);
     }
 
     private void HandleMouseScroll(float x, float y, float deltaX, float deltaY)
@@ -864,20 +776,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
         }
     }
 
-    private void OnKeyChar(IKeyboard keyboard, char character)
-    {
-        // 文本输入仅转发给应用（面板无文本输入控件）。
-        _inputMessages.Enqueue(SilkInputMessage.TextInput(character.ToString()));
-    }
-
-    private void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
-    {
-        var mikoKey = SilkKeyMap.ToMikoKey(key);
-        if (mikoKey == MikoKey.Unknown) return;
-        var modifiers = SilkKeyMap.GetModifiers(keyboard);
-        _inputMessages.Enqueue(SilkInputMessage.Keyboard(SilkInputMessageKind.KeyDown, mikoKey, modifiers));
-    }
-
     private void HandleKeyDown(MikoKey mikoKey, MikoKeyModifiers modifiers)
     {
         _appController.OnKeyDown(mikoKey, modifiers);
@@ -889,14 +787,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
             _keyRepeatStarted = false;
             _keyHoldTimer.Restart();
         }
-    }
-
-    private void OnKeyUp(IKeyboard keyboard, Key key, int scancode)
-    {
-        var mikoKey = SilkKeyMap.ToMikoKey(key);
-        if (mikoKey == MikoKey.Unknown) return;
-        var modifiers = SilkKeyMap.GetModifiers(keyboard);
-        _inputMessages.Enqueue(SilkInputMessage.Keyboard(SilkInputMessageKind.KeyUp, mikoKey, modifiers));
     }
 
     private void HandleKeyUp(MikoKey mikoKey, MikoKeyModifiers modifiers)

@@ -82,7 +82,7 @@ miko/
 │   │   ├── Platform/           # MikoInput, MikoInteractionController (platform-agnostic)
 │   │   ├── Hosting/            # MikoAppBuilder, MikoAppContext, HotReloadService
 │   │   └── Utils/              # TreeTraversal, TextMeasurer, GeometryUtils
-│   ├── Miko.Windowing/         # Desktop host (Windows/Linux/macOS, Silk.NET)
+│   ├── Miko.Windowing/         # Desktop host (Windows/Linux/macOS)
 │   ├── Miko.Browser/           # Browser host (WebAssembly + Canvas)
 │   ├── Miko.Android/           # Android host
 │   ├── Miko.iOS/               # iOS host
@@ -102,8 +102,8 @@ The core `Miko` library contains only **platform abstractions**: normalized inpu
 cursor resolution, and event dispatch). Each platform implementation layer only owns the
 window / GL surface / native input and forwards normalized events to the controller:
 
-- **Miko.Windowing** — desktop (Windows / Linux / macOS), based on Silk.NET. Renders through
-  OpenGL on Windows / Linux and Metal on macOS, the same Skia backend as iOS.
+- **Miko.Windowing** — uses Win32, X11 and AppKit for windows and input. It presents through
+  OpenGL on Windows and Linux, and through Metal by default on macOS.
 - **Miko.Browser** — .NET WebAssembly and Skia render into a Canvas, with browser input and web native capabilities.
 - **Miko.Android** — `MikoSurfaceView` hosts rendering and maps touch to pointer events.
 - **Miko.iOS** — `MikoMetalView` hosts rendering on Metal and maps touch to pointer events.

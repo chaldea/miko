@@ -20,12 +20,6 @@
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
 
-  <!-- Silk.NET discovers the GLFW window and input backends at runtime. -->
-  <ItemGroup Condition="'$(PublishAot)' == 'true'">
-    <TrimmerRootAssembly Include="Silk.NET.Windowing.Glfw" />
-    <TrimmerRootAssembly Include="Silk.NET.Input.Glfw" />
-  </ItemGroup>
-
   <ItemGroup>
     <!--#if (useFull) -->
     <EmbeddedResource Include="Assets\**\*" />

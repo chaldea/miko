@@ -1,13 +1,12 @@
 using Microsoft.Extensions.Logging;
 using Miko.Core;
 using Miko.Platform;
-using Silk.NET.Windowing;
 
 namespace Miko.Windowing;
 
 /// <summary>The event thread owns the window. System queries may arrive on other threads.
 /// Keep geometry and actions separate from the controller's synchronized, lazy DOM snapshot.</summary>
-internal abstract class DesktopAccessibility(IWindow window, MikoInteractionController controller, ILogger logger) : IDisposable
+internal abstract class DesktopAccessibility(DesktopWindow window, MikoInteractionController controller, ILogger logger) : IDisposable
 {
     private int _dirty;
     private volatile bool _disposed;
@@ -20,15 +19,15 @@ internal abstract class DesktopAccessibility(IWindow window, MikoInteractionCont
     private volatile bool _queried;
     protected volatile bool HasFocus = true;
 
-    internal static DesktopAccessibility? Attach(IWindow window, MikoInteractionController controller, ILogger logger)
+    internal static DesktopAccessibility? Attach(DesktopWindow window, MikoInteractionController controller, ILogger logger)
     {
         DesktopAccessibility? host = null;
         try
         {
-            if (OperatingSystem.IsMacOS() && window.Native?.Cocoa is { } ns)
-                host = new MacAccessibility(window, controller, logger, ns);
-            else if (OperatingSystem.IsWindows() && window.Native?.Win32 is { } win)
-                host = new WindowsAccessibility(window, controller, logger, win.Hwnd);
+            if (OperatingSystem.IsMacOS() && window.Handle != 0)
+                host = new MacAccessibility(window, controller, logger, window.Handle);
+            else if (OperatingSystem.IsWindows() && window.Handle != 0)
+                host = new WindowsAccessibility(window, controller, logger, window.Handle);
             else if (OperatingSystem.IsLinux())
                 host = new LinuxAccessibility(window, controller, logger);
             if (host == null) return null;
@@ -50,13 +49,13 @@ internal abstract class DesktopAccessibility(IWindow window, MikoInteractionCont
 
     private void UpdateGeometry()
     {
-        var p = OperatingSystem.IsLinux() && window.Native?.Wayland != null ? default : window.Position;
+        var p = window.Position;
         var size = window.FramebufferSize;
         float scale = window.Size.X > 0 && size.X > 0 ? (float)size.X / window.Size.X : 1;
         _geometry = new(p.X, p.Y, size.X, size.Y, scale);
     }
 
-    private void Move(Silk.NET.Maths.Vector2D<int> _) { UpdateGeometry(); Invalidate(); }
+    private void Move(WindowPoint _) { UpdateGeometry(); Invalidate(); }
     private void Focus(bool focused) { HasFocus = focused; Invalidate(); }
     private void Invalidate() => Interlocked.Exchange(ref _dirty, 1);
 

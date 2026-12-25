@@ -12,11 +12,6 @@
 	     ComponentBase 上两条具体的 IL2072，折叠后看不出是哪里丢了组件属性。 -->
 	<TrimmerSingleWarn>false</TrimmerSingleWarn>
   </PropertyGroup>
-  
-  <ItemGroup>
-    <TrimmerRootAssembly Include="Silk.NET.Windowing.Glfw" />
-    <TrimmerRootAssembly Include="Silk.NET.Input.Glfw" />
-  </ItemGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\IonicDemo\IonicDemo.csproj" />

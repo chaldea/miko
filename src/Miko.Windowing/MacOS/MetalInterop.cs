@@ -25,7 +25,7 @@ internal static class MetalInterop
 
     /// <summary>
     /// 确保 QuartzCore 已加载，<c>CAMetalLayer</c> 才会注册进 Objective-C runtime。
-    /// GLFW 链接的是 Cocoa，并不保证 QuartzCore 的类已可用。
+    /// 加载 AppKit 并不保证 QuartzCore 的类已可用。
     /// </summary>
     internal static void LoadQuartzCore() => NativeLibrary.Load(QuartzCore);
 

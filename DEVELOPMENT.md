@@ -169,7 +169,7 @@ miko-v5/
 │       ├── TreeTraversal.cs           # DOM 树遍历
 │       ├── TextMeasurer.cs            # SkiaSharp 文本测量
 │       └── GeometryUtils.cs           # 几何计算
-├── src/Miko.Windowing/                # 桌面实现（Silk.NET）
+├── src/Miko.Windowing/                # 桌面实现（Win32、X11、AppKit）
 │   ├── SilkDesktopHost.cs             # 桌面宿主（窗口/输入/渲染循环）
 │   ├── Common/SilkWindowGraphics.cs   # 呈现后端：Windows/Linux 为 OpenGL，macOS 为 Metal
 │   ├── SilkKeyMap.cs                  # Silk ↔ Miko 键码映射
@@ -306,7 +306,7 @@ dotnet run --project tools/Miko.TemplateE2E -- --layouts blank,full --heads Brow
 - Microsoft.Extensions.* 9.0.0 — DI、日志、HTTP 客户端
 
 **平台实现：**
-- Silk.NET 2.22.0 — 桌面窗口；Windows/Linux 走 OpenGL，macOS 走 Metal（Miko.Windowing、Miko.Simulator）
+- 桌面窗口直接使用 Win32、X11 / XWayland 和 AppKit。Windows/Linux 走 OpenGL，macOS 默认走 Metal（Miko.Windowing、Miko.Simulator）
 - Android/iOS SDK — 移动平台原生 API
 
 **测试：**

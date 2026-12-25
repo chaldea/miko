@@ -18,7 +18,7 @@ dotnet publish MyApp.Desktop.csproj -c Release -r linux-x64
 ```
 
 Launch the executable in `bin/Release/net11.0/<RID>/publish/` to test the native build.
-Keep the native libraries in the same folder. End users do not need a .NET installation.
+Keep any assets and libraries supplied by optional packages with the executable. End users do not need a .NET installation.
 Use `dotnet run` for development with the managed runtime, hot reload and Debug tools.
 
 ### Managed publishing
@@ -74,7 +74,7 @@ MSI installs into Program Files, DEB and RPM install into `/opt/<MikoPackageId>`
 
 ### Windows
 
-The output is a `.exe` file plus supporting DLLs. Distribute the entire `publish/` folder or package it as a zip / installer.
+The desktop host uses Win32 and WGL. Install a GPU driver with OpenGL 3.3 or later. Distribute the entire `publish/` folder or package it as a zip / installer.
 
 Both templates include `app.ico` (the Miko icon at 16–256 pixels), embedded in the Windows executable through `<ApplicationIcon>app.ico</ApplicationIcon>`. Replace it to use your own application icon. The multiplatform template includes a copy in both the Desktop and Simulator projects.
 
@@ -83,24 +83,27 @@ Both templates include `app.ico` (the Miko icon at 16–256 pixels), embedded in
 The output is a native Mach-O executable. To assemble an `.app` bundle by hand:
 
 1. Create `MyApp.app/Contents/MacOS/` and `MyApp.app/Contents/Resources/`
-2. Copy the published executable and DLLs into `MacOS/`
+2. Copy the published executable and its assets into `MacOS/`
 3. Add an `Info.plist` in `Contents/` with `CFBundleExecutable` set to your executable name
 
 For distribution outside the App Store, you must sign and notarize the app with a Developer ID certificate.
 
 ### Linux
 
-The output is a native ELF executable. **Important:** the `SkiaSharp.NativeAssets.Linux` and `HarfBuzzSharp.NativeAssets.Linux` package dependencies ship `libSkiaSharp.so` and `libHarfBuzzSharp.so` (text shaping). The target system must have:
+The default desktop host uses X11 and GLX. A Wayland session needs XWayland.
+Install the system X11 and GL libraries, an OpenGL 3.3 or newer driver and libXcursor
+for custom or hidden pointers. For the glibc-based Linux RIDs, use a glibc distribution.
 
-- A working **OpenGL** driver (the desktop host renders with OpenGL on Windows and Linux, and with Metal on macOS)
-- glibc (the library is not compatible with musl-based distros like Alpine)
-
-`Miko.Windowing` depends on both packages, so the two libraries are included in the `linux-x64` publish output automatically. A host that does not go through `Miko.Windowing` (a headless renderer, a test project) has to reference them itself: the base `SkiaSharp` and `HarfBuzzSharp` packages carry only the Windows and macOS libraries, and a missing `libHarfBuzzSharp.so` only fails, with a `DllNotFoundException`, the first time text needs shaping.
+When testing over SSH, run in the logged-in desktop session with its `DISPLAY` and
+`XAUTHORITY`. Check that `xrandr --current` lists a connected output. For automated
+checks on a headless host, run under Xvfb with GLX and Mesa software rendering.
+Report virtual-display timings separately from hardware display measurements.
 
 ## Trimming and Native AOT
 
-The templates preserve the GLFW window and input backends that Silk.NET discovers at runtime.
-Silk.NET and its dependencies can still emit trimming and single-file warnings. Test the
+The default renderer and window host require no bundled windowing or graphics libraries.
+They call the operating system directly. The optional `Miko.Graphics.Skia` provider
+brings its own native dependencies. Test the
 published executable on every target platform, including navigation, input, and any code
 that loads types or assemblies dynamically.
 
@@ -121,7 +124,7 @@ builder.AddDevTools();
 #endif
 ```
 
-Release builds therefore contain neither `Miko.DevTools` nor its F12 inspector. (Silk.NET and its GLFW native library are still in the output: they are the desktop host itself, `Miko.Windowing`.)
+Release builds therefore contain neither `Miko.DevTools` nor its F12 inspector.
 
 The template code uses `//-:cnd:noEmit` markers around `#if DEBUG` so that `dotnet new` keeps the directive; in your own app a plain `#if DEBUG` is enough.
 

@@ -9,12 +9,12 @@
     <IsPackable>true</IsPackable>
     <PackageId>Miko.Windowing</PackageId>
     <Authors>Miko</Authors>
-    <Description>Desktop (Windows/Linux/macOS) windowing and input host for Miko, built on Silk.NET.</Description>
+    <Description>Desktop (Windows/Linux/macOS) windowing and input host for Miko, using Win32, X11 and AppKit.</Description>
     <!-- IntelliSense for package consumers. CS1591: not every public member is documented yet;
          CS1573/CS1574: param tags and crefs in existing comments still to clean up (Release-1.0.0 P1-B1). -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573;CS1574</NoWarn>
-    <PackageTags>miko;windowing;desktop;silk.net;skiasharp;ui</PackageTags>
+    <PackageTags>miko;windowing;desktop;ui</PackageTags>
     <PackageProjectUrl>https://github.com/chaldea/miko</PackageProjectUrl>
     <RepositoryUrl>https://github.com/chaldea/miko</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -46,9 +46,6 @@
     <PackageReference Include="Tmds.DBus.Protocol" Version="0.95.2" />
     <PackageReference Include="Vortice.MediaFoundation" Version="3.8.3" />
     <PackageReference Include="Vortice.Direct3D11" Version="3.8.3" />
-    <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
-    <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
-    <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
   </ItemGroup>
 
   <ItemGroup>

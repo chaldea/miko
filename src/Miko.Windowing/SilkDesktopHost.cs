@@ -9,16 +9,13 @@ using Miko.Hosting;
 using Miko.Native;
 using Miko.Platform;
 using Miko.Windowing.Common;
-using Silk.NET.Input;
-using Silk.NET.Maths;
-using Silk.NET.Windowing;
 
 namespace Miko.Windowing;
 
 /// <summary>
-/// 基于 Silk.NET 的桌面（Windows/Linux/macOS）宿主。
+/// 基于系统窗口 API 的桌面（Windows/Linux/macOS）宿主。
 /// <para>
-/// 线程模型：主线程只泵原生消息（<see cref="IView.DoEvents"/>），把输入/缩放事件**入队**；
+/// 线程模型：主线程只泵原生消息（<see cref="DesktopWindow.DoEvents"/>），把输入/缩放事件**入队**；
 /// 一个专用**渲染线程**持有 GPU 上下文，每帧排空队列、转发输入给
 /// <see cref="MikoInteractionController"/>，再渲染并呈现。
 /// </para>
@@ -28,7 +25,7 @@ namespace Miko.Windowing;
 /// </para>
 /// <para>
 /// 这样做的原因（见 ISSUE-059）：Windows 上拖动标题栏/缩放边框会进入模态 move/size 消息循环，
-/// 阻塞主线程的 <c>DoEvents</c> 直到松手。若渲染也在主线程（Silk 默认的 <c>Run()</c>），
+/// 阻塞主线程的 <c>DoEvents</c> 直到松手。若渲染也在主线程，
 /// 拖动期间画面会冻结、动画与视频卡住。把渲染移到独立线程后，主线程被模态循环卡住时渲染照常进行。
 /// </para>
 /// <para>
@@ -42,8 +39,7 @@ public sealed class SilkDesktopHost
     private readonly MikoInteractionController _controller;
     private readonly ILogger _logger;
 
-    private IWindow? _window;
-    private IInputContext? _inputContext;
+    private DesktopWindow? _window;
     private SilkWindowGraphics? _graphics;
     private GraphicsDevice? _device;
     private DesktopAccessibility? _accessibility;
@@ -60,10 +56,8 @@ public sealed class SilkDesktopHost
     private readonly ConcurrentQueue<SilkInputMessage> _messages = new();
 
     // 渲染线程 → 主线程的“最新光标”反向通道（只关心最新值，故用单字段而非队列）。
-    private volatile StandardCursor _pendingCursor = StandardCursor.Default;
-    private volatile bool _pendingCursorHidden;
-    private StandardCursor _appliedCursor = StandardCursor.Default;
-    private bool _appliedCursorHidden;
+    private volatile Cursor _pendingCursor;
+    private Cursor _appliedCursor;
 
     // 首帧（以及初始化/图形重建后的帧）必须呈现一次，即使引擎报告无待办工作——
     // 否则窗口在后端缓冲尚未绘制过时一直保持空白（ISSUE-096 空闲跳过逻辑的兜底）。
@@ -80,7 +74,6 @@ public sealed class SilkDesktopHost
     private const long KeyRepeatDelayMs = 500;
     private const long KeyRepeatIntervalMs = 33;
 
-    private IMouse? _primaryMouse;
     private readonly SilkInputMethod _inputMethod;
 
     public SilkDesktopHost(MikoAppContext context, ILogger<SilkDesktopHost>? logger = null)
@@ -100,27 +93,18 @@ public sealed class SilkDesktopHost
 
     public void Run()
     {
-        var options = WindowOptions.Default with
+        var options = new WindowOptions
         {
-            // UIA must subclass the HWND before it is shown for the first time.
-            IsVisible = !OperatingSystem.IsWindows(),
             Title = _context.Options.Title,
-            Size = new Vector2D<int>(_context.Options.Width, _context.Options.Height),
+            Size = new WindowPoint(_context.Options.Width, _context.Options.Height),
             // macOS 的 Metal 后端需要不带 GL 上下文的窗口。
             API = SilkWindowGraphics.WindowApi,
-            // 我们自行管理 GL 上下文与缓冲交换（上下文要转移到渲染线程）。
-            IsContextControlDisabled = true,
-            ShouldSwapAutomatically = false,
         };
 
-        // Silk.NET 在 Ubuntu 24.04+ 上找不到随应用发布的 libglfw（见 SilkLibraryResolver），
-        // 必须在首次加载 GLFW（下面两行都会）之前装上。
-        Common.SilkLibraryResolver.Install();
-        // Linux 上 GLFW 的错误默认被静默吞掉（见 GlfwDiagnostics）：先接上日志，启动失败才有原因可查。
-        Common.GlfwDiagnostics.Install(_logger);
-        _window = Window.Create(options);
+        _window = DesktopWindow.Create(options);
         _window.Load += OnLoad;
         _window.Resize += OnResize;
+        _window.Exposed += () => _needsPresent = true;
 
         // 把窗口交给 Native 能力层。服务容器早在 MikoAppBuilder.Build() 时就构建好了，
         // 那时窗口还不存在，因此桌面 Native 服务只能在这里拿到宿主（延迟注入）。
@@ -128,7 +112,6 @@ public sealed class SilkDesktopHost
 
         _logger.LogInformation("Starting Miko application: {Title}", _context.Options.Title);
 
-        // 不用 _window.Run()（它在单线程上泵消息+渲染）。改为手动：
         // 主线程 Initialize + 泵消息，渲染在独立线程。
         var runner = new SilkWindowThreadRunner(
             _window,
@@ -147,11 +130,11 @@ public sealed class SilkDesktopHost
             },
         };
         try { runner.Run(); }
-        finally { _accessibility?.Dispose(); }
-
-        _inputContext?.Dispose();
-        _window.Reset();
-        _window.Dispose();
+        finally
+        {
+            _accessibility?.Dispose();
+            _window.Dispose();
+        }
     }
 
     /// <summary>
@@ -163,25 +146,9 @@ public sealed class SilkDesktopHost
         // Metal 后端要在主线程把图层挂到窗口视图上，因此后端在这里创建。
         _graphics = SilkWindowGraphics.Create(_window!, _controller.Engine.Graphics);
 
-        _inputMethod.SetWindowHandle(_window!.Native?.Win32?.Hwnd ?? IntPtr.Zero);
+        _inputMethod.SetWindowHandle(OperatingSystem.IsWindows() ? _window!.Handle : 0);
         _accessibility = DesktopAccessibility.Attach(_window!, _controller, _logger);
-        if (OperatingSystem.IsWindows()) _window!.IsVisible = true;
-        _inputContext = _window!.CreateInput();
-        foreach (var mouse in _inputContext.Mice)
-        {
-            _primaryMouse ??= mouse;
-            mouse.MouseDown += OnMouseDown;
-            mouse.MouseUp += OnMouseUp;
-            mouse.MouseMove += OnMouseMove;
-            mouse.Scroll += OnMouseScroll;
-        }
-
-        foreach (var keyboard in _inputContext.Keyboards)
-        {
-            keyboard.KeyDown += OnKeyDown;
-            keyboard.KeyUp += OnKeyUp;
-            keyboard.KeyChar += OnKeyChar;
-        }
+        _window!.Input += OnInput;
     }
 
     // ---------------------------------------------------------------------
@@ -388,66 +355,26 @@ public sealed class SilkDesktopHost
     // 主线程：原生输入回调 → 入队
     // ---------------------------------------------------------------------
 
-    private void OnResize(Vector2D<int> size)
+    private void OnResize(WindowPoint size)
     {
         _inputMethod.SetLogicalViewport(size.X, size.Y);
         _messages.Enqueue(SilkInputMessage.Resize(size.X, size.Y));
     }
 
-    private void OnMouseDown(IMouse mouse, MouseButton button)
+    private void OnInput(SilkInputMessage message)
     {
-        _messages.Enqueue(SilkInputMessage.Pointer(SilkInputMessageKind.PointerDown, mouse.Position.X, mouse.Position.Y, SilkKeyMap.ToMikoButton(button)));
-    }
-
-    private void OnMouseUp(IMouse mouse, MouseButton button)
-    {
-        _messages.Enqueue(SilkInputMessage.Pointer(SilkInputMessageKind.PointerUp, mouse.Position.X, mouse.Position.Y, SilkKeyMap.ToMikoButton(button)));
-    }
-
-    private void OnMouseMove(IMouse mouse, System.Numerics.Vector2 position)
-    {
-        _primaryMouse = mouse;
-        _messages.Enqueue(SilkInputMessage.Pointer(SilkInputMessageKind.PointerMove, position.X, position.Y));
-    }
-
-    private void OnMouseScroll(IMouse mouse, ScrollWheel scrollWheel)
-    {
-        // Silk 滚轮单位换算为像素增量（保持原行为：每格 40px，方向反转）
-        float deltaY = scrollWheel.Y * -40f;
-        float deltaX = scrollWheel.X * -40f;
-        _messages.Enqueue(SilkInputMessage.Scroll(mouse.Position.X, mouse.Position.Y, deltaX, deltaY));
-    }
-
-    private void OnKeyDown(IKeyboard keyboard, Key key, int scancode)
-    {
-        var mikoKey = SilkKeyMap.ToMikoKey(key);
-        var mods = SilkKeyMap.GetModifiers(keyboard);
-        _messages.Enqueue(SilkInputMessage.Keyboard(SilkInputMessageKind.KeyDown, mikoKey, mods));
-
-        // 全局键消费判定原本在 OnKeyDown 返回值里——现已异步入队，无法在此得知是否被消费。
-        // 仍按可重复键启动重复定时；若该键被全局处理器消费，控制器的 RepeatKey 对其为 no-op。
-        if (MikoInteractionController.IsRepeatableKey(mikoKey))
+        _messages.Enqueue(message);
+        if (message.Kind == SilkInputMessageKind.KeyDown && MikoInteractionController.IsRepeatableKey(message.Key))
         {
-            _heldKey = mikoKey;
+            _heldKey = message.Key;
             _keyRepeatStarted = false;
             _keyHoldTimer.Restart();
         }
-    }
-
-    private void OnKeyUp(IKeyboard keyboard, Key key, int scancode)
-    {
-        var mikoKey = SilkKeyMap.ToMikoKey(key);
-        if (_heldKey == mikoKey)
+        else if (message.Kind == SilkInputMessageKind.KeyUp && message.Key == _heldKey)
         {
             _heldKey = null;
             _keyHoldTimer.Stop();
         }
-        _messages.Enqueue(SilkInputMessage.Keyboard(SilkInputMessageKind.KeyUp, mikoKey, SilkKeyMap.GetModifiers(keyboard)));
-    }
-
-    private void OnKeyChar(IKeyboard keyboard, char character)
-    {
-        _messages.Enqueue(SilkInputMessage.TextInput(character.ToString()));
     }
 
     /// <summary>主线程按节拍把 RepeatKey 入队（判定逻辑保持在窗口层）。</summary>
@@ -477,25 +404,13 @@ public sealed class SilkDesktopHost
     // ---------------------------------------------------------------------
 
     /// <summary>渲染线程触发（命中测试在渲染帧内）：只记录最新光标，由主线程应用。</summary>
-    private void OnCursorChanged(Cursor cursor)
-    {
-        _pendingCursorHidden = cursor == Cursor.None;
-        _pendingCursor = SilkKeyMap.ToStandardCursor(cursor);
-    }
+    private void OnCursorChanged(Cursor cursor) => _pendingCursor = cursor;
 
-    /// <summary>主线程：应用渲染线程请求的最新光标（GLFW 光标须在主线程设置）。</summary>
     private void ApplyPendingCursor()
     {
         var desired = _pendingCursor;
-        bool hidden = _pendingCursorHidden;
-        if ((desired == _appliedCursor && hidden == _appliedCursorHidden) || _primaryMouse == null) return;
+        if (desired == _appliedCursor) return;
+        _window!.SetCursor(desired);
         _appliedCursor = desired;
-        _appliedCursorHidden = hidden;
-        // cursor: none (an element that draws its own pointer, e.g. a remote desktop) hides the system cursor
-        // over the window; the next cursor brings it back.
-        _primaryMouse.Cursor.CursorMode = hidden ? CursorMode.Hidden : CursorMode.Normal;
-        _primaryMouse.Cursor.Type = CursorType.Standard;
-        _primaryMouse.Cursor.StandardCursor = desired;
     }
-
 }

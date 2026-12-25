@@ -33,15 +33,9 @@
     <ProjectReference Include="..\Miko\Miko.csproj" />
     <ProjectReference Include="..\Miko.Native\Miko.Native.csproj" />
     <!-- 模拟器跑在桌面上，App/Browser/Clipboard/Filesystem/Keyboard/Network 直接复用
-         Miko.Windowing 的真实桌面实现（含 Common/ 下的 Silk 窗口/输入共用逻辑），
+         Miko.Windowing 的真实桌面实现（含 Common/ 下的桌面窗口/输入共用逻辑），
          只对移动端专有能力做仿真。 -->
     <ProjectReference Include="..\Miko.Windowing\Miko.Windowing.csproj" />
-  </ItemGroup>
-
-  <ItemGroup>
-    <PackageReference Include="Silk.NET.Input" Version="2.23.0" />
-    <PackageReference Include="Silk.NET.Windowing" Version="2.23.0" />
-    <PackageReference Include="Silk.NET.OpenGL" Version="2.23.0" />
   </ItemGroup>
 
 </Project>

@@ -5,7 +5,7 @@ using Miko.Platform;
 namespace Miko.Windowing.Common;
 
 /// <summary>
-/// Silk input endpoint that positions Windows composition and candidate windows at the engine caret.
+/// Desktop input endpoint that positions Windows composition and candidate windows at the engine caret.
 /// </summary>
 public class SilkInputMethod : InputMethodBase
 {

@@ -1,11 +1,10 @@
 using Miko.Graphics;
 using Miko.Windowing.MacOS;
-using Silk.NET.Windowing;
 
 namespace Miko.Windowing.Common;
 
 /// <summary>
-/// 把引擎的 GPU 设备（<see cref="GraphicsDevice"/>）接到 Silk.NET 窗口上的呈现后端：Windows/Linux 用 OpenGL，
+/// 把引擎的 GPU 设备（<see cref="GraphicsDevice"/>）接到系统窗口上的呈现后端：Windows/Linux 用 OpenGL，
 /// macOS 用 Metal（与 iOS 宿主同一条 Metal 渲染路径，见 ISSUE-147）。桌面宿主与模拟器共用它，
 /// 自身不再直接接触 GL 或 Metal。
 ///
@@ -29,12 +28,12 @@ public abstract class SilkWindowGraphics : IDisposable
 
     /// <summary>
     /// 创建窗口时应请求的图形 API：Metal 后端需要一个不带 GL 上下文的窗口（<see cref="GraphicsAPI.None"/>），
-    /// 必须在 <c>Window.Create</c> 之前就确定。
+    /// 必须在 <c>DesktopWindow.Create</c> 之前就确定。
     /// </summary>
     public static GraphicsAPI WindowApi => s_useMetal.Value ? GraphicsAPI.None : GraphicsAPI.Default;
 
     /// <summary>为已初始化的窗口创建呈现后端。在窗口线程的 <c>Load</c> 回调中调用。</summary>
-    public static SilkWindowGraphics Create(IWindow window, IGraphicsFactory graphics)
+    public static SilkWindowGraphics Create(DesktopWindow window, IGraphicsFactory graphics)
     {
         ArgumentNullException.ThrowIfNull(window);
         if (s_useMetal.Value && OperatingSystem.IsMacOS())

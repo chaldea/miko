@@ -3,13 +3,12 @@ using System.Runtime.Versioning;
 using Microsoft.Extensions.Logging;
 using Miko.Core;
 using Miko.Platform;
-using Silk.NET.Windowing;
 using static Miko.Windowing.MacOS.ObjC;
 
 namespace Miko.Windowing;
 
 [SupportedOSPlatform("macos")]
-internal sealed unsafe class MacAccessibility(IWindow window, MikoInteractionController controller,
+internal sealed unsafe class MacAccessibility(DesktopWindow window, MikoInteractionController controller,
     ILogger logger, nint nsWindow) : DesktopAccessibility(window, controller, logger)
 {
     private const string Runtime = "/usr/lib/libobjc.dylib";
@@ -28,7 +27,7 @@ internal sealed unsafe class MacAccessibility(IWindow window, MikoInteractionCon
     private static extern void NSAccessibilityPostNotification(nint obj, nint notification);
 
     // AppKit invokes these callbacks on the main thread. Change only this view's class,
-    // preserving GLFW's input and drawing implementation and the original class on detach.
+    // preserving the window’s input and drawing implementation and the original class on detach.
     private static readonly Dictionary<nint, MacAccessibility> Views = [];
     private static readonly Dictionary<nint, (MacAccessibility Host, int Id)> Targets = [];
     private readonly Dictionary<int, nint> _elements = [];
