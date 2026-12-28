@@ -87,7 +87,7 @@ The templates target .NET 11. Install the workloads for the projects you build.
 | Simulator | Device preview on Windows, macOS, Linux | Default | .NET 11 SDK |
 | Android | Android | Default | `dotnet workload install android` and Android SDK |
 | iOS | iPhone and iPad | Default | macOS, Xcode and `dotnet workload install ios` |
-| Browser | Modern browser with WebAssembly and Canvas 2D | `--browser` | `dotnet workload install wasm-tools` |
+| Browser | WebAssembly and WebGL 2 or Canvas 2D | `--browser` | `dotnet workload install wasm-tools` |
 | HarmonyOS | HarmonyOS API 15+ | `--harmonyos` | HarmonyOS CLI and Native SDK, JDK and `ohos workload install` |
 
 ## Getting started
@@ -168,7 +168,7 @@ app.RunDesktop();
 
 #### Browser template
 
-Install `wasm-tools` to link SkiaSharp and HarfBuzz into the WebAssembly runtime. Pass `--browser` when creating the app.
+Install `wasm-tools` and pass `--browser` when creating the app. The built-in C# renderer uses WebGL 2 when available and falls back to Canvas 2D.
 
 ```bash
 dotnet workload install wasm-tools

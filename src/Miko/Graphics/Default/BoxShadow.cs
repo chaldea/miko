@@ -44,11 +44,12 @@ internal sealed partial class RasterCanvas
         var key = new ShadowKey(Local(state.Matrix.MapRect(box)), Local(device), state.Matrix.ScaleX, state.Matrix.ScaleY,
             tl, tr, br, bl, spread, sigma, color);
         if (gpu != null) return DrawGpuShadow(key, tile, visible);
-        if (!(tile.Width * tile.Height <= 1024 * 1024)) return false;
+        if (!(tile.Width <= 16384 && tile.Height <= 16384)) return false;
         var cache = shadows ??= new();
         if (!cache.Tiles.TryGetValue(key, out var hit))
         {
             hit = RenderShadow(key, (int)tile.Width, (int)tile.Height);
+            if (hit == null) return false;
             int bytes = hit.Pixels.Length * sizeof(uint) + hit.Spans.Length * 16;
             if (cache.Bytes + bytes > 8 * 1024 * 1024 || cache.Tiles.Count >= 128)
             {
@@ -87,24 +88,24 @@ internal sealed partial class RasterCanvas
     // straight part of an edge. Keep the corners plus the full blur support
     // on both sides, then stretch only the uniform middle texel. A large
     // card can use the same bounded GPU path as a small button.
+    private static (int start, int extra) CollapseShadow(float a, float b, float c, float d,
+        float radius, float spreadRadius, float reach)
+    {
+        int start = (int)MathF.Ceiling(Math.Max(a + radius, c + spreadRadius + reach));
+        int end = (int)MathF.Floor(Math.Min(b - radius, d - spreadRadius - reach));
+        return end - start > 8 ? (start, end - start - 1) : default;
+    }
+
     private bool DrawGpuShadow(ShadowKey key, RasterRect tile, RasterRect visible)
     {
-        static (int start, int extra) Collapse(float a, float b, float c, float d,
-            float radius, float spreadRadius, float reach)
-        {
-            int start = (int)MathF.Ceiling(Math.Max(a + radius, c + spreadRadius + reach));
-            int end = (int)MathF.Floor(Math.Min(b - radius, d - spreadRadius - reach));
-            return end - start > 8 ? (start, end - start - 1) : default;
-        }
-
         float corner = Math.Max(Math.Max(key.TopLeft, key.TopRight), Math.Max(key.BottomLeft, key.BottomRight));
         float spread = Math.Max(0, corner + key.Spread);
         float reach = 3 * key.Sigma + 1; // bilinear blur taps also touch the neighbouring pixel
         var box = key.Box;
         var shadow = key.Shadow;
-        var (x, extraX) = Collapse(box.Left, box.Right, shadow.Left, shadow.Right,
+        var (x, extraX) = CollapseShadow(box.Left, box.Right, shadow.Left, shadow.Right,
             corner * key.ScaleX, spread * key.ScaleX, reach);
-        var (y, extraY) = Collapse(box.Top, box.Bottom, shadow.Top, shadow.Bottom,
+        var (y, extraY) = CollapseShadow(box.Top, box.Bottom, shadow.Top, shadow.Bottom,
             corner * key.ScaleY, spread * key.ScaleY, reach);
         if (!(tile.Width * tile.Height <= 1024 * 1024) && extraX == 0 && extraY == 0) return false;
         int width = (int)tile.Width - extraX, height = (int)tile.Height - extraY;
@@ -176,30 +177,23 @@ internal sealed partial class RasterCanvas
             canvas.DrawPath(shadow, new() { MaskFilter = new(key.Sigma), Color = key.Color });
     }
 
-    private static ShadowTile RenderShadow(ShadowKey key, int width, int height)
+    private static ShadowTile? RenderShadow(ShadowKey key, int width, int height)
     {
-        // Three box passes reach at most 3 * radius pixels horizontally.
-        // In a rectangular header every column farther from both edges has
-        // identical coverage, including the difference clip of the source.
-        // Preserve both fractional edges and blur just one interior column.
-        int center = 0, extra = 0;
-        if (width >= 128 && key.TopLeft == 0 && key.TopRight == 0 &&
-            key.BottomLeft == 0 && key.BottomRight == 0 && key.Spread <= 0)
+        // Three box passes reach at most 3 * radius pixels horizontally. Apply
+        // the cache limit to the compact tile so high-DPI rounded panels can
+        // replay their shadow without blurring the full panel on every scroll.
+        float corner = Math.Max(Math.Max(key.TopLeft, key.TopRight), Math.Max(key.BottomLeft, key.BottomRight));
+        var (center, extra) = CollapseShadow(key.Box.Left, key.Box.Right, key.Shadow.Left, key.Shadow.Right,
+            corner * key.ScaleX, Math.Max(0, corner + key.Spread) * key.ScaleX, 3 * MathF.Round(key.Sigma));
+        width -= extra;
+        if (width <= 0 || height <= 0 || (long)width * height > 1024 * 1024) return null;
+        if (extra != 0)
         {
-            float reach = 3 * MathF.Round(key.Sigma);
-            float start = MathF.Ceiling(Math.Max(key.Box.Left, key.Shadow.Left + reach));
-            float end = MathF.Floor(Math.Min(key.Box.Right, key.Shadow.Right - reach));
-            if (end - start >= 64)
+            key = key with
             {
-                center = (int)start;
-                extra = (int)(end - start) - 1;
-                width -= extra;
-                key = key with
-                {
-                    Box = key.Box with { Right = key.Box.Right - extra },
-                    Shadow = key.Shadow with { Right = key.Shadow.Right - extra }
-                };
-            }
+                Box = key.Box with { Right = key.Box.Right - extra },
+                Shadow = key.Shadow with { Right = key.Shadow.Right - extra }
+            };
         }
 
         using var bitmap = new RasterBitmap(width, height);

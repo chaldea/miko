@@ -8,6 +8,31 @@ namespace Miko.Engine.Tests;
 public class RasterTests
 {
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ReadPixelsPreservesOpaqueAndTranslucentRowsAndPadding(bool bgra)
+    {
+        using var bitmap = new RasterBitmap(37, 2);
+        Array.Fill(bitmap.Pixels, new RasterColor(21, 48, 170).Packed);
+        bitmap.Pixels[38] = new RasterColor(120, 64, 48, 127).Packed;
+        bitmap.Pixels[^1] = 0;
+        int stride = bitmap.Width * 4 + 3;
+        var bytes = new byte[stride * 2];
+        Array.Fill(bytes, (byte)0x77);
+        bitmap.Read(bytes, bgra, stride);
+        for (int y = 0; y < 2; y++)
+        {
+            for (int x = 0; x < bitmap.Width; x++)
+            {
+                var pixel = bitmap.GetPixel(x, y);
+                var expected = new[] { bgra ? pixel.Blue : pixel.Red, pixel.Green, bgra ? pixel.Red : pixel.Blue, pixel.Alpha };
+                Assert.Equal(expected, bytes.AsSpan(y * stride + x * 4, 4).ToArray());
+            }
+            Assert.Equal(new byte[] { 0x77, 0x77, 0x77 }, bytes.AsSpan((y + 1) * stride - 3, 3).ToArray());
+        }
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void DisplayInitializationDefersOnlyTheFirstPaint(bool defer)
@@ -523,6 +548,31 @@ public class RasterTests
             }
         }
         Assert.Equal(expected.Pixels, actual.Pixels);
+    }
+
+    [Fact]
+    public void HighDpiPreviewShadowCachesTheRoundedEdgesAndMatchesFullBlur()
+    {
+        using var actual = new RasterBitmap(960, 1500);
+        using var expected = new RasterBitmap(960, 1500);
+        var color = new RasterColor(38, 43, 64, 51);
+        using (var canvas = new RasterCanvas(actual))
+        {
+            canvas.Scale(2);
+            Assert.True(canvas.TryDrawBoxShadow(RasterRect.Create(60, 60, 360, 620),
+                RasterRect.Create(60, 74, 360, 620), 28, 28, 28, 28, 0, color, 17));
+        }
+
+        // The cache constructs curves in device pixels. Use the same tessellation
+        // for the full-size reference so only the stretched middle differs.
+        using var reference = new RasterCanvas(expected);
+        using var source = new RasterRoundRect(RasterRect.Create(120, 120, 720, 1240), 56);
+        using var path = new RasterPath();
+        path.AddRoundRect(source);
+        reference.ClipPath(path, RasterClipOperation.Difference, true);
+        using var paint = new RasterPaint { Color = color, MaskFilter = new(34) };
+        reference.DrawRoundRect(RasterRect.Create(120, 148, 720, 1240), 56, 56, paint);
+        Assert.True(expected.Pixels.AsSpan().SequenceEqual(actual.Pixels));
     }
 
     [Fact]

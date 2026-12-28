@@ -21,6 +21,8 @@
     <PropertyGroup>
       <_DemoPublishDir>$([System.IO.Path]::GetFullPath('$(IntermediateOutputPath)demo-publish/', '$(MSBuildProjectDirectory)'))</_DemoPublishDir>
     </PropertyGroup>
+    <!-- Switching between Skia, managed and AOT changes the fingerprinted runtime files. -->
+    <RemoveDir Directories="$(_DemoPublishDir)wwwroot" />
     <MSBuild Projects="../Miko.Docs.Demo.Browser/Miko.Docs.Demo.Browser.csproj"
              Targets="Publish"
              RemoveProperties="PublishUrl;RuntimeIdentifier;SelfContained;MikoDocsOutputDirectory"

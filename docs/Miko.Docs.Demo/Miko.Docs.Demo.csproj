@@ -15,6 +15,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Condition="'$(MikoBackend)' == 'Skia'" Include="../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
     <EmbeddedResource Include="Assets\**\*" />
     <ProjectReference Include="..\..\src\Miko.Ionic\Miko.Ionic.csproj" />
     <ProjectReference Include="..\..\src\Miko.Charts\Miko.Charts.csproj" />

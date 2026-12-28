@@ -43,6 +43,7 @@
     <InternalsVisibleTo Include="Miko.Graphics.Skia" />
     <InternalsVisibleTo Include="Miko.iOS" />
     <InternalsVisibleTo Include="Miko.Android" />
+    <InternalsVisibleTo Include="Miko.Browser" />
     <InternalsVisibleTo Include="Miko.HarmonyOS" />
     <InternalsVisibleTo Include="Miko.Windowing" />
     <InternalsVisibleTo Include="Miko.Engine.Tests" />

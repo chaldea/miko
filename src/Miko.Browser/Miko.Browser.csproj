@@ -12,7 +12,7 @@
     <Description>Browser WebAssembly host for Miko: Canvas rendering, browser input, and supported native capabilities.</Description>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573;CS1574</NoWarn>
-    <PackageTags>miko;browser;webassembly;wasm;skiasharp;ui</PackageTags>
+    <PackageTags>miko;browser;webassembly;wasm;webgl;ui</PackageTags>
     <PackageProjectUrl>https://github.com/chaldea/miko</PackageProjectUrl>
     <RepositoryUrl>https://github.com/chaldea/miko</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -25,6 +25,7 @@
   <ItemGroup>
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
     <InternalsVisibleTo Include="Miko.Browser.Tests" />
+    <Compile Include="../PlatformGraphics/GpuShader.cs" Link="Graphics/GpuShader.cs" />
   </ItemGroup>
 
   <ItemGroup>

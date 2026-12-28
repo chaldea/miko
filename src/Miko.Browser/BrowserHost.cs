@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Miko.Common;
 using Miko.Events;
 using Miko.Graphics;
+using Miko.Graphics.Default;
 using Miko.Hosting;
 using Miko.Browser.Native;
 using Miko.Platform;
@@ -41,6 +42,7 @@ internal sealed class BrowserHost
     private readonly BrowserInputMethod _inputMethod = new();
     private readonly string _canvasId;
 
+    private WebGlDevice? _webGl;
     private RenderSurface? _surface;
     private byte[]? _pixels;
     private int _pixelWidth;
@@ -79,7 +81,6 @@ internal sealed class BrowserHost
         if (_context.Services.GetService<PlatformInfo>() is { } platform)
             platform.Platform = HostPlatform.Browser;
 
-        _controller.Engine.GraphicsDevice = GraphicsDevice.Software;
         _controller.AttachInputMethod(_inputMethod);
         _controller.CursorChanged += cursor => BrowserInterop.SetCursor(cursor switch
         {
@@ -94,7 +95,9 @@ internal sealed class BrowserHost
         });
         if (_dispatcher != null) _dispatcher.Posted += BrowserInterop.RequestFrame;
 
-        BrowserInterop.Initialize(_canvasId, _context.Options.Title);
+        if (BrowserInterop.Initialize(_canvasId, _context.Options.Title, _controller.Engine.Graphics is DefaultGraphicsFactory))
+            _webGl = new WebGlDevice();
+        _controller.Engine.GraphicsDevice = _webGl ?? GraphicsDevice.Software;
         if (_navigation != null)
         {
             var path = BrowserNativeInterop.GetLocationPath();
@@ -132,6 +135,18 @@ internal sealed class BrowserHost
         Changed();
     }
 
+    internal void RestoreWebGl()
+    {
+        // Handles from a lost context are invalid even when the canvas size did not change.
+        if (_webGl == null) return;
+        _webGl.Abandon();
+        _surface?.Dispose();
+        _surface = null;
+        _controller.Engine.GraphicsDevice = _webGl = new WebGlDevice();
+        _controller.Engine.RequestRepaint();
+        BrowserInterop.RequestFrame();
+    }
+
     internal void RenderFrame(double timestamp, double width, double height, double scale)
     {
         if (width <= 0 || height <= 0 || scale <= 0) return;
@@ -143,7 +158,7 @@ internal sealed class BrowserHost
         if (!_initialized)
         {
             _context.RegisterFonts();
-            _controller.Initialize(surface.Context, (float)width, (float)height);
+            _controller.InitializeForRenderFrame(surface.Context, (float)width, (float)height, _scale);
             _controller.RunPostInitHooks();
             _initialized = true;
             _lastTimestamp = timestamp;
@@ -159,9 +174,18 @@ internal sealed class BrowserHost
             _controller.Engine.Render(canvas);
             canvas.Restore();
         });
-        surface.Flush();
-        surface.ReadRgba8888(_pixels!);
-        BrowserInterop.Present(_pixels!, _pixelWidth, _pixelHeight);
+        if (surface is GpuSurface gpu)
+        {
+            var texture = gpu.Texture;
+            gpu.Flush();
+            WebGlDevice.Present((int)texture.Handle);
+        }
+        else
+        {
+            surface.Flush();
+            surface.ReadRgba8888(_pixels!);
+            BrowserInterop.Present(_pixels!, _pixelWidth, _pixelHeight);
+        }
         _needsPresent = false;
 
         if (_controller.HasPendingWork) BrowserInterop.RequestFrame();
@@ -177,17 +201,17 @@ internal sealed class BrowserHost
         _pixelWidth = pixelWidth;
         _pixelHeight = pixelHeight;
         _scale = scale;
-        _pixels = new byte[checked(pixelWidth * pixelHeight * 4)];
-        _surface = _controller.Engine.Graphics.CreateSurface(pixelWidth, pixelHeight)
-            ?? throw new InvalidOperationException($"Could not create a {pixelWidth}×{pixelHeight} browser surface.");
+        _pixels = _webGl == null ? new byte[checked(pixelWidth * pixelHeight * 4)] : null;
+        _surface = _webGl == null
+            ? _controller.Engine.Graphics.CreateSurface(pixelWidth, pixelHeight)
+            : _webGl.CreateSurface(pixelWidth, pixelHeight);
         _needsPresent = true;
     }
 
     private void Changed()
     {
         // Input often changes nothing visual (an irrelevant hover, a key with no focused editor).
-        // RenderFrame checks HasPendingWork before doing a full paint and RGBA readback; forcing
-        // _needsPresent here turned every pointer event into a full-canvas copy (feat-browser).
+        // RenderFrame checks HasPendingWork before drawing and presenting a new frame.
         BrowserInterop.RequestFrame();
     }
 
@@ -324,6 +348,7 @@ internal sealed class BrowserHost
 [SupportedOSPlatform("browser")]
 public static partial class BrowserCallbacks
 {
+    [JSExport] public static void RestoreWebGl() => BrowserHost.Current.RestoreWebGl();
     [JSExport] public static void RenderFrame(double timestamp, double width, double height, double scale)
         => BrowserHost.Current.RenderFrame(timestamp, width, height, scale);
     [JSExport] public static void PointerDown(double x, double y, int button, int pointerType, int pointerId)

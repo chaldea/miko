@@ -157,8 +157,14 @@ internal abstract class GpuDevice : GraphicsDevice, INv12Composer
             var point = Vector2.Transform(unit, transform);
             var tex = Vector2.Transform(unit, uv);
             var m = mask.Handle == 0 ? default : (point - maskOrigin) / new Vector2(mask.Width, mask.Height);
-            vertices[count + (i == 3 ? 5 : i)] = new(new(2 * point.X / target.Width - 1, 2 * point.Y / target.Height - 1,
-                tex.X, tex.Y), tint, bounds, args, new(m, point.X, point.Y), new(extent, 0, 0));
+            // Keep UV lanes independent of the position. The .NET 11 Wasm trace compiler
+            // can splat X into Z/W when inlining the four-float Vector4 constructor here.
+            var positionUv = new Vector4
+            {
+                X = 2 * point.X / target.Width - 1, Y = 2 * point.Y / target.Height - 1,
+                Z = tex.X, W = tex.Y
+            };
+            vertices[count + (i == 3 ? 5 : i)] = new(positionUv, tint, bounds, args, new(m, point.X, point.Y), new(extent, 0, 0));
         }
         vertices[count + 3] = vertices[count + 2];
         vertices[count + 4] = vertices[count + 1];

@@ -12,7 +12,7 @@ official templates.
   - **Linux** — glibc-based distros (Ubuntu, Debian, Fedora, etc.). Desktop apps require a working OpenGL driver; `libSkiaSharp.so` and `libHarfBuzzSharp.so` are shipped via `SkiaSharp.NativeAssets.Linux` and `HarfBuzzSharp.NativeAssets.Linux`.
   - **Android** — API 26 (Android 8.0) or later, targeting API 36
   - **iOS** — iOS 15.0 or later
-  - **Browser** — a modern browser with WebAssembly and Canvas 2D support
+  - **Browser** — a modern browser with WebAssembly and either WebGL 2 or Canvas 2D support
   - **HarmonyOS** — API 15 or later
 
 Android and iOS builds require their corresponding .NET workloads. Optional Browser and

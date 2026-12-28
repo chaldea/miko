@@ -171,54 +171,15 @@ internal sealed partial class GlPresentation(IGraphicsFactory graphics, Func<str
         }
         """;
 
-    // Keep the common fill, atlas and texture draws independent of the
-    // multi-tap blur loop and YUV samplers on mobile fragment processors.
-    private const string BasicFragment = """
-        vec4 c = tint;
-        if (args.x > 1.5) c *= texture(source,uv).r;
-        else if (args.x > 0.5) c *= texture(source,uv);
-        if (args.w > 0.5) c *= texture(maskTex,maskUv.xy).r;
-        """;
-
     private uint Link(bool external, bool basic)
     {
         var version = Marshal.PtrToStringAnsi(Proc<GetString>("glGetString")(0x1F02));
         bool es = version?.Contains("OpenGL ES") == true;
-        string header = es ? "#version 300 es\n" : "#version 330 core\n";
-        string precision = es ? "precision highp float;\nprecision highp sampler2D;\n" : "";
         uint vertex = 0, fragment = 0, id = 0;
         try
         {
-            vertex = Compile(0x8B31, external ? ExternalVertex : header + precision + """
-                layout(location=0) in vec4 pos;
-                layout(location=1) in vec4 color;
-                layout(location=2) in vec4 bounds;
-                layout(location=3) in vec4 paramsIn;
-                layout(location=4) in vec4 maskIn;
-                layout(location=5) in vec4 sizeIn;
-                out vec2 uv;
-                out vec4 tint, rect, args, maskUv, extent;
-                void main() {
-                    gl_Position = vec4(pos.xy,0.0,1.0);
-                    uv = pos.zw; tint = color; rect = bounds;
-                    args = paramsIn; maskUv = maskIn; extent = sizeIn;
-                }
-                """);
-            fragment = Compile(0x8B30, external ? ExternalFragment : header + precision + """
-                uniform sampler2D source, maskTex, chroma;
-                uniform vec4 rows[5];
-                in vec2 uv;
-                in vec4 tint, rect, args, maskUv, extent;
-                out vec4 outputColor;
-                #define float2 vec2
-                #define float4 vec4
-                #define SAMPLE(p) texture(source,p)
-                #define MASK(p) texture(maskTex,p)
-                #define CHROMA(p) texture(chroma,p)
-                void main() {
-                    if (any(lessThan(maskUv.zw,rect.xy)) || any(greaterThanEqual(maskUv.zw,rect.zw))) discard;
-
-                """ + (basic ? BasicFragment : GpuShader.Fragment) + "\noutputColor = c; }");
+            vertex = Compile(0x8B31, external ? ExternalVertex : GpuShader.GlVertex(es));
+            fragment = Compile(0x8B30, external ? ExternalFragment : GpuShader.GlFragment(es, basic));
             id = Proc<CreateProgram>("glCreateProgram")();
             Proc<Bind>("glAttachShader")(id, vertex);
             Proc<Bind>("glAttachShader")(id, fragment);

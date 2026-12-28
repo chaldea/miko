@@ -83,7 +83,6 @@ public sealed class IsolatedDemoPreview : ComponentBase
             DemoRegion.Console => App.CreateRegionContext<DemoConsolePanel>(State, Platform, 1200, 142),
             _ => App.CreatePreviewContext(State, Platform, NetworkVideo),
         };
-        _preview.Controller.Engine.GraphicsDevice = OuterEngine.GraphicsDevice;
         _preview.Controller.AttachInputMethod(_canvas.InputMethod);
         if (Region == DemoRegion.Component)
             _navigation = _preview.Services.GetRequiredService<NavigationManager>();
@@ -178,17 +177,22 @@ public sealed class IsolatedDemoPreview : ComponentBase
         if (_preview is null) return;
         var pixelWidth = Math.Max(1, (int)MathF.Round(_viewportWidth * scale));
         var pixelHeight = Math.Max(1, (int)MathF.Round(_viewportHeight * scale));
-        if (_surface is not null && _surface.Width == pixelWidth && _surface.Height == pixelHeight && _scale == scale) return;
+        var device = OuterEngine.GraphicsDevice;
+        if (_surface is not null && _surface.Width == pixelWidth && _surface.Height == pixelHeight && _scale == scale &&
+            _preview.Engine.GraphicsDevice == device) return;
 
         _image?.Dispose();
         _image = null;
         _surface?.Dispose();
         _scale = scale;
-        _surface = Graphics.CreateSurface(pixelWidth, pixelHeight);
+        _preview.Engine.GraphicsDevice = device;
+        _surface = device is { Backend: not GraphicsBackend.Software }
+            ? device.CreateSurface(pixelWidth, pixelHeight) ?? Graphics.CreateSurface(pixelWidth, pixelHeight)
+            : Graphics.CreateSurface(pixelWidth, pixelHeight);
         if (!_initialized)
         {
             SyncNavigation();
-            _preview.Controller.Initialize(_surface.Context, _viewportWidth, _viewportHeight);
+            _preview.Controller.InitializeForRenderFrame(_surface.Context, _viewportWidth, _viewportHeight, scale);
             _preview.Controller.RunPostInitHooks();
             _initialized = true;
         }

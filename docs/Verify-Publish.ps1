@@ -9,6 +9,12 @@ if ($info.base -ne $BasePath) { throw "Expected base '$BasePath', got '$($info.b
 foreach ($file in @('index.html', '404.html', 'logo.svg', 'favicon.ico', 'apple-touch-icon.png', 'assets/miko.js', 'assets/highlight.js', 'assets/search-index.json', 'demo/index.html', 'demo/logo.svg', 'demo/favicon.ico', 'demo/apple-touch-icon.png', 'demo/_content/Miko.Browser/miko-browser.js', 'demo/_framework/dotnet.js', '.nojekyll')) {
     if (-not (Test-Path -LiteralPath (Join-Path $site $file) -PathType Leaf)) { throw "Missing $file" }
 }
+# A tag deployment can retain an older playground that only uses Canvas 2D.
+$browser = Join-Path $site 'demo/_content/Miko.Browser'
+$bootstrap = Get-Content -Raw -LiteralPath (Join-Path $browser 'miko-browser.js')
+if ($bootstrap.Contains('./miko-webgl.js') -and !(Test-Path -LiteralPath (Join-Path $browser 'miko-webgl.js') -PathType Leaf)) {
+    throw 'The browser host is missing its WebGL module.'
+}
 $homeHtml = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $site 'index.html')
 if (-not $homeHtml.Contains('href="' + $BasePath + 'demo/"')) { throw 'The homepage must link to the demo under the deployment base.' }
 $demoHtml = Get-Content -Raw -Encoding UTF8 -LiteralPath (Join-Path $site 'demo/index.html')
@@ -19,6 +25,17 @@ foreach ($pattern in @('dotnet.native*.wasm', 'dotnet.runtime*.js')) {
     if (-not (Get-ChildItem -LiteralPath $framework -Filter $pattern -File)) {
         throw "The WebAssembly runtime is incomplete: missing $pattern."
     }
+}
+# An interrupted AOT publish can leave a truncated compressed runtime in the SDK cache.
+foreach ($runtime in Get-ChildItem -LiteralPath $framework -Filter 'dotnet.native*.wasm' -File) {
+    $compressed = $runtime.FullName + '.br'
+    if (![IO.File]::Exists($compressed)) { continue }
+    $stream = [IO.Compression.BrotliStream]::new([IO.File]::OpenRead($compressed), [IO.Compression.CompressionMode]::Decompress)
+    try {
+        if ((Get-FileHash -InputStream $stream).Hash -ne (Get-FileHash -LiteralPath $runtime.FullName).Hash) {
+            throw "The compressed WebAssembly runtime is incomplete: $compressed"
+        }
+    } finally { $stream.Dispose() }
 }
 if (Test-Path -LiteralPath (Join-Path $site '_framework')) { throw 'Demo runtime files leaked into the documentation root.' }
 # A merged deployment must advertise only complete versions with the intended URL prefix.

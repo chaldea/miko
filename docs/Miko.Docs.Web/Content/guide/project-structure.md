@@ -104,7 +104,7 @@ window / GL surface / native input and forwards normalized events to the control
 
 - **Miko.Windowing** — uses Win32, X11 and AppKit for windows and input. It presents through
   OpenGL on Windows and Linux, and through Metal by default on macOS.
-- **Miko.Browser** — .NET WebAssembly and Skia render into a Canvas, with browser input and web native capabilities.
+- **Miko.Browser** — runs .NET WebAssembly, renders to a canvas using WebGL 2 or Canvas 2D and handles browser input and web native capabilities.
 - **Miko.Android** — `MikoSurfaceView` hosts rendering and maps touch to pointer events.
 - **Miko.iOS** — `MikoMetalView` hosts rendering on Metal and maps touch to pointer events.
 

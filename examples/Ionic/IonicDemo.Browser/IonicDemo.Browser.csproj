@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <StartupObject>IonicDemo.Browser.Program</StartupObject>
-    <!-- Link SkiaSharp and HarfBuzz into the WebAssembly runtime (requires the wasm-tools workload). -->
+    <!-- Relink the WebAssembly runtime with the wasm-tools workload. -->
     <WasmBuildNative>true</WasmBuildNative>
   </PropertyGroup>
 

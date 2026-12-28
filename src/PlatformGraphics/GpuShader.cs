@@ -69,4 +69,49 @@ internal static class GpuShader
         }
         if (args.w > 0.5) c *= MASK(maskUv.xy).r;
         """;
+
+    private static string GlHeader(bool es) => es
+        ? "#version 300 es\nprecision highp float;\nprecision highp sampler2D;\n"
+        : "#version 330 core\n";
+
+    internal static string GlVertex(bool es) => GlHeader(es) + """
+        layout(location=0) in vec4 pos;
+        layout(location=1) in vec4 color;
+        layout(location=2) in vec4 bounds;
+        layout(location=3) in vec4 paramsIn;
+        layout(location=4) in vec4 maskIn;
+        layout(location=5) in vec4 sizeIn;
+        out vec2 uv;
+        out vec4 tint, rect, args, maskUv, extent;
+        void main() {
+            gl_Position = vec4(pos.xy,0.0,1.0);
+            uv = pos.zw; tint = color; rect = bounds;
+            args = paramsIn; maskUv = maskIn; extent = sizeIn;
+        }
+        """;
+
+    // Keep the common fill, atlas and texture draws independent of the
+    // multi-tap blur loop and YUV samplers on mobile fragment processors.
+    private const string BasicFragment = """
+        vec4 c = tint;
+        if (args.x > 1.5) c *= texture(source,uv).r;
+        else if (args.x > 0.5) c *= texture(source,uv);
+        if (args.w > 0.5) c *= texture(maskTex,maskUv.xy).r;
+        """;
+
+    internal static string GlFragment(bool es, bool basic = false) => GlHeader(es) + """
+        uniform sampler2D source, maskTex, chroma;
+        uniform vec4 rows[5];
+        in vec2 uv;
+        in vec4 tint, rect, args, maskUv, extent;
+        out vec4 outputColor;
+        #define float2 vec2
+        #define float4 vec4
+        #define SAMPLE(p) texture(source,p)
+        #define MASK(p) texture(maskTex,p)
+        #define CHROMA(p) texture(chroma,p)
+        void main() {
+            if (any(lessThan(maskUv.zw,rect.xy)) || any(greaterThanEqual(maskUv.zw,rect.zw))) discard;
+
+        """ + (basic ? BasicFragment : Fragment) + "\noutputColor = c; }";
 }

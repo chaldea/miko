@@ -132,9 +132,17 @@ internal sealed partial class RasterBitmap : IDisposable
         for (int y = 0; y < Height; y++)
         {
             var row = bytes.Slice(y * stride, Width * 4);
+            var source = Pixels.AsSpan(y * Width, Width);
+            // Opaque rows already have the straight alpha requested by ImageData.
+            if (BitConverter.IsLittleEndian && !source.ContainsAnyInRange(0u, 0xfeffffffu))
+            {
+                if (bgra) CopyBgraRow(source, MemoryMarshal.Cast<byte, uint>(row));
+                else MemoryMarshal.AsBytes(source).CopyTo(row);
+                continue;
+            }
             for (int x = 0; x < Width; x++)
             {
-                var c = GetPixel(x, y);
+                var c = RasterColor.Unpack(source[x]);
                 row[4 * x] = bgra ? c.Blue : c.Red;
                 row[4 * x + 1] = c.Green;
                 row[4 * x + 2] = bgra ? c.Red : c.Blue;
