@@ -61,7 +61,7 @@ public abstract class SilkWindowGraphics : IDisposable
     public abstract void Initialize();
 
     /// <summary>
-    /// 渲染线程：取本帧的窗口表面。须在任何离屏 GPU 渲染之前调用（OpenGL 后端在这里读取窗口帧缓冲绑定）。
+    /// 渲染线程：取本帧的窗口表面。
     /// 返回非 <c>null</c> 时必须以 <see cref="Present"/> 结束本帧；表面归后端所有，调用方不得 Dispose。
     /// </summary>
     /// <param name="width">窗口宽度（窗口坐标）。</param>

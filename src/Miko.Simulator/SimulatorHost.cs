@@ -34,6 +34,7 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
 {
     // 设备画面四周留白与面板宽度。
     private const int PanelWidth = 300;
+    private static readonly Color WindowBackground = new(24, 25, 28);
     private const int DeviceMargin = 32;
     private const float BezelThickness = 14f;
     private const float BezelRadius = 28f;
@@ -238,6 +239,7 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
         {
             Title = _options.Title ?? $"{_appContext.Options.Title} — Simulator",
             Size = new WindowPoint(_windowWidth, _windowHeight),
+            X11FirstFrameBackground = WindowBackground,
             // macOS 的 Metal 后端需要不带 GL 上下文的窗口。
             API = SilkWindowGraphics.WindowApi,
         };
@@ -475,9 +477,6 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
         // 直接跳过本帧——恢复时尺寸恢复正常，渲染随之恢复。
         if (_windowWidth <= 0 || _windowHeight <= 0) return false;
 
-        // 窗口表面必须在任何离屏渲染之前取得：OpenGL 后端在这里读取窗口默认帧缓冲绑定。
-        // 一旦渲染应用到离屏表面，后端会绑定离屏 FBO 并保持绑定，之后再读取拿到的将是离屏 FBO，
-        // 合成内容就会画进用户看不到的离屏画布，窗口保持黑屏（ISSUE-067 现象）。
         var surface = _graphics.BeginFrame(_windowWidth, _windowHeight);
         if (surface == null) return false;
 
@@ -499,7 +498,7 @@ public sealed class SimulatorHost : Native.ISimulatedDeviceSource
         _gpu.ResetContext();
         var canvas = surface.Context;
 
-        canvas.Clear(new Color(24, 25, 28));
+        canvas.Clear(WindowBackground);
         // 合成与面板按窗口坐标绘制；Retina 屏上窗口表面是物理像素。
         canvas.Save();
         canvas.Scale(_graphics.Scale, _graphics.Scale);

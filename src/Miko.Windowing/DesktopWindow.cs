@@ -12,6 +12,12 @@ public sealed record WindowOptions
     public required string Title { get; init; }
     public required WindowPoint Size { get; init; }
     public GraphicsAPI API { get; init; }
+
+    /// <summary>
+    /// On X11, defer showing the GL window until its first buffer swap and use this
+    /// opaque color while the window manager exposes it. Unset for immediate display.
+    /// </summary>
+    public Color? X11FirstFrameBackground { get; init; }
 }
 
 /// <summary>Unassociated RGBA8 pixels. Native cursor creation must never read beyond this buffer.</summary>

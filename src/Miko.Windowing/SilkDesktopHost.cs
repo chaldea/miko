@@ -97,6 +97,7 @@ public sealed class SilkDesktopHost
         {
             Title = _context.Options.Title,
             Size = new WindowPoint(_context.Options.Width, _context.Options.Height),
+            X11FirstFrameBackground = Color.White,
             // macOS 的 Metal 后端需要不带 GL 上下文的窗口。
             API = SilkWindowGraphics.WindowApi,
         };
@@ -165,9 +166,10 @@ public sealed class SilkDesktopHost
         if (!_needsPresent && !_controller.HasPendingWork)
             return false;
 
+        // 保留渲染或交换缓冲期间到达的 Expose 请求（例如 X11 首次映射窗口）。
+        _needsPresent = false;
         if (RenderFrame())
             _graphics!.Present();
-        _needsPresent = false;
         return true;
     }
 

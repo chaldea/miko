@@ -48,10 +48,9 @@ internal sealed class GlWindowGraphics(DesktopWindow window, IGraphicsFactory gr
     {
         if (_gl == null || _renderTarget == null) return null;
 
-        // 窗口默认帧缓冲的绑定必须在任何离屏渲染之前读取：渲染离屏表面时后端会绑定离屏 FBO
-        // 并保持绑定，之后再读就会把窗口内容画进用户看不到的离屏画布，窗口保持黑屏（ISSUE-067）。
-        int fboId = _gl.Framebuffer;
-        return _renderTarget.Acquire(width, height, (uint)fboId);
+        // 桌面原生 GL 窗口的默认帧缓冲是 0。当前绑定可能是模拟器在初始化或切换设备时
+        // 创建的离屏 FBO，不能把它当作窗口的呈现目标（ISSUE-067）。
+        return _renderTarget.Acquire(width, height, framebuffer: 0);
     }
 
     public override void Present()

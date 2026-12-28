@@ -12,6 +12,7 @@ internal sealed unsafe class X11Window(WindowOptions options) : DesktopWindow(op
     private const string X = "libX11.so.6", GL = "libGL.so.1";
     private nint _display, _root, _map, _delete, _protocols, _im, _ic, _cursor;
     private static readonly Lazy<int> ThreadSupport = new(XInitThreads);
+    private readonly Color? _firstFrameBackground = options.X11FirstFrameBackground;
 
     protected override void CreateWindow()
     {
@@ -35,10 +36,19 @@ internal sealed unsafe class X11Window(WindowOptions options) : DesktopWindow(op
                 // Key, button, pointer motion, exposure, structure and focus changes.
                 EventMask = 0x0f | (1 << 6) | (1 << 15) | (1 << 17) | (1 << 21)
             };
+            int mask = (1 << 3) | (1 << 11) | (1 << 13);
+            // X11 can expose the background between mapping and the first GLX swap.
+            if (UseGL && _firstFrameBackground is { } bg)
+            {
+                settings.BackgroundPixel = (bg.R << 16) | (bg.G << 8) | bg.B;
+                mask |= 1 << 1; // CWBackPixel
+            }
             Handle = XCreateWindow(_display, _root, 0, 0, Size.X, Size.Y, 0, visual->Depth, 1,
-                visual->Visual, (1 << 3) | (1 << 11) | (1 << 13), ref settings);
+                visual->Visual, mask, ref settings);
             if (Handle == 0) throw new InvalidOperationException("XCreateWindow failed.");
-            if (UseGL) GLContext = new GlxContext(_display, Handle, glXCreateContext(_display, visual, 0, 1));
+            if (UseGL)
+                GLContext = new GlxContext(_display, Handle, glXCreateContext(_display, visual, 0, 1),
+                    _firstFrameBackground.HasValue);
         }
         finally { XFree((nint)visual); }
 
@@ -59,8 +69,13 @@ internal sealed unsafe class X11Window(WindowOptions options) : DesktopWindow(op
 
     protected override void Show()
     {
-        XMapWindow(_display, Handle);
-        XFlush(_display);
+        if (!UseGL || !_firstFrameBackground.HasValue) MapWindow(_display, Handle);
+    }
+
+    private static void MapWindow(nint display, nint window)
+    {
+        XMapWindow(display, window);
+        XFlush(display);
     }
 
     protected override void ResizeWindow(WindowPoint size) => XResizeWindow(_display, Handle, size.X, size.Y);
@@ -172,7 +187,7 @@ internal sealed unsafe class X11Window(WindowOptions options) : DesktopWindow(op
 
     internal static bool IsGlEntryPoint(string name) => name.StartsWith("gl", StringComparison.Ordinal);
 
-    private sealed class GlxContext(nint display, nint window, nint context) : GlContext
+    private sealed class GlxContext(nint display, nint window, nint context, bool mapOnFirstSwap) : GlContext
     {
         // Mesa can return a non-null dispatch stub for arbitrary names. In particular a
         // GLX context cannot answer EGL extension queries made by an optional GL provider.
@@ -184,7 +199,15 @@ internal sealed unsafe class X11Window(WindowOptions options) : DesktopWindow(op
                 throw new InvalidOperationException("Cannot bind GLX context. Check glxinfo -B.");
         }
         public override void Clear() => glXMakeCurrent(display, 0, 0);
-        public override void SwapBuffers() => glXSwapBuffers(display, window);
+        public override void SwapBuffers()
+        {
+            if (mapOnFirstSwap)
+            {
+                MapWindow(display, window);
+                mapOnFirstSwap = false;
+            }
+            glXSwapBuffers(display, window);
+        }
         public override void Dispose()
         {
             Clear();
