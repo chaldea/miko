@@ -93,6 +93,8 @@ internal sealed partial class RasterPath : IDisposable
         return path;
     }
 
+    // Keep vertices in local coordinates so strokes and transforms still apply once.
+    internal float CurveScale { get; init; } = 1;
     internal Vector2 Current => IsEmpty ? default : Contours[^1][^1];
     public bool IsEmpty => Contours.Count == 0;
     public void Reset() => Contours.Clear();
@@ -148,7 +150,8 @@ internal sealed partial class RasterPath : IDisposable
             LineTo(p.X, p.Y);
         }
     }
-    private static int Segments(float curvature) => Math.Clamp((int)MathF.Ceiling(MathF.Sqrt(curvature * 2)), 1, 128);
+    private int Segments(float curvature) =>
+        (int)Math.Clamp(MathF.Ceiling(MathF.Sqrt(curvature * CurveScale * 2)), 1, 128);
 
     public void ArcTo(RasterRect oval, float startAngle, float sweepAngle, bool forceMoveTo)
     {
@@ -158,7 +161,7 @@ internal sealed partial class RasterPath : IDisposable
     private void Arc(Vector2 center, Vector2 radius, float angle, float start, float sweep, bool move)
     {
         var matrix = Matrix3x2.CreateRotation(angle);
-        int n = Math.Clamp((int)MathF.Ceiling(Math.Abs(sweep) * MathF.Sqrt(radius.Length() * 2)), 1, 512);
+        int n = (int)Math.Clamp(MathF.Ceiling(Math.Abs(sweep) * MathF.Sqrt(radius.Length() * CurveScale * 2)), 1, 512);
         for (int i = 0; i <= n; i++)
         {
             var (s, c) = MathF.SinCos(start + sweep * i / n);

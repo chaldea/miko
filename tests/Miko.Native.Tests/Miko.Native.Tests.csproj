@@ -28,6 +28,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <None Include="../../examples/Ionic/IonicDemo/Assets/thumbnail.svg" Link="thumbnail.svg" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

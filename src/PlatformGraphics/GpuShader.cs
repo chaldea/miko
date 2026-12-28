@@ -52,6 +52,21 @@ internal static class GpuShader
             c.rgb *= c.a;
         }
         else if (mode == 12) c += SAMPLE(uv) * (1.0-c.a);
+        else if (mode == 13 || mode == 14) {
+            // Match RasterCanvas.DrawDownsampled, including fractional device scales.
+            float2 lo = uv * extent.xy - 0.5 * args.yz;
+            float2 hi = lo + args.yz;
+            float4 sum = float4(0.0);
+            for (float y = floor(lo.y); y < hi.y; y += 1.0) {
+                float wy = min(hi.y, y+1.0) - max(lo.y, y);
+                for (float x = floor(lo.x); x < hi.x; x += 1.0) {
+                    float wx = min(hi.x, x+1.0) - max(lo.x, x);
+                    sum += SAMPLE((float2(x,y) + 0.5) / extent.xy) * (wx * wy);
+                }
+            }
+            sum /= args.y * args.z;
+            c *= mode == 14 ? float4(sum.a) : sum;
+        }
         if (args.w > 0.5) c *= MASK(maskUv.xy).r;
         """;
 }

@@ -8,7 +8,7 @@ namespace Miko.Graphics.Default;
 // Platform implementations own the graphics API and command queue. Coordinates
 // here are top-left device pixels and colours are premultiplied, as on RasterCanvas.
 internal readonly record struct GpuTexture(nint Handle, int Width, int Height, nint Target = 0);
-internal enum GpuMode { Solid, Image, Glyph, Rounded, Tint, Nv601, Nv709, Blur, Gradient, Radial, External, Matrix, Overlay }
+internal enum GpuMode { Solid, Image, Glyph, Rounded, Tint, Nv601, Nv709, Blur, Gradient, Radial, External, Matrix, Overlay, Downsample, DownsampleTint }
 internal readonly record struct GpuBatch(GpuTexture Target, GpuTexture Source, GpuTexture Mask,
     GpuTexture Chroma, bool External, bool Replace, bool Nearest, float[]? Rows);
 [StructLayout(LayoutKind.Sequential)]

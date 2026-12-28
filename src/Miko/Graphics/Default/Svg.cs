@@ -50,10 +50,10 @@ internal ref struct SvgReader(ReadOnlySpan<char> source)
 }
 internal sealed partial class RasterPath
 {
-    public static RasterPath? ParseSvgPathData(string data)
+    public static RasterPath? ParseSvgPathData(string data, float scale = 1)
     {
         var reader = new SvgReader(data);
-        var p = new RasterPath();
+        var p = new RasterPath { CurveScale = scale };
         char op = ' ', prev = ' ';
         Vector2 control = default;
         try
@@ -108,14 +108,41 @@ internal sealed partial class RasterPath
         catch (FormatException) { return null; }
     }
 }
+// Images can be shared between surfaces. Publish complete contours and keep only
+// the finest version so zooming does not reparse path data on every frame.
+internal sealed class SvgGeometry(RasterPath initial, Func<float, RasterPath>? refine)
+{
+    private volatile RasterPath cached = initial;
+
+    public RasterPath ForTransform(RasterMatrix matrix)
+    {
+        var path = cached;
+        if (refine == null) return path;
+        // Upper bound on the largest stretch, including skew and nonuniform scale.
+        float scale = Math.Max(Math.Abs(matrix.ScaleX), Math.Abs(matrix.ScaleY)) +
+                      Math.Max(Math.Abs(matrix.SkewX), Math.Abs(matrix.SkewY));
+        if (!(scale > path.CurveScale) || !float.IsFinite(scale)) return path;
+        lock (this)
+        {
+            if (scale > cached.CurveScale)
+                cached = refine(MathF.Pow(2, MathF.Ceiling(MathF.Log2(scale))));
+            return cached;
+        }
+    }
+}
+
 internal sealed class RasterPicture(RasterRect bounds) : IDisposable
 {
     public RasterRect CullRect => bounds;
-    internal readonly List<(RasterPath Path, RasterPaint Paint, RasterMatrix Matrix)> Commands = [];
+    internal readonly List<(SvgGeometry Geometry, RasterPaint Paint, RasterMatrix Matrix)> Commands = [];
     public void Dispose() { }
 }
 internal sealed class RasterSvg : IDisposable
 {
+    // Horizontal span coverage is exact. 32 vertical samples limit the
+    // quantization error on a shallow edge to about four alpha levels.
+    private const int SvgCoverageSamples = 32;
+
     public RasterPicture? Picture { get; private set; }
     public void Load(Stream stream)
     {
@@ -135,6 +162,7 @@ internal sealed class RasterSvg : IDisposable
         }
         if (!(w > 0 && h > 0) || w > 32768 || h > 32768 || w * h > 32 * 1024 * 1024) return;
         var picture = new RasterPicture(new(0, 0, w, h));
+        ApplyClassStyles(root);
         Visit(root, picture, RasterMatrix.CreateTranslation(-x, -y), "black", "none", 1, 1, 0);
         Picture = picture;
     }
@@ -157,24 +185,81 @@ internal sealed class RasterSvg : IDisposable
         uint c = uint.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture);
         return new((byte)(c >> 24), (byte)(c >> 16), (byte)(c >> 8), (byte)((byte)c * Math.Clamp(opacity, 0, 1)));
     }
+    // SVG exporters often define a palette in <style> and reference it from
+    // multiple paths. Resolve simple .class rules before visiting the tree so
+    // a later stylesheet also applies to earlier elements and inherited fills.
+    private static void ApplyClassStyles(XElement root)
+    {
+        ILookup<string, XElement>? elements = null;
+        foreach (var style in root.Descendants(root.Name.Namespace + "style"))
+        {
+            if (style.Attribute("type") is { } type && !type.Value.Equals("text/css", StringComparison.OrdinalIgnoreCase))
+                continue;
+            elements ??= root.DescendantsAndSelf()
+                .Attributes("class")
+                .SelectMany(a => a.Value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries),
+                    (a, name) => (Name: name, Element: a.Parent!))
+                .ToLookup(item => item.Name, item => item.Element, StringComparer.Ordinal);
+
+            var css = StripComments(style.Value).AsSpan();
+            int end;
+            while ((end = css.IndexOf('}')) >= 0)
+            {
+                var rule = css[..end];
+                css = css[(end + 1)..];
+                int open = rule.IndexOf('{');
+                if (open < 0 || rule[(open + 1)..].Contains('{')) continue;
+                var declarations = Declarations(rule[(open + 1)..].ToString()).ToArray();
+                foreach (var range in rule[..open].Split(','))
+                {
+                    var selector = rule[range].Trim();
+                    if (selector.Length < 2 || selector[0] != '.') continue;
+                    foreach (var element in elements[selector[1..].ToString()])
+                        foreach (var (name, value) in declarations)
+                            element.SetAttributeValue(name, value);
+                }
+            }
+        }
+    }
+
+    private static string StripComments(string css)
+    {
+        int start = css.IndexOf("/*", StringComparison.Ordinal);
+        if (start < 0) return css;
+        var result = new System.Text.StringBuilder(css.Length);
+        int pos = 0;
+        while (start >= 0)
+        {
+            result.Append(css, pos, start - pos);
+            int end = css.IndexOf("*/", start + 2, StringComparison.Ordinal);
+            if (end < 0) return result.ToString();
+            pos = end + 2;
+            start = css.IndexOf("/*", pos, StringComparison.Ordinal);
+        }
+        return result.Append(css, pos, css.Length - pos).ToString();
+    }
+
+    private static IEnumerable<(string Name, string Value)> Declarations(string css)
+    {
+        foreach (var item in css.Split(';', StringSplitOptions.RemoveEmptyEntries))
+        {
+            int colon = item.IndexOf(':');
+            if (colon < 1) continue;
+            string name = item[..colon].Trim().ToLowerInvariant();
+            string value = item[(colon + 1)..].Trim();
+            if (value.Length > 0 && name is "fill" or "stroke" or "stroke-width" or "stroke-linecap"
+                or "fill-opacity" or "stroke-opacity" or "opacity" or "fill-rule")
+                yield return (name, value);
+        }
+    }
+
     private static void Visit(XElement e, RasterPicture picture, RasterMatrix matrix, string fill, string stroke, float width, float alpha, int depth)
     {
         if (depth > 64) throw new FormatException();
-        // Ionicons uses inline CSS for presentation, including "fill:none" on outlines.
-        // Inline declarations override presentation attributes on the same element.
+        // Inline declarations take precedence over both class rules and attributes.
         if (e.Attribute("style") is { } style)
-        {
-            foreach (var item in style.Value.Split(';', StringSplitOptions.RemoveEmptyEntries))
-            {
-                int colon = item.IndexOf(':');
-                if (colon < 1) continue;
-                string name = item[..colon].Trim().ToLowerInvariant();
-                string value = item[(colon + 1)..].Trim();
-                if (value.Length > 0 && name is "fill" or "stroke" or "stroke-width" or "stroke-linecap"
-                    or "fill-opacity" or "stroke-opacity" or "opacity" or "fill-rule")
-                    e.SetAttributeValue(name, value);
-            }
-        }
+            foreach (var (name, value) in Declarations(style.Value))
+                e.SetAttributeValue(name, value);
         fill = (string?)e.Attribute("fill") ?? fill;
         stroke = (string?)e.Attribute("stroke") ?? stroke;
         width = Number(e, "stroke-width", width);
@@ -198,6 +283,7 @@ internal sealed class RasterSvg : IDisposable
             }
         }
         var path = new RasterPath();
+        Func<float, RasterPath>? refine = null;
         switch (e.Name.LocalName)
         {
             case "svg":
@@ -205,8 +291,11 @@ internal sealed class RasterSvg : IDisposable
                 foreach (var child in e.Elements()) Visit(child, picture, matrix, fill, stroke, width, alpha, depth + 1);
                 return;
             case "path":
-                path = RasterPath.ParseSvgPathData((string?)e.Attribute("d") ?? "");
+                string data = (string?)e.Attribute("d") ?? "";
+                path = RasterPath.ParseSvgPathData(data);
                 if (path == null) return;
+                if (data.AsSpan().ContainsAny("AaCcQqSsTt"))
+                    refine = scale => RasterPath.ParseSvgPathData(data, scale)!;
                 break;
             case "polygon":
             case "polyline":
@@ -217,7 +306,16 @@ internal sealed class RasterSvg : IDisposable
                 if (e.Name.LocalName == "polygon") path.Close();
                 break;
             case "rect":
-                path.AddRoundRect(new(RasterRect.Create(Number(e, "x"), Number(e, "y"), Number(e, "width"), Number(e, "height")), Number(e, "rx")));
+                float corner = Number(e, "rx");
+                var rect = new RasterRoundRect(RasterRect.Create(Number(e, "x"), Number(e, "y"),
+                    Number(e, "width"), Number(e, "height")), corner);
+                path.AddRoundRect(rect);
+                if (corner > 0) refine = scale =>
+                {
+                    var rounded = new RasterPath { CurveScale = scale };
+                    rounded.AddRoundRect(rect);
+                    return rounded;
+                };
                 break;
             case "line":
                 path.MoveTo(Number(e, "x1"), Number(e, "y1")); path.LineTo(Number(e, "x2"), Number(e, "y2"));
@@ -225,14 +323,28 @@ internal sealed class RasterSvg : IDisposable
             case "circle":
             case "ellipse":
                 float cx = Number(e, "cx"), cy = Number(e, "cy"), r = Number(e, "r"), rx = Number(e, "rx", r), ry = Number(e, "ry", r);
-                path.ArcTo(new(cx - rx, cy - ry, cx + rx, cy + ry), 0, 360, true);
-                path.Close();
+                var bounds = new RasterRect(cx - rx, cy - ry, cx + rx, cy + ry);
+                refine = scale =>
+                {
+                    var oval = new RasterPath { CurveScale = scale };
+                    oval.ArcTo(bounds, 0, 360, true);
+                    oval.Close();
+                    return oval;
+                };
+                path = refine(1);
                 break;
             default: return;
         }
-        if (fill != "none") picture.Commands.Add((path, new() { EvenOdd = (string?)e.Attribute("fill-rule") == "evenodd", Color = Color(fill, alpha * Number(e, "fill-opacity", 1)) }, matrix));
-        if (stroke != "none" && width > 0) picture.Commands.Add((path, new()
+        var geometry = new SvgGeometry(path, refine);
+        if (fill != "none") picture.Commands.Add((geometry, new()
         {
+            CoverageSamples = SvgCoverageSamples,
+            EvenOdd = (string?)e.Attribute("fill-rule") == "evenodd",
+            Color = Color(fill, alpha * Number(e, "fill-opacity", 1))
+        }, matrix));
+        if (stroke != "none" && width > 0) picture.Commands.Add((geometry, new()
+        {
+            CoverageSamples = SvgCoverageSamples,
             Style = RasterPaintStyle.Stroke,
             StrokeWidth = width,
             Color = Color(stroke, alpha * Number(e, "stroke-opacity", 1)),
@@ -245,7 +357,7 @@ internal sealed partial class RasterCanvas
 {
     public void DrawPicture(RasterPicture picture, RasterPaint? paint = null)
     {
-        foreach (var (path, style, matrix) in picture.Commands)
+        foreach (var (geometry, style, matrix) in picture.Commands)
         {
             Save();
             try
@@ -254,12 +366,13 @@ internal sealed partial class RasterCanvas
                 var brush = paint?.ColorFilter is { } tint ? new RasterPaint
                 {
                     Color = RasterColor.Unpack(tint.Apply(style.Color.Packed)),
+                    CoverageSamples = style.CoverageSamples,
                     Style = style.Style,
                     EvenOdd = style.EvenOdd,
                     StrokeWidth = style.StrokeWidth,
                     StrokeCap = style.StrokeCap
                 } : style;
-                DrawPath(path, brush);
+                DrawPath(geometry.ForTransform(state.Matrix), brush);
             }
             finally { Restore(); }
         }

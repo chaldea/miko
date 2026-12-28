@@ -42,7 +42,7 @@ internal sealed partial class RasterCanvas
         finally { Restore(); }
     }
 
-    // A straight, butt-capped stroke is a rectangle. Keep the same four vertical
+    // A straight, butt-capped stroke is a rectangle. Keep the same vertical
     // sample positions and exact horizontal overlap as Scan, including at clip edges.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private bool TryStrokeLine(Vector2 a, Vector2 b, RasterPaint paint)
@@ -61,24 +61,26 @@ internal sealed partial class RasterCanvas
         float left = Math.Max(0, bounds.Left - x), right = Math.Min(width, bounds.Right - x);
         if (right <= left) return true;
         uint color = paint.Color.Packed;
+        int count = paint.CoverageSamples;
         for (int y = (int)r.Top; y < r.Bottom; y++)
         {
             int samples = 0;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < count; i++)
             {
-                float sy = y + (i + .5f) / 4;
+                float sy = y + (i + .5f) / count;
                 if (sy >= bounds.Top && sy < bounds.Bottom) samples++;
             }
             if (samples == 0) continue;
+            float coverage = (float)samples / count;
             if (width == 1)
             {
-                EdgePixel(x, y, (right - left) * samples * .25f, color);
+                EdgePixel(x, y, (right - left) * coverage, color);
                 continue;
             }
             int start = left > 0 ? 1 : 0, end = (int)right;
-            if (start != 0) EdgePixel(x, y, (1 - left) * samples * .25f, color);
-            if (end > start) FillRow(x + start, y, end - start, RasterColor.Scale(color, (uint)(samples * 63.75f + .5f)));
-            if (right > end) EdgePixel(x + end, y, (right - end) * samples * .25f, color);
+            if (start != 0) EdgePixel(x, y, (1 - left) * coverage, color);
+            if (end > start) FillRow(x + start, y, end - start, RasterColor.Scale(color, (uint)(coverage * 255 + .5f)));
+            if (right > end) EdgePixel(x + end, y, (right - end) * coverage, color);
         }
         return true;
     }
@@ -164,16 +166,31 @@ internal sealed partial class RasterCanvas
                     a = b;
                 }
             }
-            int samples = paint.IsAntialias ? 4 : 1;
+            int samples = paint.IsAntialias ? paint.CoverageSamples : 1;
+            float alphaScale = 255f / samples;
             uint solid = paint.Color.Packed;
             for (int y = (int)r.Top; y < r.Bottom; y++)
             {
+                // For high-quality AA, partition the scratch edges once per row.
+                // Only edges intersecting this pixel row can hit its subscanlines.
+                int active = n;
+                if (samples > 4 && n > 2)
+                {
+                    active = 0;
+                    for (int i = 0; i < n; i++)
+                    {
+                        if (edges[i].Y >= y + 1 || edges[i].End <= y) continue;
+                        if (active != i) (edges[active], edges[i]) = (edges[i], edges[active]);
+                        active++;
+                    }
+                    if (active == 0) continue;
+                }
                 row.AsSpan(0, width).Clear();
                 for (int s = 0; s < samples; s++)
                 {
                     float sy = y + (s + .5f) / samples;
                     int k = 0;
-                    for (int i = 0; i < n; i++)
+                    for (int i = 0; i < active; i++)
                     {
                         ref var e = ref edges[i];
                         if (sy >= e.Y && sy < e.End) hits[k++] = new(e.X + (sy - e.Y) * e.Slope, e.Winding);
@@ -212,7 +229,7 @@ internal sealed partial class RasterCanvas
                 }
                 for (int j = 0; j < width; j++)
                 {
-                    uint a = samples == 1 ? (row[j] >= .5f ? 255u : 0u) : (uint)Math.Min(255, row[j] * 63.75f + .5f);
+                    uint a = samples == 1 ? (row[j] >= .5f ? 255u : 0u) : (uint)Math.Min(255, row[j] * alphaScale + .5f);
                     if (a == 0) continue;
                     int x = x0 + j;
                     if (mask != null) { mask.Coverage[(y - mask.Y) * mask.Width + x - mask.X] = (byte)a; continue; }

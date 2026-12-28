@@ -176,13 +176,18 @@ internal sealed partial class RasterCanvas
             {
                 ColorFilter = RasterColorFilter.CreateBlendMode(color, RasterBlendMode.SrcIn)
             } : null;
-            DrawImage(raster, dst, new RasterSamplingOptions(nearest ? RasterFilterMode.Nearest : RasterFilterMode.Linear), paint);
+            var options = sampling == ImageSampling.Cubic
+                ? new RasterSamplingOptions(RasterCubicResampler.Mitchell)
+                : new RasterSamplingOptions(nearest ? RasterFilterMode.Nearest : RasterFilterMode.Linear);
+            DrawImage(raster, dst, options, paint);
             return;
         }
         var matrix = GpuDevice.Rect(dst) * state.Matrix.Value;
-        var clip = Outset(state.Matrix.MapRect(dst), 0).Intersect(state.Clip);
+        var bounds = state.Matrix.MapRect(dst);
+        var clip = Outset(bounds, 0).Intersect(state.Clip);
         var mode = tint != null && image.Mode == GpuMode.Image ? GpuMode.Tint : image.Mode;
-        DrawGpu(matrix, clip, tint?.Packed ?? uint.MaxValue, mode, image.Texture, image.Uv, nearest: nearest);
+        DrawSampledTexture(matrix, bounds, clip, tint?.Packed ?? uint.MaxValue, mode, image.Texture,
+            image.Uv, nearest, sampling == ImageSampling.Cubic);
     }
 
     private void CompositeTexture(TextureImage image, Matrix3x2 matrix, RasterRect clip, byte alpha, bool replace = false)
@@ -195,10 +200,25 @@ internal sealed partial class RasterCanvas
         if (clip.Width <= 0 || clip.Height <= 0) return;
         var bitmap = image.Bitmap.DecodeForDisplay(bounds.Width, bounds.Height);
         var source = gpu!.Cache(bitmap, bitmap.Width, bitmap.Height, bitmap.Pixels);
-        var uv = GpuDevice.Rect(src) * Matrix3x2.CreateScale(1f / image.Width, 1f / image.Height);
+        var uv = src == new RasterRect(0, 0, image.Width, image.Height)
+            ? Matrix3x2.Identity
+            : GpuDevice.Rect(src) * Matrix3x2.CreateScale(1f / image.Width, 1f / image.Height);
         var mode = FilterMode(paint?.ColorFilter, out var tint, out var rows);
-        DrawGpu(GpuDevice.Rect(dst) * state.Matrix.Value, clip, tint, mode, source, uv,
-            nearest: options.Filter == RasterFilterMode.Nearest, rows: rows);
+        DrawSampledTexture(GpuDevice.Rect(dst) * state.Matrix.Value, bounds, clip, tint, mode, source, uv,
+            options.Filter == RasterFilterMode.Nearest, options.Prefilter, rows);
+    }
+
+    private void DrawSampledTexture(Matrix3x2 matrix, RasterRect bounds, RasterRect clip, uint tint, GpuMode mode,
+        GpuTexture source, Matrix3x2 uv, bool nearest, bool prefilter, float[]? rows = null)
+    {
+        if (prefilter && mode is (GpuMode.Image or GpuMode.Tint) && uv == Matrix3x2.Identity &&
+            TryGetFootprint(source.Width, source.Height, bounds, out var footprint))
+        {
+            DrawGpu(matrix, clip, tint, mode == GpuMode.Tint ? GpuMode.DownsampleTint : GpuMode.Downsample,
+                source, uv, nearest: true, param: footprint, extent: new(source.Width, source.Height));
+            return;
+        }
+        DrawGpu(matrix, clip, tint, mode, source, uv, nearest: nearest, rows: rows);
     }
 
     private static GpuMode FilterMode(RasterColorFilter? filter, out uint tint, out float[]? rows)

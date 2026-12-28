@@ -432,6 +432,12 @@ internal sealed partial class RasterCanvas : IDisposable
         if (gpu != null) { DrawGpuImage(image, src, dst, options, paint); return; }
         var device = state.Matrix.MapRect(dst);
         var rounded = device.Round();
+        if (options.Prefilter && src == new RasterRect(0, 0, image.Width, image.Height) &&
+            TryGetFootprint(image.Width, image.Height, device, out var footprint))
+        {
+            DrawDownsampled(image.Bitmap, device, rounded.Intersect(state.Clip), footprint, paint?.ColorFilter);
+            return;
+        }
         // Video frames change on each decoder tick. A display-sized cache per frame
         // wastes both memory and bandwidth, especially during a full-page fade.
         if (image.OpaqueFrame && options.Filter == RasterFilterMode.Nearest && paint?.ColorFilter == null &&

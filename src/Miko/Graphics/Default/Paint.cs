@@ -20,7 +20,9 @@ internal readonly record struct RasterCubicResampler(float B, float C)
 }
 internal readonly record struct RasterSamplingOptions(RasterFilterMode Filter, RasterMipmapMode Mipmap = default)
 {
-    public RasterSamplingOptions(RasterCubicResampler cubic) : this(RasterFilterMode.Linear) { }
+    public RasterSamplingOptions(RasterCubicResampler cubic) : this(RasterFilterMode.Linear)
+        => Prefilter = cubic == RasterCubicResampler.Mitchell;
+    internal bool Prefilter { get; }
     public static RasterSamplingOptions Default => default;
 }
 internal sealed class RasterPaint : IDisposable
@@ -28,6 +30,7 @@ internal sealed class RasterPaint : IDisposable
     public RasterColor Color = new(0, 0, 0);
     public RasterPaintStyle Style;
     public bool EvenOdd;
+    public int CoverageSamples = 4;
     public bool IsAntialias { get; set; } = true;
     public float StrokeWidth { get; set; }
     public RasterStrokeCap StrokeCap { get; set; }
