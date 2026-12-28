@@ -42,18 +42,62 @@ public class RenderEngine
         _videoPageMatrix = null;
     }
 
-    internal void ReleaseVideoPage()
+    private sealed record TransitionPage(LayoutBox Layout, RasterCanvas.PageFrame Frame);
+    private TransitionPage? _leavingPage, _enteringPage;
+
+    internal void ReleaseTransitionPages()
     {
         _leavingVideoPage?.Dispose();
         _leavingVideoPage = null;
+        InvalidateTransitionPages();
     }
 
-    internal void RenderLeavingLayer(LayoutBox layout, float offsetX, float offsetY, float opacity)
+    internal void InvalidateTransitionPages()
     {
-        if (_leavingVideoPage != null && offsetX == 0 && offsetY == 0 &&
-            _context is DefaultDrawingContext context && _leavingVideoPage.TryBlend(context.Canvas, opacity)) return;
-        ReleaseVideoPage();
+        _leavingPage?.Frame.Dispose();
+        _enteringPage?.Frame.Dispose();
+        _leavingPage = _enteringPage = null;
+    }
+
+    internal void RenderTransitionLayer(LayoutBox layout, float offsetX, float offsetY, float opacity,
+        bool leaving, bool reuse)
+    {
+        if (leaving && _leavingVideoPage != null)
+        {
+            if (offsetX == 0 && offsetY == 0 && _context is DefaultDrawingContext video &&
+                _leavingVideoPage.TryBlend(video.Canvas, opacity)) return;
+            _leavingVideoPage.Dispose();
+            _leavingVideoPage = null;
+        }
+
+        _videoPageMatrix = null;
+        ref var page = ref (leaving ? ref _leavingPage : ref _enteringPage);
+        if (reuse && _context is DefaultDrawingContext { Canvas: { Accelerated: true, IsFullSurface: true } canvas })
+        {
+            if (page?.Layout == layout && page.Frame.TryBlend(canvas, opacity, offsetX, offsetY)) return;
+            if (CanCachePage(layout))
+            {
+                page?.Frame.Dispose();
+                page = null;
+                var frame = canvas.RenderPage(() => RenderLayer(layout));
+                page = new(layout, frame);
+                if (frame.TryBlend(canvas, opacity, offsetX, offsetY)) return;
+            }
+        }
+        page?.Frame.Dispose();
+        page = null;
         RenderLayer(layout, offsetX, offsetY, opacity);
+    }
+
+    // These elements can change independently of layout or depend on pixels
+    // beneath the page. Keep drawing them against the live target.
+    private static bool CanCachePage(LayoutBox box)
+    {
+        if (box.Element is VideoElement or CameraElement or CanvasElement ||
+            box.ComputedStyle.BackdropFilter.RefValueOrNull() is { Count: > 0 }) return false;
+        foreach (var child in box.Children)
+            if (!CanCachePage(child)) return false;
+        return true;
     }
 
     /// <summary>

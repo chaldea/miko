@@ -15,6 +15,16 @@ internal record struct RasterRect(float Left, float Top, float Right, float Bott
     public static RasterRect Create(float x, float y, float width, float height) => new(x, y, x + width, y + height);
     public RasterRect Intersect(RasterRect r) => new(Math.Max(Left, r.Left), Math.Max(Top, r.Top),
         Math.Min(Right, r.Right), Math.Min(Bottom, r.Bottom));
+    // Reduce all radii by the same factor when adjacent corners overlap.
+    // Independent axis clamps turn circular caps into ellipses.
+    internal float RadiusScale(float horizontal, float vertical)
+    {
+        float scale = 1;
+        if (horizontal > Width && horizontal > 0) scale = Math.Max(0, Width) / horizontal;
+        if (vertical > Height && vertical > 0) scale = Math.Min(scale, Math.Max(0, Height) / vertical);
+        return scale;
+    }
+
     public RasterRect Round() => new(MathF.Round(Left), MathF.Round(Top), MathF.Round(Right), MathF.Round(Bottom));
 }
 
@@ -42,6 +52,14 @@ internal readonly record struct RasterMatrix(Matrix3x2 Value)
         var ok = Matrix3x2.Invert(Value, out var m);
         inverse = new(m);
         return ok;
+    }
+
+    // A mask blur has one sigma, even under non-uniform scale. Map its
+    // radius using the geometric mean of the transformed unit axis lengths.
+    public float MapRadius(float radius)
+    {
+        if (SkewX == 0 && SkewY == 0) return radius * MathF.Sqrt(Math.Abs(ScaleX * ScaleY));
+        return radius * MathF.Sqrt(new Vector2(ScaleX, SkewY).Length() * new Vector2(SkewX, ScaleY).Length());
     }
 
     public RasterRect MapRect(RasterRect rect)
@@ -211,6 +229,14 @@ internal sealed partial class RasterPath : IDisposable
     public void AddRoundRect(RasterRect rect, RasterPoint topLeft, RasterPoint topRight,
         RasterPoint bottomRight, RasterPoint bottomLeft)
     {
+        static RasterPoint Corner(RasterPoint p) => p.X > 0 && p.Y > 0 ? p : default;
+        topLeft = Corner(topLeft);
+        topRight = Corner(topRight);
+        bottomRight = Corner(bottomRight);
+        bottomLeft = Corner(bottomLeft);
+        float scale = rect.RadiusScale(
+            Math.Max(topLeft.X + topRight.X, bottomLeft.X + bottomRight.X),
+            Math.Max(topLeft.Y + bottomLeft.Y, topRight.Y + bottomRight.Y));
         for (int i = 0; i < 4; i++)
         {
             var radius = i switch
@@ -220,8 +246,8 @@ internal sealed partial class RasterPath : IDisposable
                 2 => bottomRight,
                 _ => bottomLeft
             };
-            float rx = Math.Clamp(radius.X, 0, Math.Max(0, rect.Width / 2));
-            float ry = Math.Clamp(radius.Y, 0, Math.Max(0, rect.Height / 2));
+            float rx = radius.X * scale;
+            float ry = radius.Y * scale;
             var p = new Vector2(i is 0 or 3 ? rect.Left + rx : rect.Right - rx, i < 2 ? rect.Top + ry : rect.Bottom - ry);
             Arc(p, new(rx, ry), 0, (i - 2) * MathF.PI / 2, MathF.PI / 2, i == 0);
         }

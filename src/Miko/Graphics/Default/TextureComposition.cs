@@ -267,6 +267,27 @@ internal sealed partial class RasterCanvas
         finally { state = old; }
     }
 
+    // GpuShader samples eight intervals out to 3 sigma. Rasterize a large
+    // blur directly at a resolution where adjacent taps are at most one
+    // texel apart. The final bilinear draw applies the full-resolution clip
+    // (including the sharp cutout of a box shadow) and the original opacity.
+    private const float MaxMaskSigma = 8f / 3;
+    private void DrawGpuBlurredMask(RasterPath path, RasterPaint paint, RasterRect bounds, float sigma)
+    {
+        float scale = MaxMaskSigma / sigma;
+        int width = Math.Max(1, (int)(bounds.Width * scale));
+        int height = Math.Max(1, (int)(bounds.Height * scale));
+        float sx = width / bounds.Width, sy = height / bounds.Height;
+        using var mask = new RasterCanvas(gpu!, width, height);
+        mask.Scale(sx, sy);
+        mask.Translate(-bounds.Left, -bounds.Top);
+        mask.Concat(state.Matrix);
+        mask.DrawGpuPath(path, new() { Color = RasterColors.White, IsAntialias = paint.IsAntialias, EvenOdd = paint.EvenOdd });
+        if (mask.rootBuffer.Layer == null) return;
+        mask.FilterLayer(mask.rootBuffer, RasterImageFilter.CreateBlur(sigma * sx, sigma * sy));
+        DrawGpu(GpuDevice.Rect(bounds), bounds, paint.Color.Packed, GpuMode.Tint, mask.CurrentTexture, Matrix3x2.Identity);
+    }
+
     private void CopyBackdrop(Buffer layer, RasterRect bounds, RasterImageFilter? filter)
     {
         var parent = CurrentTexture;

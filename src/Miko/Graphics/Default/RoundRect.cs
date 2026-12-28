@@ -15,8 +15,9 @@ internal sealed partial class RasterCanvas
         if (!(bounds.Width > 0 && bounds.Height > 0)) return true;
         var area = Outset(bounds, 0).Intersect(state.Clip);
         if (!(area.Width > 0 && area.Height > 0)) return true;
-        float rx = Math.Clamp(radiusX * Math.Abs(state.Matrix.ScaleX), 0, bounds.Width / 2);
-        float ry = Math.Clamp(radiusY * Math.Abs(state.Matrix.ScaleY), 0, bounds.Height / 2);
+        float scale = radiusX > 0 && radiusY > 0 ? rect.RadiusScale(2 * radiusX, 2 * radiusY) : 0;
+        float rx = radiusX * scale * Math.Abs(state.Matrix.ScaleX);
+        float ry = radiusY * scale * Math.Abs(state.Matrix.ScaleY);
         uint color = paint.Color.Packed;
         if (gpu != null)
         {

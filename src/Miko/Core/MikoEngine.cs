@@ -500,7 +500,7 @@ public partial class MikoEngine
         _navLeavingRoot?.DisposeComponentSubtree();
         _navLeavingRoot = null;
         _navLeavingLayout = null;
-        _renderEngine.ReleaseVideoPage();
+        _renderEngine.ReleaseTransitionPages();
         _navContext = null;
         _navTransition = null;
         _navElapsed = 0f;
@@ -518,18 +518,20 @@ public partial class MikoEngine
         if (_navContext == null || _currentLayout == null) return;
 
         var ctx = _navContext;
-        if (ctx.EnteringBelow)
-        {
-            _renderEngine.RenderLayer(_currentLayout, ctx.EnteringOffsetX, ctx.EnteringOffsetY, ctx.EnteringOpacity);
-            if (_navLeavingLayout != null)
-                _renderEngine.RenderLeavingLayer(_navLeavingLayout, ctx.LeavingOffsetX, ctx.LeavingOffsetY, ctx.LeavingOpacity);
-        }
-        else
+        bool reuse = !_animationManager.HasAnimationsToPresent(IsDisplayed) && !_overlayScrollbars.IsFading;
+        if (_dirtyManager.HasDirtyRegions() || _repaintRequested)
+            _renderEngine.InvalidateTransitionPages();
+
+        void Leaving()
         {
             if (_navLeavingLayout != null)
-                _renderEngine.RenderLayer(_navLeavingLayout, ctx.LeavingOffsetX, ctx.LeavingOffsetY, ctx.LeavingOpacity);
-            _renderEngine.RenderLayer(_currentLayout, ctx.EnteringOffsetX, ctx.EnteringOffsetY, ctx.EnteringOpacity);
+                _renderEngine.RenderTransitionLayer(_navLeavingLayout, ctx.LeavingOffsetX, ctx.LeavingOffsetY,
+                    ctx.LeavingOpacity, leaving: true, reuse);
         }
+        if (!ctx.EnteringBelow) Leaving();
+        _renderEngine.RenderTransitionLayer(_currentLayout, ctx.EnteringOffsetX, ctx.EnteringOffsetY,
+            ctx.EnteringOpacity, leaving: false, reuse);
+        if (ctx.EnteringBelow) Leaving();
         _renderEngine.RenderOverlay();
     }
 
@@ -559,7 +561,7 @@ public partial class MikoEngine
 
         _renderEngine.SetCanvas(canvas);
 
-        // 页面转场期间（ISSUE-108）：每帧无条件整体重绘两个图层（转场动画连续改变
+        // 页面转场期间（ISSUE-108）：每帧重新合成两个图层（转场动画连续改变
         // 图层偏移/透明度，脏区域模型不适用）；进入页 DOM 变化仍照常触发重排。
         if (_navContext != null)
         {
@@ -622,6 +624,7 @@ public partial class MikoEngine
 
         // 本帧就要画出来，重绘请求到此消费掉。放在最前面：两条出口（快速路径与完整重排）
         // 最终都会调用 RenderCurrentFrame，因此这里清一次即可覆盖全部路径。
+        if (_navContext != null && _repaintRequested) _renderEngine.InvalidateTransitionPages();
         _repaintRequested = false;
         _overlayScrollbars.BeginFrame();
 
@@ -2061,9 +2064,7 @@ public partial class MikoEngine
             if (image != null)
             {
                 img.Image = image;
-                // 内禀尺寸默认取位图像素尺寸；矢量源（SVG）会被加载器过采样栅格化以在高密度屏上
-                // 保持清晰（ISSUE-137），其位图尺寸不再等于 CSS 内禀尺寸，故优先问加载器要
-                // viewBox 逻辑尺寸——否则一张 24×24 的 SVG 会按 528×528 参与布局。
+                // 默认使用图像尺寸（矢量图为 viewBox）。自定义加载器可为过采样位图提供逻辑尺寸。
                 var logical = (ImageLoader as Platform.Resources.IImageIntrinsicSizeProvider)
                     ?.GetIntrinsicSize(img.Source);
                 img.IntrinsicWidth = logical?.Width ?? image.Width;

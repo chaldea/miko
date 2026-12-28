@@ -41,6 +41,42 @@ public class TextureCompositionTests
             => throw new InvalidOperationException("Drawing must not read decoder pixels.");
     }
 
+    [Theory]
+    [InlineData("<path d='M0 2L64 3V8H0Z'/>", 64, 8, 1)]
+    [InlineData("<circle cx='8' cy='8' r='6'/>", 16, 16, 16)]
+    [InlineData("<path d='M2 8Q8 1 14 8V14H2Z'/>", 16, 16, 16)]
+    public void SvgGpuMaskMatchesSoftwareCoverage(string shape, int width, int height, int scale)
+    {
+        using var device = new Recorder();
+        using var gpu = device.CreateSurface(width * scale, height * scale)!;
+        using var cpu = GraphicsDevice.Software.CreateSurface(gpu.Width, gpu.Height)!;
+        var svg = $"<svg viewBox='0 0 {width} {height}'>{shape}</svg>";
+        using var image = gpu.Context.Graphics.DecodeImage(System.Text.Encoding.UTF8.GetBytes(svg));
+        Assert.NotNull(image);
+        foreach (var surface in new[] { gpu, cpu })
+        {
+            surface.Context.Scale(scale, scale);
+            surface.Context.DrawImage(image, new(0, 0, width, height));
+            surface.Flush();
+        }
+
+        var draw = Assert.Single(device.Draws, d => d.Batch.Mask.Handle != 0);
+        var mask = draw.Batch.Mask;
+        var coverage = Assert.IsType<byte[]>(device.Uploads[mask.Handle]);
+        var start = draw.Vertices[0].MaskUv;
+        Assert.Equal(new Vector4(0, 0, start.Z, start.W), start);
+        Assert.Equal(new Vector4(1, 1, start.Z + mask.Width, start.W + mask.Height), draw.Vertices[5].MaskUv);
+        Assert.Contains(coverage, a => a is > 0 and < 255);
+        for (int y = 0; y < cpu.Height; y++)
+        for (int x = 0; x < cpu.Width; x++)
+        {
+            int mx = x - (int)start.Z, my = y - (int)start.W;
+            byte alpha = (uint)mx < mask.Width && (uint)my < mask.Height
+                ? coverage[my * mask.Width + mx] : (byte)0;
+            Assert.Equal(cpu.GetPixel(x, y).A, alpha);
+        }
+    }
+
     [Fact]
     public void RotatedVideoKeepsTransformedCorners()
     {
@@ -223,6 +259,55 @@ public class TextureCompositionTests
     }
 
     [Fact]
+    public void ToggleTrackUsesCircularEndCapsAtAndroidDensity()
+    {
+        using var device = new Recorder();
+        using var surface = device.CreateSurface(1080, 2400)!;
+        var canvas = ((DefaultDrawingContext)surface.Context).Canvas;
+        canvas.Scale(2.625f);
+        canvas.DrawRoundRect(RasterRect.Create(8, 8, 36, 14), 14, 14, new());
+        surface.Flush();
+
+        var draw = Assert.Single(device.Draws, d => d.Vertices[0].Parameters.X == (int)GpuMode.Rounded);
+        Assert.Equal(7 * 2.625f, draw.Vertices[0].Parameters.Y);
+        Assert.Equal(7 * 2.625f, draw.Vertices[0].Parameters.Z);
+    }
+
+    [Theory]
+    [InlineData(10, 16, 0, 2)]
+    [InlineData(7.5f, 11, -7, 4)]
+    [InlineData(19, 24, 3, 4)]
+    [InlineData(23, 9, 8, 4)]
+    public void OverlayShadowScalesBlurBeforeSlicingAndReusesTexture(float sigma, float offset, float spread, float radius)
+    {
+        using var device = new Recorder();
+        using var surface = device.CreateSurface(1080, 2400)!;
+        var canvas = ((DefaultDrawingContext)surface.Context).Canvas;
+        const float density = 2.625f;
+        canvas.Scale(density);
+        var box = RasterRect.Create(64, 320, 280, 210);
+        var shadow = RasterRect.Create(box.Left - spread, box.Top + offset - spread,
+            box.Width + 2 * spread, box.Height + 2 * spread);
+        for (int i = 0; i < 2; i++)
+        {
+            Assert.True(canvas.TryDrawBoxShadow(box, shadow, radius, radius, radius, radius, spread, RasterColors.White, sigma));
+            surface.Flush();
+            canvas.Translate(0, 8);
+        }
+
+        var passes = device.Draws.Where(d => d.Vertices[0].Parameters.X == (int)GpuMode.Blur).ToArray();
+        Assert.Equal(2, passes.Length);
+        var tile = device.Draws[^1].Batch.Source;
+        Assert.Equal(sigma * density, passes[0].Vertices[0].Parameters.Y * tile.Width, 3);
+        Assert.Equal(sigma * density, passes[1].Vertices[0].Parameters.Z * tile.Height, 3);
+        // The GPU samples eight intervals per side out to three sigma.
+        // Skipping mask texels here makes the otherwise smooth edge visibly step.
+        Assert.InRange(passes[0].Vertices[0].Parameters.Y * passes[0].Batch.Source.Width * 3 / 8, 0.9f, 1.001f);
+        Assert.InRange(passes[1].Vertices[0].Parameters.Z * passes[1].Batch.Source.Height * 3 / 8, 0.9f, 1.001f);
+        Assert.True(tile.Width * tile.Height <= 1024 * 1024);
+    }
+
+    [Fact]
     public void ScrollingBoxReusesBoundedShadowInsteadOfBuildingAWindowMask()
     {
         using var device = new Recorder();
@@ -238,6 +323,11 @@ public class TextureCompositionTests
         Assert.Equal(2, device.Draws.Count(draw => draw.Vertices[0].Parameters.X == (int)GpuMode.Blur));
         Assert.NotEmpty(device.Uploads);
         Assert.All(device.Uploads.Values, upload => Assert.InRange(upload.Length, 1, 118 * 58));
-        Assert.Equal(118, device.Draws[^1].Batch.Source.Width);
+        // Only the middle texel stretches. The cached slices still have to
+        // cover the entire 100px box and 3 sigma of blur on both sides.
+        var replay = device.Draws[^1];
+        Assert.InRange(replay.Batch.Source.Width, 1, 117);
+        Assert.Equal(1, replay.Vertices.Min(v => v.Clip.X));
+        Assert.Equal(119, replay.Vertices.Max(v => v.Clip.Z));
     }
 }

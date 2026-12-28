@@ -89,6 +89,24 @@ public class PointerEventDispatchTests
     }
 
     [Fact]
+    public void TouchDown_ReportsImmediateWorkWhenPressChangesTheView()
+    {
+        var element = new DivElement
+        {
+            Style = new Style { Width = Length.Px(200), Height = Length.Px(100) },
+        };
+        var (controller, engine, surface, _) = CreateController(element, 200, 100);
+        using (surface)
+        {
+            element.OnPointerDown = _ => engine.InvalidateElement(element);
+            controller.HasPendingWork.ShouldBeFalse();
+            controller.OnPointerDown(20, 20, MouseButton.Left, PointerType.Touch);
+            controller.HasPendingWork.ShouldBeTrue();
+            controller.OnPointerCancel(20, 20);
+        }
+    }
+
+    [Fact]
     public void TouchDrag_ScrollsContainer_AndSuppressesClick()
     {
         var scroller = new DivElement
@@ -111,7 +129,9 @@ public class PointerEventDispatchTests
         using (surface)
         {
             controller.OnPointerDown(50, 80, MouseButton.Left, PointerType.Touch);
+            controller.HasPendingWork.ShouldBeFalse();
             controller.OnPointerMove(50, 20);
+            controller.HasPendingWork.ShouldBeTrue();
             controller.OnPointerUp(50, 20, MouseButton.Left, PointerType.Touch);
         }
 

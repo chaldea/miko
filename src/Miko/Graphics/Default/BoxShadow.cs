@@ -32,31 +32,19 @@ internal sealed partial class RasterCanvas
             sigma <= 0 || shadow.Width <= 0 || shadow.Height <= 0)
             return false;
 
+        // The cached canvas uses device coordinates and an identity matrix.
+        // Convert before computing the tile, its stretchable spans and the key.
+        sigma = state.Matrix.MapRadius(sigma);
         var device = state.Matrix.MapRect(shadow);
         var tile = Outset(device, 3 * sigma);
         var visible = tile.Intersect(state.Clip);
         if (visible.Width <= 0 || visible.Height <= 0) return true;
-        if (!(tile.Width * tile.Height <= 1024 * 1024)) return false;
         int dx = (int)tile.Left, dy = (int)tile.Top;
         RasterRect Local(RasterRect r) => new(r.Left - dx, r.Top - dy, r.Right - dx, r.Bottom - dy);
         var key = new ShadowKey(Local(state.Matrix.MapRect(box)), Local(device), state.Matrix.ScaleX, state.Matrix.ScaleY,
             tl, tr, br, bl, spread, sigma, color);
-        if (gpu != null)
-        {
-            // Blur once in device pixels, including the cutout, then reuse the
-            // texture when the same box moves by an integer scroll offset.
-            if (!gpu.Cached(key, out var texture))
-            {
-                using var canvas = new RasterCanvas(gpu, (int)tile.Width, (int)tile.Height);
-                PaintShadow(canvas, key);
-                texture = canvas.CurrentTexture;
-                gpu.KeepLayer(key, texture);
-                canvas.rootBuffer.Layer = null;
-            }
-            DrawGpu(GpuDevice.Rect(tile), visible, uint.MaxValue, GpuMode.Image,
-                texture, System.Numerics.Matrix3x2.Identity, nearest: true);
-            return true;
-        }
+        if (gpu != null) return DrawGpuShadow(key, tile, visible);
+        if (!(tile.Width * tile.Height <= 1024 * 1024)) return false;
         var cache = shadows ??= new();
         if (!cache.Tiles.TryGetValue(key, out var hit))
         {
@@ -91,6 +79,67 @@ internal sealed partial class RasterCanvas
                 if (right > left) FillRow(left, y, right - left, src[center]);
                 DrawShadowSpan(src[(center + 1)..], end, y, visible);
             }
+        }
+        return true;
+    }
+
+    // Both the blurred silhouette and the cutout are constant along the
+    // straight part of an edge. Keep the corners plus the full blur support
+    // on both sides, then stretch only the uniform middle texel. A large
+    // card can use the same bounded GPU path as a small button.
+    private bool DrawGpuShadow(ShadowKey key, RasterRect tile, RasterRect visible)
+    {
+        static (int start, int extra) Collapse(float a, float b, float c, float d,
+            float radius, float spreadRadius, float reach)
+        {
+            int start = (int)MathF.Ceiling(Math.Max(a + radius, c + spreadRadius + reach));
+            int end = (int)MathF.Floor(Math.Min(b - radius, d - spreadRadius - reach));
+            return end - start > 8 ? (start, end - start - 1) : default;
+        }
+
+        float corner = Math.Max(Math.Max(key.TopLeft, key.TopRight), Math.Max(key.BottomLeft, key.BottomRight));
+        float spread = Math.Max(0, corner + key.Spread);
+        float reach = 3 * key.Sigma + 1; // bilinear blur taps also touch the neighbouring pixel
+        var box = key.Box;
+        var shadow = key.Shadow;
+        var (x, extraX) = Collapse(box.Left, box.Right, shadow.Left, shadow.Right,
+            corner * key.ScaleX, spread * key.ScaleX, reach);
+        var (y, extraY) = Collapse(box.Top, box.Bottom, shadow.Top, shadow.Bottom,
+            corner * key.ScaleY, spread * key.ScaleY, reach);
+        if (!(tile.Width * tile.Height <= 1024 * 1024) && extraX == 0 && extraY == 0) return false;
+        int width = (int)tile.Width - extraX, height = (int)tile.Height - extraY;
+        if (width <= 0 || height <= 0 || (long)width * height > 1024 * 1024) return false;
+        key = key with
+        {
+            Box = box with { Right = box.Right - extraX, Bottom = box.Bottom - extraY },
+            Shadow = shadow with { Right = shadow.Right - extraX, Bottom = shadow.Bottom - extraY }
+        };
+        if (!gpu!.Cached(key, out var texture))
+        {
+            using var canvas = new RasterCanvas(gpu, width, height);
+            PaintShadow(canvas, key);
+            texture = canvas.CurrentTexture;
+            gpu.KeepLayer(key, texture);
+            canvas.rootBuffer.Layer = null;
+        }
+
+        Span<int> xs = stackalloc int[] { 0, x, x + 1, width };
+        Span<int> ys = stackalloc int[] { 0, y, y + 1, height };
+        if (extraX == 0) xs[1] = width;
+        if (extraY == 0) ys[1] = height;
+        var scale = System.Numerics.Matrix3x2.CreateScale(1f / width, 1f / height);
+        for (int j = 0; j < (extraY > 0 ? 3 : 1); j++)
+        for (int i = 0; i < (extraX > 0 ? 3 : 1); i++)
+        {
+            var src = new RasterRect(xs[i], ys[j], xs[i + 1], ys[j + 1]);
+            var dst = new RasterRect(tile.Left + src.Left + (i == 2 ? extraX : 0),
+                tile.Top + src.Top + (j == 2 ? extraY : 0),
+                tile.Left + src.Right + (i >= 1 ? extraX : 0),
+                tile.Top + src.Bottom + (j >= 1 ? extraY : 0));
+            var clip = dst.Intersect(visible);
+            if (clip.Width > 0 && clip.Height > 0)
+                DrawGpu(GpuDevice.Rect(dst), clip, uint.MaxValue, GpuMode.Image,
+                    texture, GpuDevice.Rect(src) * scale, nearest: true);
         }
         return true;
     }

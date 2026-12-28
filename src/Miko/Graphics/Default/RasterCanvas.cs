@@ -87,14 +87,19 @@ internal sealed partial class RasterCanvas : IDisposable
     // without resampling or allocating a second full-screen opacity layer.
     internal sealed class PageFrame(RasterCanvas owner, RasterMatrix matrix, uint[]? pixels, TextureLayer? layer) : IDisposable
     {
-        internal bool TryBlend(RasterCanvas canvas, float opacity)
+        internal bool TryBlend(RasterCanvas canvas, float opacity, float offsetX = 0, float offsetY = 0)
         {
             if (owner != canvas || !canvas.IsFullSurface || canvas.TotalMatrix != matrix) return false;
             byte alpha = (byte)(Math.Clamp(opacity, 0f, 1f) * 255);
             if (layer != null)
-                canvas.CompositeTexture(layer, Matrix3x2.CreateScale(layer.Width, layer.Height), canvas.state.Clip, alpha);
-            else
+            {
+                var shift = Vector2.TransformNormal(new(offsetX, offsetY), matrix.Value);
+                var transform = Matrix3x2.CreateScale(layer.Width, layer.Height) * Matrix3x2.CreateTranslation(shift);
+                canvas.CompositeTexture(layer, transform, canvas.state.Clip, alpha);
+            }
+            else if (offsetX == 0 && offsetY == 0)
                 Composite(pixels!, canvas.rootBuffer.Data, alpha, false);
+            else return false;
             return true;
         }
 
@@ -102,6 +107,28 @@ internal sealed partial class RasterCanvas : IDisposable
         {
             layer?.Dispose();
             layer = null;
+        }
+    }
+
+    // Draw an isolated transparent page at its natural position. Keep the texture
+    // leased until navigation finishes, without copying or sampling the window.
+    internal PageFrame RenderPage(Action draw)
+    {
+        var page = new Buffer { Width = rootBuffer.Width, Height = rootBuffer.Height };
+        int saved = Save();
+        state.Buffer = page;
+        try
+        {
+            draw();
+            _ = CurrentTexture;
+            var frame = new PageFrame(this, TotalMatrix, null, page.Layer);
+            page.Layer = null;
+            return frame;
+        }
+        finally
+        {
+            RestoreToCount(saved);
+            page.Layer?.Dispose();
         }
     }
 

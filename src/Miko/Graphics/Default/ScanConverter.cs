@@ -15,7 +15,11 @@ internal sealed partial class RasterCanvas
             path = Stroke(path, paint);
         }
         var filter = paint.ImageFilter;
-        if (paint.MaskFilter is { } blur) filter = RasterImageFilter.CreateBlur(blur.Sigma, blur.Sigma);
+        if (paint.MaskFilter is { } blur)
+        {
+            float sigma = state.Matrix.MapRadius(blur.Sigma);
+            filter = RasterImageFilter.CreateBlur(sigma, sigma);
+        }
         if (filter == null)
         {
             if (gpu != null) DrawGpuPath(path, paint);
@@ -25,6 +29,11 @@ internal sealed partial class RasterCanvas
         path.GetTightBounds(out var bounds);
         var r = Outset(state.Matrix.MapRect(bounds), 3 * Math.Max(filter.X, filter.Y) + Math.Abs(filter.Dx) + Math.Abs(filter.Dy)).Intersect(state.Clip);
         if (!(r.Width > 0 && r.Height > 0)) return;
+        if (gpu != null && paint.MaskFilter != null && paint.Shader == null && filter.X > MaxMaskSigma)
+        {
+            DrawGpuBlurredMask(path, paint, r, filter.X);
+            return;
+        }
         BeginLayer(r, new() { Color = RasterColors.White }, false, null);
         try
         {

@@ -294,6 +294,94 @@ public class RasterTests
         Assert.Null(RasterBitmap.Decode(data.AsSpan(0, 10)));
     }
 
+    [Theory]
+    [InlineData(14, 14, 7, 7)] // Ionic MD toggle track
+    [InlineData(100, 50, 14, 7)]
+    public void RoundedCornersKeepTheirAspectRatioAcrossFillPathAndClip(float rx, float ry, float expectedX, float expectedY)
+    {
+        var rect = RasterRect.Create(2, 2, 36, 14);
+        uint[] Render(RasterPoint radius, Action<RasterCanvas, RasterPoint> draw)
+        {
+            using var bitmap = new RasterBitmap(120, 48);
+            using var canvas = new RasterCanvas(bitmap);
+            canvas.Scale(3, 2);
+            draw(canvas, radius);
+            return bitmap.Pixels;
+        }
+
+        void Check(Action<RasterCanvas, RasterPoint> draw)
+            => Assert.Equal(Render(new(expectedX, expectedY), draw), Render(new(rx, ry), draw));
+
+        Check((canvas, r) => canvas.DrawRoundRect(rect, r.X, r.Y, new()));
+        Check((canvas, r) =>
+        {
+            using var path = new RasterPath();
+            path.AddRoundRect(rect, r, r, r, r);
+            canvas.DrawPath(path, new());
+        });
+        Check((canvas, r) =>
+        {
+            using var round = new RasterRoundRect();
+            round.SetRectRadii(rect, [r, r, r, r]);
+            canvas.ClipRoundRect(round, true);
+            canvas.Clear(RasterColors.White);
+        });
+    }
+
+    [Fact]
+    public void UnequalCornersShareTheScaleOfTheMostConstrainedSide()
+    {
+        using var bitmap = new RasterBitmap(36, 14);
+        using var canvas = new RasterCanvas(bitmap);
+        using var path = new RasterPath();
+        // Left edge: 24 + 4 must fit in 14. All four radii become 12, 4, 4, 2.
+        path.AddRoundRect(new(0, 0, 36, 14), new(24, 24), new(8, 8), new(8, 8), new(4, 4));
+        canvas.DrawPath(path, new());
+        Assert.Equal(0, bitmap.GetPixel(3, 1).Alpha);
+        Assert.Equal(255, bitmap.GetPixel(33, 1).Alpha);
+        Assert.Equal(255, bitmap.GetPixel(1, 12).Alpha);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ScaledLoadingShadowMatchesSkiaFalloff(bool cached)
+    {
+        const float density = 2.625f;
+        var box = RasterRect.Create(40, 32, 144, 64);
+        var shadow = RasterRect.Create(40, 48, 144, 64);
+        using var bitmap = new RasterBitmap(588, 400);
+        using var canvas = new RasterCanvas(bitmap);
+        canvas.Scale(density);
+        using var paint = new RasterPaint { Color = new(0, 0, 0, 102), MaskFilter = new(10) };
+        if (cached)
+            Assert.True(canvas.TryDrawBoxShadow(box, shadow, 2, 2, 2, 2, 0, paint));
+        else
+        {
+            using var path = new RasterPath();
+            using var source = new RasterRoundRect(box, 2);
+            path.AddRoundRect(source);
+            canvas.ClipPath(path, RasterClipOperation.Difference, true);
+            canvas.DrawRoundRect(shadow, 2, 2, paint);
+        }
+
+        using var reference = new SkiaSharp.SKBitmap(588, 400);
+        using var skia = new SkiaSharp.SKCanvas(reference);
+        skia.Clear(SkiaSharp.SKColors.Transparent);
+        skia.Scale(density);
+        using var blur = SkiaSharp.SKMaskFilter.CreateBlur(SkiaSharp.SKBlurStyle.Normal, 10);
+        using var skPaint = new SkiaSharp.SKPaint { Color = new(0, 0, 0, 102), MaskFilter = blur, IsAntialias = true };
+        skia.DrawRoundRect(new SkiaSharp.SKRect(40, 48, 184, 112), 2, 2, skPaint);
+
+        Assert.Equal(0, bitmap.GetPixel(294, 240).Alpha);
+        // Sample only the exterior. The source cutout must not truncate the blur.
+        for (int y = 254; y <= 370; y += 4)
+        {
+            int expected = reference.GetPixel(294, y).Alpha;
+            Assert.InRange((int)bitmap.GetPixel(294, y).Alpha, expected - 5, expected + 5);
+        }
+    }
+
     [Fact]
     public void FractionalRoundRectKeepsItsClippedEdge()
     {
