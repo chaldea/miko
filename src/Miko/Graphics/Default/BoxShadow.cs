@@ -41,6 +41,22 @@ internal sealed partial class RasterCanvas
         RasterRect Local(RasterRect r) => new(r.Left - dx, r.Top - dy, r.Right - dx, r.Bottom - dy);
         var key = new ShadowKey(Local(state.Matrix.MapRect(box)), Local(device), state.Matrix.ScaleX, state.Matrix.ScaleY,
             tl, tr, br, bl, spread, sigma, color);
+        if (gpu != null)
+        {
+            // Blur once in device pixels, including the cutout, then reuse the
+            // texture when the same box moves by an integer scroll offset.
+            if (!gpu.Cached(key, out var texture))
+            {
+                using var canvas = new RasterCanvas(gpu, (int)tile.Width, (int)tile.Height);
+                PaintShadow(canvas, key);
+                texture = canvas.CurrentTexture;
+                gpu.KeepLayer(key, texture);
+                canvas.rootBuffer.Layer = null;
+            }
+            DrawGpu(GpuDevice.Rect(tile), visible, uint.MaxValue, GpuMode.Image,
+                texture, System.Numerics.Matrix3x2.Identity, nearest: true);
+            return true;
+        }
         var cache = shadows ??= new();
         if (!cache.Tiles.TryGetValue(key, out var hit))
         {
@@ -92,7 +108,7 @@ internal sealed partial class RasterCanvas
             for (int i = 0; i < length; i++) Put(dst + i, left + i, y, src[i]);
     }
 
-    private static ShadowTile RenderShadow(ShadowKey key, int width, int height)
+    private static void PaintShadow(RasterCanvas canvas, ShadowKey key)
     {
         RasterPath Shape(RasterRect r, float spread)
         {
@@ -105,6 +121,14 @@ internal sealed partial class RasterCanvas
             return path;
         }
 
+        using (var source = Shape(key.Box, 0))
+            canvas.ClipPath(source, RasterClipOperation.Difference, true);
+        using (var shadow = Shape(key.Shadow, key.Spread))
+            canvas.DrawPath(shadow, new() { MaskFilter = new(key.Sigma), Color = key.Color });
+    }
+
+    private static ShadowTile RenderShadow(ShadowKey key, int width, int height)
+    {
         // Three box passes reach at most 3 * radius pixels horizontally.
         // In a rectangular header every column farther from both edges has
         // identical coverage, including the difference clip of the source.
@@ -131,10 +155,7 @@ internal sealed partial class RasterCanvas
 
         using var bitmap = new RasterBitmap(width, height);
         using var canvas = new RasterCanvas(bitmap);
-        using (var source = Shape(key.Box, 0))
-            canvas.ClipPath(source, RasterClipOperation.Difference, true);
-        using (var shadow = Shape(key.Shadow, key.Spread))
-            canvas.DrawPath(shadow, new() { MaskFilter = new(key.Sigma), Color = key.Color });
+        PaintShadow(canvas, key);
         // Store only the ring outside the source box. Avoid walking the empty center on replay.
         List<ShadowSpan> spans = [];
         int used = 0;

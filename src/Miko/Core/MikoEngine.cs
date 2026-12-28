@@ -384,6 +384,10 @@ public partial class MikoEngine
             _logger.LogDebug("Navigation transition started: {From} -> {To} ({Direction}), effect={Effect}, duration={Duration}s",
                 transition.FromPath, transition.ToPath, transition.Direction,
                 _navTransition.GetType().Name, _navTransition.Duration);
+            // In the deferred host path the previous video page is still on the
+            // surface. A stationary fade can use that frame until the session retires.
+            if (!paint && _navContext is { Direction: NavigationDirection.Back, EnteringBelow: true })
+                _renderEngine.CaptureVideoPage();
             if (paint) RenderTransitionFrame();
         }
         else
@@ -496,6 +500,7 @@ public partial class MikoEngine
         _navLeavingRoot?.DisposeComponentSubtree();
         _navLeavingRoot = null;
         _navLeavingLayout = null;
+        _renderEngine.ReleaseVideoPage();
         _navContext = null;
         _navTransition = null;
         _navElapsed = 0f;
@@ -517,7 +522,7 @@ public partial class MikoEngine
         {
             _renderEngine.RenderLayer(_currentLayout, ctx.EnteringOffsetX, ctx.EnteringOffsetY, ctx.EnteringOpacity);
             if (_navLeavingLayout != null)
-                _renderEngine.RenderLayer(_navLeavingLayout, ctx.LeavingOffsetX, ctx.LeavingOffsetY, ctx.LeavingOpacity);
+                _renderEngine.RenderLeavingLayer(_navLeavingLayout, ctx.LeavingOffsetX, ctx.LeavingOffsetY, ctx.LeavingOpacity);
         }
         else
         {

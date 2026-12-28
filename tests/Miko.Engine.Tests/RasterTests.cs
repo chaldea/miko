@@ -44,30 +44,31 @@ public class RasterTests
         Assert.Equal(204, RedAtCenter());
     }
 
+    private static RasterBitmap LoadPoster()
+    {
+        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "poster.jpg"));
+        return RasterBitmap.DecodeResource(stream)!;
+    }
+
+    private static Layout.LayoutBox PosterBox(RasterBitmap bitmap, float y, float x = 0) => new()
+    {
+        Element = new Core.DomElements.ImageElement { Image = new DefaultImage(bitmap) },
+        ComputedStyle = new(),
+        BoxModel = new() { Content = new(x, y, 300, 400) }
+    };
+
     [Fact]
     public void FirstFrameDecodesVisiblePackagedImagesOnly()
     {
-        using var stream = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "poster.jpg"));
-        RasterBitmap Load()
-        {
-            stream.Position = 0;
-            return RasterBitmap.DecodeResource(stream)!;
-        }
-        using var a = Load();
-        using var b = Load();
-        using var offscreen = Load();
-        using var hidden = Load();
-        static Layout.LayoutBox Box(RasterBitmap bitmap, float y) => new()
-        {
-            Element = new Core.DomElements.ImageElement { Image = new Graphics.Default.DefaultImage(bitmap) },
-            ComputedStyle = new(),
-            BoxModel = new() { Content = new(0, y, 300, 400) }
-        };
+        using var a = LoadPoster();
+        using var b = LoadPoster();
+        using var offscreen = LoadPoster();
+        using var hidden = LoadPoster();
         var root = new Layout.LayoutBox
         {
             ComputedStyle = new(),
             ScrollTop = 400,
-            Children = { Box(offscreen, 0), Box(a, 400), Box(b, 800), Box(hidden, 400) }
+            Children = { PosterBox(offscreen, 0), PosterBox(a, 400), PosterBox(b, 800), PosterBox(hidden, 400) }
         };
         root.Children[3].ComputedStyle.Opacity = 0;
         FirstFrameImages.Prepare(root, 300, 800, 2);
@@ -76,6 +77,56 @@ public class RasterTests
         Assert.Equal(Environment.ProcessorCount == 1, a.IsDeferred);
         Assert.Equal(Environment.ProcessorCount == 1, b.IsDeferred);
         Assert.Equal(400, root.Children[1].BoxModel.Content.Y);
+    }
+
+    [Fact]
+    public void NextScreenImagesArePreparedAfterPaintWithinScrollBounds()
+    {
+        if (Environment.ProcessorCount < 2) return;
+        using var next = LoadPoster();
+        using var far = LoadPoster();
+        using var hidden = LoadPoster();
+        using var outside = LoadPoster();
+        var root = new Layout.LayoutBox
+        {
+            ComputedStyle = new() { OverflowY = Overflow.Scroll },
+            ScrollTop = 400,
+            Children = { PosterBox(next, 1200), PosterBox(far, 2000), PosterBox(hidden, 1400), PosterBox(outside, 1200, 300) }
+        };
+        root.Children[2].ComputedStyle.Opacity = 0;
+        var prepareNext = FirstFrameImages.Prepare(root, 300, 800, 2);
+        Assert.NotNull(prepareNext);
+        Assert.True(next.IsDeferred);
+        root.Children.Clear();
+        prepareNext();
+        Assert.False(next.IsDeferred);
+        Assert.True(far.IsDeferred);
+        Assert.True(hidden.IsDeferred);
+        Assert.True(outside.IsDeferred);
+    }
+
+    [Fact]
+    public void PrefetchRespectsPixelBudgetAndDoesNotReplaceVisibleThumbnails()
+    {
+        if (Environment.ProcessorCount < 2) return;
+        using var shared = LoadPoster();
+        using var second = LoadPoster();
+        using var third = LoadPoster();
+        var root = new Layout.LayoutBox
+        {
+            ComputedStyle = new() { OverflowY = Overflow.Scroll },
+            Children = { PosterBox(shared, 800), PosterBox(shared, 800), PosterBox(second, 800), PosterBox(third, 800) }
+        };
+        // Three different 750 x 1000 images would exceed the two-megapixel budget.
+        var prepareNext = FirstFrameImages.Prepare(root, 300, 800, 2.5f);
+        Assert.NotNull(prepareNext);
+        var image = Rendering.Painter.ImageFor(shared)!;
+        var thumbnail = image.GetScaled(90, 120, RasterFilterMode.Linear, null);
+        prepareNext();
+        Assert.True(shared.IsDeferred);
+        Assert.Same(thumbnail, image.GetScaled(90, 120, RasterFilterMode.Linear, null));
+        Assert.False(second.IsDeferred);
+        Assert.True(third.IsDeferred);
     }
 
     [Fact]
@@ -272,6 +323,28 @@ public class RasterTests
             var color = new RasterColor(200, 123, 250, (byte)(i % bitmap.Width * 3));
             Assert.Equal(RasterColor.Over(RasterColor.Scale(color.Packed, 187), background.Packed), bitmap.Pixels[i]);
         }
+    }
+
+    [Fact]
+    public void ScrollingByOnePixelKeepsHalfPixelImageSizeAndSamples()
+    {
+        using var source = new RasterBitmap(2, 2);
+        source.Pixels.AsSpan().Fill(RasterColors.White.Packed);
+        using var image = RasterImage.FromBitmap(source);
+        using var target = new RasterBitmap(6, 6);
+        using var canvas = new RasterCanvas(target);
+        var filter = new RasterSamplingOptions(RasterFilterMode.Linear);
+        var rect = new RasterRect(0, 0, 3.5f, 3.5f);
+        canvas.DrawImage(image, rect, filter);
+        Assert.Equal(RasterColors.White, target.GetPixel(3, 3));
+
+        canvas.Clear(RasterColors.Transparent);
+        canvas.Translate(1, 1);
+        canvas.ClipRect(new(0, 3, 5, 5));
+        canvas.DrawImage(image, rect, filter);
+        Assert.Equal(RasterColors.Transparent, target.GetPixel(3, 3));
+        Assert.Equal(RasterColors.White, target.GetPixel(4, 4));
+        Assert.Equal(RasterColors.Transparent, target.GetPixel(5, 5));
     }
 
     [Fact]

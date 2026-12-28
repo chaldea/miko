@@ -104,6 +104,11 @@ internal sealed class DefaultDrawingContext : IRenderContext, IDisposable
 
     public void DrawImage(Image image, RectF destination, ImageSampling sampling = ImageSampling.Auto, Color? tint = null)
     {
+        if (image is TextureImage texture)
+        {
+            Canvas.DrawTexture(texture, destination.ToRasterRect(), sampling, tint?.ToRasterColor());
+            return;
+        }
         var source = DefaultImage.Require(image);
         if (destination.Width <= 0 || destination.Height <= 0) return;
         var paint = tint is { } color ? Tint(color) : null;

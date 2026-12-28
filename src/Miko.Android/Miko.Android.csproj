@@ -31,6 +31,7 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../PlatformGraphics/GpuShader.cs" Link="Graphics/GpuShader.cs" />
     <ProjectReference Include="..\Miko\Miko.csproj" />
     <ProjectReference Include="..\Miko.Native\Miko.Native.csproj" />
   </ItemGroup>
@@ -40,6 +41,7 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Include="../PlatformGraphics/GlExternalTexture.cs" Link="Graphics/GlExternalTexture.cs" />
     <Compile Include="../PlatformGraphics/GlPresentation.cs" Link="Graphics/GlPresentation.cs" />
   </ItemGroup>
 </Project>

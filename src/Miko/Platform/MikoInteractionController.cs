@@ -8,6 +8,7 @@ using Miko.Core;
 using Miko.Core.DomElements;
 using Miko.Events;
 using Miko.Graphics;
+using Miko.Graphics.Default;
 using Miko.Hosting;
 using Miko.Layout;
 using Miko.Platform.Resources;
@@ -67,6 +68,7 @@ public sealed class MikoInteractionController
     // while the render loop reads it on the render thread. Without volatile the render
     // thread may never observe the change due to CPU caching.
     private volatile bool _needsRebuild;
+    private Action? _prepareNextImages;
 
     // 最近一次导航的事件参数（含方向与可选的页面转场效果，ISSUE-108）。
     // 先于 volatile 的 _needsRebuild 写入，渲染线程读到 _needsRebuild=true 时必然能读到它。
@@ -336,8 +338,8 @@ public sealed class MikoInteractionController
     public void InitializeForRenderFrame(IDrawingContext canvas, float width, float height, float deviceScale)
     {
         Initialize(canvas, width, height, paint: false);
-        if (_engine.GetCurrentLayout() is { } root)
-            FirstFrameImages.Prepare(root, width, height, deviceScale);
+        _prepareNextImages = _engine.GetCurrentLayout() is { } root
+            ? FirstFrameImages.Prepare(root, width, height, deviceScale, canvas is DefaultDrawingContext { Canvas.Accelerated: true }) : null;
     }
 
     private void Initialize(IDrawingContext canvas, float width, float height, bool paint)
@@ -487,6 +489,12 @@ public sealed class MikoInteractionController
 
                 Update(deltaTime);
                 render(canvas);
+                // Keep speculative JPEG work out of the first paint and the input lock.
+                if (_prepareNextImages is { } prepare)
+                {
+                    _prepareNextImages = null;
+                    if (!rebuilt) _ = Task.Run(prepare);
+                }
                 RevealFocusedElementIfRequested();
                 // Layout may have moved after a rebuild or scroll. Keep the native candidate
                 // window anchored to the current input rectangle instead of (0, 0).

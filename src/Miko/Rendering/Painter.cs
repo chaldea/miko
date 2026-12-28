@@ -1302,6 +1302,13 @@ internal class Painter : IRenderPainter, IDisposable
     /// </summary>
     public void DrawImage(Image image, RectF rect, Color? tint = null, bool snapToPixels = true)
     {
+#if MIKO_MANAGED
+        if (image is Graphics.Default.TextureImage texture)
+        {
+            BackendContext.For(_canvas).DrawImage(texture, rect, ImageSampling.Auto, tint);
+            return;
+        }
+#endif
         var source = BackendImage.Require(image);
         if (source.Bitmap is { } bitmap)
         {

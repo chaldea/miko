@@ -226,6 +226,12 @@ internal sealed partial class RasterCanvas
             uint color = paint.Color.Packed;
             int width = (int)bounds.Width;
             if (width <= 0 || bounds.Height <= 0) return;
+            if (gpu != null)
+            {
+                var atlas = gpu.Glyph(glyph.Data, glyph.Width, glyph.Height, out var uv);
+                DrawGpu(new(glyph.Width, 0, 0, glyph.Height, left, top), bounds, color, GpuMode.Glyph, atlas, uv, nearest: true);
+                return;
+            }
             if (textColor != color)
             {
                 for (uint i = 0; i < 256; i++) textColors[i] = RasterColor.Scale(color, i);

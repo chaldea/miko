@@ -3,6 +3,7 @@ using Miko.Common;
 using Miko.Core.DomElements;
 using Miko.Diagnostics;
 using Miko.Graphics;
+using Miko.Graphics.Default;
 using Miko.Layout;
 using Miko.Styling;
 
@@ -29,6 +30,31 @@ public class RenderEngine
 
     private IDrawingContext? _context;
     private IRenderPainter? _painter;
+    private bool _drewVideo;
+    private RasterMatrix? _videoPageMatrix;
+
+    private RasterCanvas.PageFrame? _leavingVideoPage;
+
+    internal void CaptureVideoPage()
+    {
+        _leavingVideoPage = _videoPageMatrix is { } matrix && _context is DefaultDrawingContext context && OverlayCallback == null
+            ? context.Canvas.CapturePage(matrix) : null;
+        _videoPageMatrix = null;
+    }
+
+    internal void ReleaseVideoPage()
+    {
+        _leavingVideoPage?.Dispose();
+        _leavingVideoPage = null;
+    }
+
+    internal void RenderLeavingLayer(LayoutBox layout, float offsetX, float offsetY, float opacity)
+    {
+        if (_leavingVideoPage != null && offsetX == 0 && offsetY == 0 &&
+            _context is DefaultDrawingContext context && _leavingVideoPage.TryBlend(context.Canvas, opacity)) return;
+        ReleaseVideoPage();
+        RenderLayer(layout, offsetX, offsetY, opacity);
+    }
 
     /// <summary>
     /// 当前渲染所用的 GPU 设备。GPU 宿主设置，供视频帧源把解码 GPU 资源零拷贝包装为图像。
@@ -68,6 +94,7 @@ public class RenderEngine
     public void SetCanvas(IDrawingContext context)
     {
         var painter = RequirePainter(context);
+        if (_context != context) _videoPageMatrix = null;
         _context = context;
         _painter = painter;
     }
@@ -87,6 +114,8 @@ public class RenderEngine
         if (_context == null || _painter == null)
             throw new InvalidOperationException("Canvas not set. Call SetCanvas first.");
 
+        _drewVideo = false;
+        _videoPageMatrix = null;
         _dirtyRegions = null;
         _pendingDropdowns.Clear();
         _pendingFixed.Clear();
@@ -99,6 +128,8 @@ public class RenderEngine
         RenderBox(layoutRoot, null, isStackingRoot: true);
         FlushFixed();
         FlushDropdowns();
+        if (_drewVideo && OverlayCallback == null && _context is DefaultDrawingContext { Canvas.IsFullSurface: true } raster)
+            _videoPageMatrix = raster.Canvas.TotalMatrix;
         OverlayCallback?.Invoke(_context!);
         FrameTimingDiagnostics.RecordPaint(paintStart);
     }
@@ -118,6 +149,7 @@ public class RenderEngine
         _currentScrollOffsetX = 0;
         _currentScrollOffsetY = 0;
 
+        _videoPageMatrix = null;
         bool hasOpacity = opacity < 1f;
 
         _painter.Save();
@@ -1503,8 +1535,7 @@ public class RenderEngine
     }
 
     /// <summary>
-    /// 把视频当前帧合成进内容盒。帧是一张 GPU 图像，DrawImage 后即与其它元素进入同一
-    /// Skia 命令流，自动获得 overflow 裁剪、圆角、opacity、transform 与兄弟覆盖等链路。
+    /// 把视频当前帧作为图像合成进内容盒，与其它元素共用裁剪、圆角、opacity、transform 与兄弟覆盖等链路。
     /// 首帧前回退到 poster 占位图，无 poster 时仅保留背景色（已在 RenderBackground 绘制）。
     /// </summary>
     private void RenderVideoFrame(LayoutBox box, Miko.Core.DomElements.VideoElement video)
@@ -1519,6 +1550,7 @@ public class RenderEngine
         {
             try
             {
+                _drewVideo = true;
                 // 视频默认 object-fit: contain（letterbox），保持纵横比不变形。
                 if (video.SourceRegion is { } crop && _context != null)
                 {

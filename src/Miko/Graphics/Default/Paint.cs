@@ -80,6 +80,23 @@ internal sealed class RasterShader(Vector2 origin, Vector2 axis, float radius, R
         => new(a, (Vector2)b - (Vector2)a, 0, colors, positions, tile);
     public static RasterShader CreateRadialGradient(RasterPoint a, float r, RasterColor[] colors, float[]? positions, RasterShaderTileMode tile)
         => new(a, default, r, colors, positions, tile);
+    internal bool Radial => radius > 0;
+    internal int Tile => (int)tile;
+    internal Matrix3x2 Coordinates
+    {
+        get
+        {
+            var direction = axis / Math.Max(1e-10f, axis.LengthSquared());
+            return Matrix3x2.CreateTranslation(-origin) * (Radial ? Matrix3x2.CreateScale(1 / radius)
+                : new Matrix3x2(direction.X, 0, direction.Y, 0, 0, 0));
+        }
+    }
+    internal uint[] Ramp()
+    {
+        var pixels = new uint[256];
+        for (int i = 0; i < pixels.Length; i++) pixels[i] = At(i / 255f);
+        return pixels;
+    }
     public uint Sample(Vector2 point)
     {
         var d = point - origin;
@@ -90,6 +107,10 @@ internal sealed class RasterShader(Vector2 origin, Vector2 axis, float radius, R
             RasterShaderTileMode.Mirror => 1 - Math.Abs(t - 2 * MathF.Floor(t / 2) - 1),
             _ => Math.Clamp(t, 0, 1)
         };
+        return At(t);
+    }
+    private uint At(float t)
+    {
         float Stop(int i) => stops?[i] ?? (float)i / (colors.Length - 1);
         int j = 1;
         while (j < colors.Length && Stop(j) < t) j++;

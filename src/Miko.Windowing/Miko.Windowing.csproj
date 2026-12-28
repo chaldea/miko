@@ -25,6 +25,9 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../PlatformGraphics/GpuShader.cs" Link="Graphics/GpuShader.cs" />
+    <Compile Include="../PlatformGraphics/MetalDevice.cs" Link="Graphics/MetalDevice.cs" />
+    <Compile Include="../PlatformGraphics/GlExternalTexture.cs" Link="Graphics/GlExternalTexture.cs" />
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 

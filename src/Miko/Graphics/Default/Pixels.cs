@@ -44,7 +44,8 @@ internal sealed partial class RasterBitmap : IDisposable
     public int Width { get; }
     public int Height { get; }
     private uint[]? pixels;
-    private byte[]? jpeg;
+    // A draw can observe completion of a background decode without taking the lock.
+    private volatile byte[]? jpeg;
     private RasterBitmap? thumbnail;
     private int divisor;
     internal uint[] Pixels => pixels ?? DecodeForDisplay(Width, Height).pixels!;
@@ -144,31 +145,47 @@ internal sealed partial class RasterBitmap : IDisposable
     public void Dispose() { }
 }
 
-internal sealed class RasterImage(RasterBitmap bitmap) : IDisposable
+internal sealed class RasterImage(RasterBitmap bitmap, bool opaqueFrame = false) : IDisposable
 {
+    internal bool OpaqueFrame { get; } = opaqueFrame;
     public RasterBitmap Bitmap => bitmap;
 
     // Snap the origin only. Fractional device sizes still determine the sample coordinates.
     // Keep one immutable entry per image and include template tint in its identity.
     internal sealed record Scaled(RasterBitmap Bitmap, float Width, float Height, RasterFilterMode Filter,
         RasterColorFilter? Tint, bool Opaque);
-    private volatile Scaled? cached;
+    private Scaled? cached;
+
+    // A thumbnail can still have a deferred full-size JPEG. Never evict a
+    // foreground draw's cached size, even if it finished during the resize.
+    internal void PrepareIfUnused(float width, float height, RasterFilterMode filter)
+    {
+        if (Volatile.Read(ref cached) != null || !bitmap.IsDeferred) return;
+        Interlocked.CompareExchange(ref cached, Scale(width, height, filter, null), null);
+    }
 
     public Scaled GetScaled(float deviceWidth, float deviceHeight, RasterFilterMode filter, RasterColorFilter? tint)
     {
-        int width = (int)MathF.Round(deviceWidth), height = (int)MathF.Round(deviceHeight);
-        var hit = cached;
-        if (hit != null && hit.Bitmap.Width == width && hit.Bitmap.Height == height &&
+        var hit = Volatile.Read(ref cached);
+        if (hit != null && hit.Bitmap.Width == MathF.Round(deviceWidth) && hit.Bitmap.Height == MathF.Round(deviceHeight) &&
             Math.Abs(hit.Width - deviceWidth) < .001f && Math.Abs(hit.Height - deviceHeight) < .001f &&
             hit.Filter == filter && hit.Tint == tint)
             return hit;
 
+        var scaled = Scale(deviceWidth, deviceHeight, filter, tint);
+        Volatile.Write(ref cached, scaled);
+        return scaled;
+    }
+
+    private Scaled Scale(float deviceWidth, float deviceHeight, RasterFilterMode filter, RasterColorFilter? tint)
+    {
+        int width = (int)MathF.Round(deviceWidth), height = (int)MathF.Round(deviceHeight);
         var result = deviceWidth == Width && deviceHeight == Height && tint == null
             ? bitmap : Resize(width, height, deviceWidth, deviceHeight, filter);
         if (tint != null)
             for (int i = 0; i < result.Pixels.Length; i++) result.Pixels[i] = tint.Apply(result.Pixels[i]);
         bool opaque = !result.Pixels.AsSpan().ContainsAnyInRange(0u, 0xfeffffffu);
-        return cached = new(result, deviceWidth, deviceHeight, filter, tint, opaque);
+        return new(result, deviceWidth, deviceHeight, filter, tint, opaque);
     }
 
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveOptimization)]
@@ -274,6 +291,15 @@ internal sealed class RasterImage(RasterBitmap bitmap) : IDisposable
         var result = new RasterBitmap(info);
         int size = info.RowBytes / info.Width;
         bool swap = info.ColorType == RasterColorType.Bgra8888;
+        if (size == 4 && info.AlphaType == RasterAlphaType.Opaque)
+        {
+            var source = MemoryMarshal.Cast<byte, uint>(data);
+            var pixels = result.Pixels;
+            if (swap) RasterBitmap.CopyBgraRow(source[..pixels.Length], pixels);
+            else source[..pixels.Length].CopyTo(pixels);
+            for (int i = 0; i < pixels.Length; i++) pixels[i] |= 0xff000000;
+            return new(result, opaqueFrame: true);
+        }
         for (int i = 0; i < result.Pixels.Length; i++)
         {
             var p = data.Slice(i * size, size);

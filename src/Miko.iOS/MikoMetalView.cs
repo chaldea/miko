@@ -66,7 +66,9 @@ public partial class MikoMetalView : MTKView, IMTKViewDelegate, IUIKeyInput
             ?? throw new InvalidOperationException("Failed to create a Metal command queue.");
         _gpu = _controller.Engine.Graphics is IGraphicsDeviceFactory gpu
             ? gpu.CreateMetal(device.Handle, _queue.Handle)
-            : GraphicsDevice.Software;
+            : _controller.Engine.Graphics is Miko.Graphics.Default.DefaultGraphicsFactory
+                ? new MetalDevice(device.Handle, _queue.Handle)
+                : GraphicsDevice.Software;
         _gpu.ResourceCacheLimit = GraphicsDevice.DefaultResourceCacheLimit;
         // 设备随视图存活、不会重建，交给引擎一次即可（供视频帧源零拷贝包装解码纹理）。
         _controller.Engine.GraphicsDevice = _gpu;

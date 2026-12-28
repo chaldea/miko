@@ -43,6 +43,8 @@
     <InternalsVisibleTo Include="Miko.Graphics.Skia" />
     <InternalsVisibleTo Include="Miko.iOS" />
     <InternalsVisibleTo Include="Miko.Android" />
+    <InternalsVisibleTo Include="Miko.HarmonyOS" />
+    <InternalsVisibleTo Include="Miko.Windowing" />
     <InternalsVisibleTo Include="Miko.Engine.Tests" />
     <EmbeddedResource Include="../../docs/Miko.Docs.Demo/Assets/Inter-Latin.ttf" LogicalName="Inter-Latin.ttf" />
     <None Include="../../docs/Miko.Docs.Demo/Assets/Inter-OFL.txt" Pack="true" PackagePath="/" />

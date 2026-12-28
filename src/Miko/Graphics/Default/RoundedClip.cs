@@ -12,6 +12,20 @@ internal sealed partial class RasterCanvas
         public Vector4 Left, Right;
         public int Start, End;
 
+        // The same fully covered interval used by the software renderer.
+        // A fractional top/bottom row can have no opaque interval at all.
+        public readonly void WriteCoverage(Span<byte> destination)
+        {
+            int x = 0;
+            if (Start < End)
+            {
+                for (; x < Start; x++) destination[x] = (byte)At(x);
+                destination[Start..End].Fill(255);
+                x = End;
+            }
+            for (; x < destination.Length; x++) destination[x] = (byte)At(x);
+        }
+
         public readonly uint At(int x)
         {
             if (x >= Start && x < End) return 255;

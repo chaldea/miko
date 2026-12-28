@@ -1,3 +1,4 @@
+using System.Numerics;
 using Android.Graphics;
 using Android.Opengl;
 using Android.Views;
@@ -8,11 +9,11 @@ namespace Miko.Android.Video;
 
 /// <summary>
 /// Android 帧源：把 <c>MediaCodec</c> 直出到 <c>SurfaceTexture</c> 的 OES 外部纹理
-/// 包装为 <see cref="Image"/> —— **真零拷贝**，像素从解码器到屏幕全程驻留 GPU。
+/// 包装为 <see cref="Image"/>。Skia 与内置渲染器均在 GPU 上直接采样解码器纹理。
 ///
 /// <para>
 /// 与其它平台不同，这里不继承 <see cref="VideoFrameSourceBase"/>：那套骨架面向
-/// 「解码线程入队帧数据」的模型，而 Android 的帧根本不经过 CPU —— 解码器直接写进
+/// 「解码线程入队帧数据」的模型，而 Android 解码器直接写进
 /// 纹理，本类只需在渲染线程把纹理内容刷新（<c>UpdateTexImage</c>）并复用同一个纹理 id。
 /// </para>
 ///
@@ -97,20 +98,27 @@ internal sealed class AndroidVideoFrameSource : IVideoFrameSource, IDisposable
 
             _hasPendingFrame = false;
 
+            (device as GlPresentation)?.BeforeExternalUpdate();
             // 把最新一帧刷进 OES 纹理。必须在渲染线程、GL 上下文内调用。
             _surfaceTexture?.UpdateTexImage();
 
-            // MediaCodec 输出常带垂直翻转、裁剪或旋转变换，编码在 SurfaceTexture 的变换矩阵中。
-            // 读取该矩阵以供后续应用（当前实现未应用，假设为单位矩阵 —— 非单位矩阵时画面可能倒置）。
-            _surfaceTexture?.GetTransformMatrix(_transformMatrix);
-
-            if (_frameWidth <= 0 || _frameHeight <= 0)
+            if (_surfaceTexture == null || _frameWidth <= 0 || _frameHeight <= 0)
                 return _currentImage;
 
-            // 纹理内容已更新，但纹理 id 不变。仍需重新包装：渲染后端会缓存图像内容，
-            // 复用同一个图像会导致画面停在首帧。
-            var image = device.WrapGlTexture(
-                GlTextureExternalOes, (uint)_textureId, GlRgba8, _frameWidth, _frameHeight, ImagePixelFormat.Rgbx8888);
+            Image? image;
+            if (device is GlPresentation presenter)
+            {
+                _surfaceTexture.GetTransformMatrix(_transformMatrix);
+                var m = _transformMatrix;
+                image = presenter.WrapSurfaceTexture((uint)_textureId, _frameWidth, _frameHeight,
+                    new Matrix3x2(m[0], m[1], m[4], m[5], m[12], m[13]));
+            }
+            else
+            {
+                // Skia caches image contents, so re-wrap even though the texture id is stable.
+                image = device.WrapGlTexture(GlTextureExternalOes, (uint)_textureId, GlRgba8,
+                    _frameWidth, _frameHeight, ImagePixelFormat.Rgbx8888);
+            }
 
             if (image != null)
             {

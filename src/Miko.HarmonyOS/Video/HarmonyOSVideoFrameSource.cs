@@ -17,6 +17,7 @@ internal sealed class HarmonyOSVideoFrameSource(MediaPlayer player, EglContext c
         if (_disposed || _failed || device.Backend != GraphicsBackend.OpenGl) return null;
         try
         {
+            (device as GlPresentation)?.BeforeExternalUpdate();
             if (_output == null)
             {
                 _output = new NativeImage(context);
@@ -26,13 +27,15 @@ internal sealed class HarmonyOSVideoFrameSource(MediaPlayer player, EglContext c
             }
             if (player.VideoWidth > 0 && player.VideoHeight > 0 && _output.TryAcquireFrame(out var frame))
             {
-                var image = device.WrapGlTexture(NativeImage.TextureTarget, frame.TextureId, 0x8058,
-                    player.VideoWidth, player.VideoHeight, ImagePixelFormat.Rgbx8888);
+                var m = frame.TextureTransform;
+                var image = device is GlPresentation presenter
+                    ? presenter.WrapNativeImage(frame.TextureId, player.VideoWidth, player.VideoHeight, m)
+                    : device.WrapGlTexture(NativeImage.TextureTarget, frame.TextureId, 0x8058,
+                        player.VideoWidth, player.VideoHeight, ImagePixelFormat.Rgbx8888);
                 if (image != null)
                 {
-                    // NativeImage maps GL texture coordinates from a bottom-left origin.
-                    // Skia wraps this texture with a top-left origin, reversing the Y convention.
-                    FlipVertically = frame.TextureTransform.M22 > 0;
+                    // The managed compositor has already applied the full producer transform.
+                    FlipVertically = device is not GlPresentation && m.M22 > 0;
                     _image?.Dispose();
                     _image = image;
                 }

@@ -11,20 +11,33 @@ internal sealed partial class RasterCanvas
         if (path.IsEmpty || state.Clip.Width <= 0 || state.Clip.Height <= 0) return;
         if (paint.Style == RasterPaintStyle.Stroke)
         {
-            if (path.Contours is [{ Count: 2 } line] && TryStrokeLine(line[0], line[1], paint)) return;
+            if (gpu == null && path.Contours is [{ Count: 2 } line] && TryStrokeLine(line[0], line[1], paint)) return;
             path = Stroke(path, paint);
         }
         var filter = paint.ImageFilter;
         if (paint.MaskFilter is { } blur) filter = RasterImageFilter.CreateBlur(blur.Sigma, blur.Sigma);
-        if (filter == null) { Scan(path, paint, null); return; }
+        if (filter == null)
+        {
+            if (gpu != null) DrawGpuPath(path, paint);
+            else Scan(path, paint, null);
+            return;
+        }
         path.GetTightBounds(out var bounds);
         var r = Outset(state.Matrix.MapRect(bounds), 3 * Math.Max(filter.X, filter.Y) + Math.Abs(filter.Dx) + Math.Abs(filter.Dy)).Intersect(state.Clip);
         if (!(r.Width > 0 && r.Height > 0)) return;
         BeginLayer(r, new() { Color = RasterColors.White }, false, null);
         try
         {
-            Scan(path, paint, null);
-            ApplyFilter(state.Buffer.Data, (int)r.Width, (int)r.Height, filter);
+            if (gpu != null)
+            {
+                DrawGpuPath(path, paint);
+                if (state.Buffer.Layer != null) FilterLayer(state.Buffer, filter);
+            }
+            else
+            {
+                Scan(path, paint, null);
+                ApplyFilter(state.Buffer.Data, (int)r.Width, (int)r.Height, filter);
+            }
         }
         finally { Restore(); }
     }

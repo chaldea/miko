@@ -113,7 +113,9 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
     {
         Device = _graphics is IGraphicsDeviceFactory gpu
             ? gpu.CreateMetal(_device, _queue)
-            : new MetalPresenter(_graphics, _device, _queue);
+            : _graphics is Miko.Graphics.Default.DefaultGraphicsFactory
+                ? new MetalDevice(_device, _queue)
+                : new MetalPresenter(_graphics, _device, _queue);
         Device.ResourceCacheLimit = GraphicsDevice.DefaultResourceCacheLimit;
     }
 

@@ -18,6 +18,14 @@ internal sealed partial class RasterCanvas
         float rx = Math.Clamp(radiusX * Math.Abs(state.Matrix.ScaleX), 0, bounds.Width / 2);
         float ry = Math.Clamp(radiusY * Math.Abs(state.Matrix.ScaleY), 0, bounds.Height / 2);
         uint color = paint.Color.Packed;
+        if (gpu != null)
+        {
+            var local = new System.Numerics.Matrix3x2(area.Width, 0, 0, area.Height,
+                area.Left - bounds.Left - bounds.Width / 2, area.Top - bounds.Top - bounds.Height / 2);
+            DrawGpu(GpuDevice.Rect(area), area, color, GpuMode.Rounded, uv: local,
+                param: new(rx, ry), extent: new(bounds.Width / 2, bounds.Height / 2));
+            return true;
+        }
         for (int y = (int)area.Top; y < area.Bottom; y++)
         {
             float top = Math.Max(bounds.Top, y), bottom = Math.Min(bounds.Bottom, y + 1);

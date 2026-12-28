@@ -12,6 +12,7 @@ internal sealed partial class RasterCanvas : IDisposable
     {
         public int Width, Height, X, Y;
         public uint Solid;
+        public TextureLayer? Layer;
         public uint[]? Pixels;
         public uint[] Data => Pixels ?? Materialize();
 
@@ -73,10 +74,49 @@ internal sealed partial class RasterCanvas : IDisposable
     private Frame[] stack = [];
     private int depth;
     private State state;
+    private readonly Buffer rootBuffer;
     public RasterCanvas(RasterBitmap bitmap)
     {
-        state = new(new Buffer { Pixels = bitmap.Pixels, Width = bitmap.Width, Height = bitmap.Height }, RasterMatrix.Identity, new(0, 0, bitmap.Width, bitmap.Height), null);
+        rootBuffer = new Buffer { Pixels = bitmap.Pixels, Width = bitmap.Width, Height = bitmap.Height };
+        state = new(rootBuffer, RasterMatrix.Identity, new(0, 0, bitmap.Width, bitmap.Height), null);
     }
+    internal bool IsFullSurface => state.Buffer == rootBuffer && state.Mask == null &&
+        state.Clip == new RasterRect(0, 0, rootBuffer.Width, rootBuffer.Height);
+
+    // Capture before the host clears the retained surface. Blend in device pixels,
+    // without resampling or allocating a second full-screen opacity layer.
+    internal sealed class PageFrame(RasterCanvas owner, RasterMatrix matrix, uint[]? pixels, TextureLayer? layer) : IDisposable
+    {
+        internal bool TryBlend(RasterCanvas canvas, float opacity)
+        {
+            if (owner != canvas || !canvas.IsFullSurface || canvas.TotalMatrix != matrix) return false;
+            byte alpha = (byte)(Math.Clamp(opacity, 0f, 1f) * 255);
+            if (layer != null)
+                canvas.CompositeTexture(layer, Matrix3x2.CreateScale(layer.Width, layer.Height), canvas.state.Clip, alpha);
+            else
+                Composite(pixels!, canvas.rootBuffer.Data, alpha, false);
+            return true;
+        }
+
+        public void Dispose()
+        {
+            layer?.Dispose();
+            layer = null;
+        }
+    }
+
+    internal PageFrame? CapturePage(RasterMatrix matrix)
+    {
+        if (!IsFullSurface) return null;
+        if (gpu != null) _ = CurrentTexture;
+        if (rootBuffer.Layer is { } layer)
+        {
+            rootBuffer.Layer = null;
+            return new PageFrame(this, matrix, null, layer);
+        }
+        return new PageFrame(this, matrix, (uint[])rootBuffer.Data.Clone(), null);
+    }
+
     public RasterMatrix TotalMatrix => state.Matrix;
     public RasterRect DeviceClipBounds => state.Clip;
     public RasterRect LocalClipBounds => state.Matrix.TryInvert(out var m) ? m.MapRect(state.Clip) : default;
@@ -115,7 +155,8 @@ internal sealed partial class RasterCanvas : IDisposable
         layer.X = x;
         layer.Y = y;
         layer.Solid = 0;
-        if (copy)
+        if (copy && gpu != null) CopyBackdrop(layer, r, filter);
+        else if (copy)
         {
             var pixels = layer.Pixels = ArrayPool<uint>.Shared.Rent(checked(w * h));
             for (int j = 0; j < h; j++)
@@ -153,6 +194,16 @@ internal sealed partial class RasterCanvas : IDisposable
     private void RestoreLayer(Buffer buffer, byte alpha, bool replace)
     {
         var r = RasterRect.Create(buffer.X, buffer.Y, buffer.Width, buffer.Height);
+        if (buffer.Layer != null)
+        {
+            using var layer = buffer.Layer;
+            buffer.Layer = null;
+            CompositeTexture(layer, GpuDevice.Rect(r), r, alpha, replace);
+            if (buffer.Pixels != null) ArrayPool<uint>.Shared.Return(buffer.Pixels);
+            buffer.Pixels = null;
+            spareLayers.Push(buffer);
+            return;
+        }
         if (buffer.Pixels == null)
         {
             uint color = RasterColor.Scale(buffer.Solid, alpha);
@@ -261,11 +312,19 @@ internal sealed partial class RasterCanvas : IDisposable
     private static RasterRect Outset(RasterRect r, float amount) => new(MathF.Floor(r.Left - amount), MathF.Floor(r.Top - amount),
         MathF.Ceiling(r.Right + amount), MathF.Ceiling(r.Bottom + amount));
     public void Clear(RasterColor color) => Fill(state.Clip, color.Packed, true);
+
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Fill(RasterRect r, uint color, bool replace)
     {
         int width = (int)r.Width;
         if (width <= 0 || r.Height <= 0) return;
+        if (gpu != null)
+        {
+            if (state.Buffer.Layer == null && width == state.Buffer.Width && r.Height == state.Buffer.Height &&
+                state.Mask == null && (replace || color >= 0xff000000)) state.Buffer.Solid = color;
+            else DrawGpu(GpuDevice.Rect(r), r, color, GpuMode.Solid, replace: replace);
+            return;
+        }
         if (width == state.Buffer.Width && state.Mask == null && (replace || color >= 0xff000000))
         {
             if (state.Buffer.Pixels == null && r.Height == state.Buffer.Height)
@@ -313,6 +372,15 @@ internal sealed partial class RasterCanvas : IDisposable
     public void DrawRect(RasterRect r, RasterPaint paint)
     {
         if (!(r.Width > 0 && r.Height > 0)) return;
+        if (gpu != null && paint.Style == RasterPaintStyle.Fill && paint.Shader is { } shader &&
+            paint.MaskFilter == null && paint.ImageFilter == null)
+        {
+            var ramp = gpu.Gradient(shader);
+            DrawGpu(GpuDevice.Rect(r) * state.Matrix.Value, state.Clip, 0x01010101u * paint.Color.Alpha,
+                shader.Radial ? GpuMode.Radial : GpuMode.Gradient, ramp, GpuDevice.Rect(r) * shader.Coordinates,
+                param: new(shader.Tile, 0));
+            return;
+        }
         if (AxisAligned && paint.Style == RasterPaintStyle.Fill && paint.Shader == null && paint.MaskFilter == null && paint.ImageFilter == null)
         {
             var bounds = state.Matrix.MapRect(r);
@@ -361,19 +429,37 @@ internal sealed partial class RasterCanvas : IDisposable
     public void DrawImage(RasterImage image, RasterRect src, RasterRect dst, RasterSamplingOptions options, RasterPaint? paint = null)
     {
         if (!(dst.Width > 0 && dst.Height > 0) || !state.Matrix.TryInvert(out var inverse)) return;
-        var r = state.Matrix.MapRect(dst).Round().Intersect(state.Clip);
-        if (r.Width <= 0 || r.Height <= 0) return;
+        if (gpu != null) { DrawGpuImage(image, src, dst, options, paint); return; }
+        var device = state.Matrix.MapRect(dst);
+        var rounded = device.Round();
+        // Video frames change on each decoder tick. A display-sized cache per frame
+        // wastes both memory and bandwidth, especially during a full-page fade.
+        if (image.OpaqueFrame && options.Filter == RasterFilterMode.Nearest && paint?.ColorFilter == null &&
+            state.Mask == null && AxisAligned && src == new RasterRect(0, 0, image.Width, image.Height))
+        {
+            DrawOpaqueFrame(image, dst, rounded.Intersect(state.Clip), inverse);
+            return;
+        }
         if (AxisAligned && state.Matrix.ScaleX > 0 && state.Matrix.ScaleY > 0 &&
+            Math.Abs(device.Left - rounded.Left) < .001f && Math.Abs(device.Top - rounded.Top) < .001f &&
             src == new RasterRect(0, 0, image.Width, image.Height))
         {
-            var device = state.Matrix.MapRect(dst);
-            var rounded = device.Round();
-            // Snapping can leave a tiny transform error at an integer pixel boundary.
-            if (Math.Abs(device.Left - rounded.Left) < .001f && Math.Abs(device.Top - rounded.Top) < .001f &&
-                MathF.Round(device.Width) == rounded.Width && MathF.Round(device.Height) == rounded.Height &&
-                rounded.Width * rounded.Height <= 2 * 1024 * 1024)
+            // Round the extent independently of the snapped origin. At 2.625x a
+            // 180px banner is 472.5 device pixels high. Rounding both edges makes
+            // its height alternate with the scroll offset and bypass the cache.
+            static float StableSize(float size)
             {
-                var scaled = image.GetScaled(device.Width, device.Height, options.Filter, paint?.ColorFilter);
+                // Absorb transform noise at half-pixel ties only.
+                float half = MathF.Floor(size) + .5f;
+                return Math.Abs(size - half) < .001f ? half : size;
+            }
+            float sampleWidth = StableSize(device.Width), sampleHeight = StableSize(device.Height);
+            float columns = MathF.Round(sampleWidth), rows = MathF.Round(sampleHeight);
+            if (columns >= 1 && rows >= 1 && columns * rows <= 2 * 1024 * 1024)
+            {
+                var r = RasterRect.Create(rounded.Left, rounded.Top, columns, rows).Intersect(state.Clip);
+                if (r.Width <= 0 || r.Height <= 0) return;
+                var scaled = image.GetScaled(sampleWidth, sampleHeight, options.Filter, paint?.ColorFilter);
                 int x = (int)r.Left, width = (int)r.Width;
                 for (int y = (int)r.Top; y < r.Bottom; y++)
                 {
@@ -394,10 +480,12 @@ internal sealed partial class RasterCanvas : IDisposable
                 return;
             }
         }
+        var clip = rounded.Intersect(state.Clip);
+        if (clip.Width <= 0 || clip.Height <= 0) return;
         var pixels = image.Bitmap.Pixels;
         int w = image.Width, h = image.Height;
-        for (int y = (int)r.Top; y < r.Bottom; y++)
-            for (int x = (int)r.Left; x < r.Right; x++)
+        for (int y = (int)clip.Top; y < clip.Bottom; y++)
+            for (int x = (int)clip.Left; x < clip.Right; x++)
             {
                 var p = Vector2.Transform(new(x + .5f, y + .5f), inverse.Value);
                 if (p.X < dst.Left || p.X >= dst.Right || p.Y < dst.Top || p.Y >= dst.Bottom) continue;
@@ -415,5 +503,49 @@ internal sealed partial class RasterCanvas : IDisposable
                 Put(state.Buffer.Index(x, y), x, y, paint?.ColorFilter?.Apply(color) ?? color);
             }
     }
-    public void Dispose() => RestoreToCount(1);
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private void DrawOpaqueFrame(RasterImage image, RasterRect dst, RasterRect clip, RasterMatrix inverse)
+    {
+        int width = (int)clip.Width;
+        if (width <= 0 || clip.Height <= 0) return;
+        var columns = ArrayPool<int>.Shared.Rent(width);
+        try
+        {
+            // Keep the same pixel-centre mapping for fractional origins, flipped
+            // textures and cropped content. Coordinates are local to the current layer.
+            int left = (int)clip.Left;
+            for (int i = 0; i < width; i++)
+            {
+                float x = (left + i + .5f) * inverse.ScaleX + inverse.TransX;
+                columns[i] = Math.Clamp((int)((x - dst.Left) * image.Width / dst.Width), 0, image.Width - 1);
+            }
+            var pixels = image.Bitmap.Pixels;
+            var buffer = state.Buffer;
+            int previous = -1;
+            for (int y = (int)clip.Top; y < clip.Bottom; y++)
+            {
+                float local = (y + .5f) * inverse.ScaleY + inverse.TransY;
+                int row = Math.Clamp((int)((local - dst.Top) * image.Height / dst.Height), 0, image.Height - 1);
+                int offset = buffer.Index(left, y);
+                var output = buffer.Data.AsSpan(offset, width);
+                if (row == previous)
+                    buffer.Data.AsSpan(offset - buffer.Width, width).CopyTo(output);
+                else
+                {
+                    int start = row * image.Width;
+                    for (int i = 0; i < width; i++) output[i] = pixels[start + columns[i]];
+                    previous = row;
+                }
+            }
+        }
+        finally { ArrayPool<int>.Shared.Return(columns); }
+    }
+
+    public void Dispose()
+    {
+        RestoreToCount(1);
+        rootBuffer.Layer?.Dispose();
+        rootBuffer.Layer = null;
+    }
 }
