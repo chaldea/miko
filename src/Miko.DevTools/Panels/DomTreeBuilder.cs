@@ -1,6 +1,8 @@
 using Miko.Common;
 using Miko.Core;
 using Miko.Core.DomElements;
+using Miko.DevTools.Styles;
+using Miko.Graphics;
 
 namespace Miko.DevTools.Panels;
 
@@ -69,10 +71,10 @@ internal static class DomTreeBuilder
 
         if (hasChildren)
         {
-            var toggle = new SpanElement
+            var toggle = new CanvasElement
             {
                 Class = "tree-toggle",
-                TextContent = isCollapsed ? "▶" : "▼"
+                Paint = (context, box) => DrawToggle(context, box, isCollapsed)
             };
             toggle.OnClick = args =>
             {
@@ -175,6 +177,28 @@ internal static class DomTreeBuilder
             closingTag.AddChild(closingLine);
             parent.AddChild(closingTag);
         }
+    }
+
+    // 部分字体只有向下的三角形字形。两种状态都直接画路径，避免缺字或回退字体改变图标。
+    private static void DrawToggle(IDrawingContext context, RectF box, bool collapsed)
+    {
+        float x = box.X + box.Width / 2;
+        float y = box.Y + box.Height / 2;
+        using var path = new GraphicsPath();
+        path.MoveTo(x - 4, y - 4);
+        if (collapsed)
+        {
+            path.LineTo(x + 4, y);
+            path.LineTo(x - 4, y + 4);
+        }
+        else
+        {
+            path.LineTo(x + 4, y - 4);
+            path.LineTo(x, y + 4);
+        }
+        path.Close();
+        using var paint = new GraphicsPaint(DevToolsStyleSheet.TextSecondary);
+        context.DrawPath(path, paint);
     }
 
     /// <summary>

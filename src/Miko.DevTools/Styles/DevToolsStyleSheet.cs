@@ -11,7 +11,7 @@ internal static class DevToolsStyleSheet
     private static readonly Color BgLight = new(60, 60, 60);
     private static readonly Color BgSelected = new(38, 79, 120);
     private static readonly Color TextPrimary = new(212, 212, 212);
-    private static readonly Color TextSecondary = new(250, 250, 250);
+    internal static readonly Color TextSecondary = new(250, 250, 250);
     private static readonly Color TextTag = new(86, 156, 214);
     private static readonly Color TextAttr = new(156, 220, 254);
     private static readonly Color TextString = new(206, 145, 120);
@@ -136,7 +136,7 @@ internal static class DevToolsStyleSheet
 
         sheet.AddRule(new ClassSelector("tree-toggle"), new Style
         {
-            Color = TextSecondary,
+            FlexShrink = 0,
             PaddingRight = Length.Px(4),
             Display = Display.InlineBlock,
             Width = Length.Px(12)
