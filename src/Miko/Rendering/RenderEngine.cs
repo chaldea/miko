@@ -870,7 +870,11 @@ public class RenderEngine
             _painter.Scale(scaleX, scaleY);
             _painter.Translate(-anchorX, -anchorY);
         }
-        _painter.Translate(-contentOffsetX, -contentOffsetY);
+        if ((contentOffsetX != 0 || contentOffsetY != 0) &&
+            _context is DefaultDrawingContext { Canvas.Accelerated: true } gpu)
+            gpu.Canvas.TranslateScroll(-contentOffsetX, -contentOffsetY);
+        else
+            _painter.Translate(-contentOffsetX, -contentOffsetY);
 
         // 裁剪盒的后代不会被提取（CollectZOrderedDescendants 在会裁剪的祖先处停止下探），
         // 故这里一般 deferred 为空；仍传递以保持与非裁剪分支同一语义。

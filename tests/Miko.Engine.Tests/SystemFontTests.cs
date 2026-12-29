@@ -5,6 +5,19 @@ namespace Miko.Engine.Tests;
 
 public class SystemFontTests
 {
+    [Fact]
+    public void AppleFallbackCoversSimplifiedChineseAndSymbolsMissingFromPingFangHk()
+    {
+        if (!OperatingSystem.IsMacOS() && !OperatingSystem.IsIOS()) return;
+        foreach (char c in "迈艳↻")
+        {
+            var face = RasterFontManager.Default.MatchCharacter(null, RasterFontStyleWeight.Normal,
+                RasterFontStyleWidth.Normal, RasterFontStyleSlant.Upright, null, c);
+            Assert.NotNull(face);
+            Assert.NotEqual(0, face.Glyph(c));
+        }
+    }
+
     [Theory]
     [InlineData("AssetsV2/com_apple_MobileAsset_Font7/a.asset/AssetData/PingFang.ttc")]
     [InlineData("AssetsV2/com_apple_MobileAsset_Font10/a.asset/AssetData/PingFang.ttc")]

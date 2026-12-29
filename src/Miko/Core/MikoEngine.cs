@@ -1162,6 +1162,31 @@ public partial class MikoEngine
         return bg;
     }
 
+    // An edge-to-edge header can cover a light page with a dark toolbar. Only
+    // consider solid backgrounds spanning the whole inset, never an icon or label.
+    internal Color? GetStatusBarBackgroundColor()
+    {
+        if (_safeArea.Top > 0 && _currentLayout != null && FindBackground(_currentLayout) is { } color)
+            return color;
+        return GetRootBackgroundColor();
+
+        Color? FindBackground(LayoutBox box)
+        {
+            var style = box.ComputedStyle;
+            if (style.Visibility != Visibility.Visible || style.Opacity < 1) return null;
+            for (int i = box.Children.Count - 1; i >= 0; i--)
+            {
+                var child = box.Children[i];
+                var bounds = child.BoxModel.BorderBox;
+                if (bounds.Top > 0 || bounds.Left > 0 || bounds.Bottom < _safeArea.Top ||
+                    bounds.Right < _viewportWidth) continue;
+                if (FindBackground(child) is { } background) return background;
+            }
+            if (style.BackgroundColor.A == 255) return style.BackgroundColor;
+            return null;
+        }
+    }
+
     /// <summary>
     /// 在指定坐标处进行命中测试，返回最深层的元素
     /// </summary>

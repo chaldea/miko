@@ -223,6 +223,71 @@ public class TextureCompositionTests
     }
 
     [Fact]
+    public void SvgStrokeSurvivesNewDrawablesAndDamageWithoutBakingInTheTint()
+    {
+        using var device = new Recorder();
+        const string svg = "<svg viewBox='0 0 16 16'><path d='M2 8 Q8 1 14 8' stroke='black' stroke-width='2' stroke-linecap='round' fill='none'/></svg>";
+        using var image = DefaultGraphicsFactory.Instance.DecodeImage(System.Text.Encoding.UTF8.GetBytes(svg))!;
+        GpuTexture Paint(float x, float size, bool partial = false)
+        {
+            using var surface = device.CreateSurface(64, 64)!;
+            if (partial) surface.Context.ClipRect(new(0, 0, 8, 64));
+            surface.Context.DrawImage(image, new(x, 0, size, size), tint: partial
+                ? new Miko.Common.Color(255, 0, 0) : new Miko.Common.Color(0, 0, 255));
+            surface.Flush();
+            var draw = device.Draws[^1];
+            Assert.Equal(partial ? Vector4.UnitX + Vector4.UnitW : Vector4.UnitZ + Vector4.UnitW, draw.Vertices[0].Color);
+            Assert.Equal(partial ? 8 : MathF.Ceiling(x + size * 15 / 16), draw.Vertices[5].Clip.Z);
+            return draw.Batch.Mask;
+        }
+        var first = Paint(0, 16, true);
+        Assert.Equal(first, Paint(4, 16));
+        Assert.Single(device.Uploads);
+        Assert.NotEqual(first, Paint(4.25f, 16));
+        Assert.NotEqual(first, Paint(0, 32));
+        device.PurgeAllResources();
+        Assert.NotEqual(first, Paint(0, 16));
+    }
+
+    [Fact]
+    public void MultipartSvgUsesOneAtlasBatchAndKeepsTheCurrentRoundedClip()
+    {
+        using var device = new Recorder();
+        using var surface = device.CreateSurface(64, 64)!;
+        const string svg = "<svg viewBox='0 0 16 16'><rect width='8' height='16'/><rect x='8' width='8' height='16' fill='red'/></svg>";
+        using var image = surface.Context.Graphics.DecodeImage(System.Text.Encoding.UTF8.GetBytes(svg))!;
+        var canvas = ((DefaultDrawingContext)surface.Context).Canvas;
+        canvas.ClipRoundRect(new(new(0, 0, 16, 16), 4), true);
+        surface.Context.DrawImage(image, new(0, 0, 16, 16));
+        surface.Flush();
+        var batch = Assert.Single(device.Draws, d => d.Batch.Source.Handle != 0);
+        Assert.Equal(12, batch.Vertices.Length);
+        Assert.True(batch.Batch.Nearest);
+        Assert.NotEqual(0, batch.Batch.Mask.Handle);
+        Assert.NotEqual(batch.Vertices[0].PositionUv.Z, batch.Vertices[6].PositionUv.Z);
+        Assert.NotEqual(batch.Vertices[0].Color, batch.Vertices[6].Color);
+    }
+
+    [Fact]
+    public void ScrollAlignsDeviceTranslationWithoutRoundingTheLayoutOrRotatedContent()
+    {
+        using var device = new Recorder();
+        using var surface = device.CreateSurface(1080, 1800)!;
+        var canvas = ((DefaultDrawingContext)surface.Context).Canvas;
+        canvas.Translate(.25f, .125f);
+        canvas.Scale(2.625f);
+        canvas.Save();
+        canvas.TranslateScroll(.75f, -1.25f);
+        Assert.Equal(2.25f, canvas.TotalMatrix.TransX);
+        Assert.Equal(-2.875f, canvas.TotalMatrix.TransY);
+        canvas.Restore();
+        canvas.RotateDegrees(15);
+        var expected = canvas.TotalMatrix.PreConcat(RasterMatrix.CreateTranslation(.75f, -1.25f));
+        canvas.TranslateScroll(.75f, -1.25f);
+        Assert.Equal(expected, canvas.TotalMatrix);
+    }
+
+    [Fact]
     public void RepeatedGlyphsShareOneAtlasAndBatch()
     {
         using var input = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "Inter.ttf"));

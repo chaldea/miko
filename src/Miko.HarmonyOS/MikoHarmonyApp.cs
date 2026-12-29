@@ -11,7 +11,18 @@ public static class MikoHarmonyApp
     public static nint Initialize(Func<MikoAppContext> contextFactory)
     {
         ArgumentNullException.ThrowIfNull(contextFactory);
-        return SurfaceApplication.Initialize(() => new MikoSurfaceView(contextFactory()));
+        return SurfaceApplication.Initialize(() =>
+        {
+            // Stage has no Unix home directory. Give .NET's LocalApplicationData
+            // the same app-private directory as the native filesystem service
+            // before the app constructs its stores.
+            if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("XDG_DATA_HOME")))
+            {
+                var files = Native.HarmonyFilesystemService.Resolve(".", Miko.Native.Filesystem.Directory.Data);
+                Environment.SetEnvironmentVariable("XDG_DATA_HOME", files);
+            }
+            return new MikoSurfaceView(contextFactory());
+        });
     }
 
     private sealed class MikoSurfaceView(MikoAppContext app) : SurfaceView

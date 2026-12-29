@@ -35,13 +35,15 @@ public partial class MikoSurfaceView : GLSurfaceView
     private bool _initialized;
     private readonly AndroidInputMethod _inputMethod;
 
-    // 用于在每帧根据根背景色亮度调整状态栏/导航栏图标外观（深/浅）。
+    // 状态栏可能位于深色页头上，导航栏则继续使用根背景色。
     // 持有 Activity 引用以便 Post 到 UI 线程修改 Window；上一次应用的“浅色背景”判定
     // 用于去抖，避免每帧都触发跨线程调用。
     // 完整限定 Activity 类型——本文件 using 了 System.Diagnostics（Stopwatch），与
     // System.Diagnostics.Activity 同名冲突。
     private readonly global::Android.App.Activity? _activity;
-    private bool? _lastLightAppearance;
+    private Layout.LayoutBox? _barLayout;
+    private bool _lightStatusBackground;
+    private (bool Status, bool Navigation)? _lastLightAppearance;
 
     // 预测性返回（API 33+）：组件的返回处理链，以及按需向系统注册的回调（见 HandleBackPressed）。
     private readonly BackButtonRegistry? _backRegistry;
@@ -276,9 +278,8 @@ public partial class MikoSurfaceView : GLSurfaceView
             _controller.Engine.Render(c);
             c.Restore();
 
-            // 根据根背景色亮度切换系统栏图标颜色。浅色背景下用深色图标（避免“白底白字”
-            // 看不见状态栏内容，见 ISSUE-056），深色背景下用浅色图标。无背景时回退到浅色
-            // 背景规则（与 surface 清屏的白色保持一致）。
+            // 浅色背景下用深色图标（见 ISSUE-056），深色背景下用浅色图标。
+            // 无背景时与 surface 清屏的白色保持一致。
             SyncSystemBarAppearance(rootBg ?? Color.White);
         });
 
@@ -297,9 +298,17 @@ public partial class MikoSurfaceView : GLSurfaceView
         if (_activity == null) return;
 
         // 透明背景时把它视作浅色（与 GL clear 的白色回退一致）。
-        bool useDarkIcons = background.A == 0 || IsLight(background);
-        if (_lastLightAppearance == useDarkIcons) return;
-        _lastLightAppearance = useDarkIcons;
+        bool navigation = background.A == 0 || IsLight(background);
+        // 仅布局变化时查找覆盖状态栏的页头，避免滚动时每帧查找或回读 GPU。
+        var layout = _controller.Engine.GetCurrentLayout();
+        if (!ReferenceEquals(layout, _barLayout))
+        {
+            _barLayout = layout;
+            _lightStatusBackground = IsLight(_controller.Engine.GetStatusBarBackgroundColor() ?? background);
+        }
+        bool status = layout == null ? navigation : _lightStatusBackground;
+        if (_lastLightAppearance == (status, navigation)) return;
+        _lastLightAppearance = (status, navigation);
 
         _activity.RunOnUiThread(() =>
         {
@@ -315,7 +324,9 @@ public partial class MikoSurfaceView : GLSurfaceView
 
                 var mask = WindowInsetsControllerAppearance.LightStatusBars
                          | WindowInsetsControllerAppearance.LightNavigationBars;
-                var appearance = useDarkIcons ? mask : WindowInsetsControllerAppearance.None;
+                var appearance = WindowInsetsControllerAppearance.None;
+                if (status) appearance |= WindowInsetsControllerAppearance.LightStatusBars;
+                if (navigation) appearance |= WindowInsetsControllerAppearance.LightNavigationBars;
                 controller.SetSystemBarsAppearance((int)appearance, (int)mask);
             }
             else
@@ -326,8 +337,9 @@ public partial class MikoSurfaceView : GLSurfaceView
                 var decor = window.DecorView;
                 var flags = decor.SystemUiFlags;
 
-                if (useDarkIcons) flags |= SystemUiFlags.LightStatusBar | SystemUiFlags.LightNavigationBar;
-                else flags &= ~(SystemUiFlags.LightStatusBar | SystemUiFlags.LightNavigationBar);
+                flags &= ~(SystemUiFlags.LightStatusBar | SystemUiFlags.LightNavigationBar);
+                if (status) flags |= SystemUiFlags.LightStatusBar;
+                if (navigation) flags |= SystemUiFlags.LightNavigationBar;
 
                 decor.SystemUiFlags = flags;
 #pragma warning restore CA1422

@@ -175,6 +175,36 @@ public class SafeAreaInsetsEngineTests : IDisposable
     }
 
     [Fact]
+    public void StatusBarUsesFullWidthHeaderWithoutChangingTheRootOrNavigationBackground()
+    {
+        var header = new DivElement { Style = new Style
+        {
+            Height = Length.Px(72), BackgroundColor = Color.Black
+        } };
+        var root = new DivElement { Class = "root", Children = { header } };
+        var engine = new MikoEngineBuilder().Build();
+        engine.SetSafeAreaInsets(new SafeAreaInsets(0, 32, 0, 24));
+        engine.Initialize(root, [RootSheet(Color.White)], _canvas, 390, 844);
+        engine.GetStatusBarBackgroundColor().ShouldBe(Color.Black);
+        engine.GetRootBackgroundColor().ShouldBe(Color.White);
+        header.Style = new Style { Width = Length.Px(40), Height = Length.Px(72), BackgroundColor = Color.Black };
+        engine.Render(_canvas);
+        engine.GetStatusBarBackgroundColor().ShouldBe(Color.White);
+    }
+
+    [Fact]
+    public void StatusBarIgnoresTransparentFullWidthContainers()
+    {
+        var container = new DivElement { Style = new Style { Height = Length.Px(72) } };
+        var root = new DivElement { Class = "root", Children = { container } };
+        var engine = new MikoEngineBuilder().Build();
+        engine.SetSafeAreaInsets(new SafeAreaInsets(0, 32, 0, 24));
+        engine.Initialize(root, [RootSheet(Color.White)], _canvas, 390, 844);
+
+        engine.GetStatusBarBackgroundColor().ShouldBe(Color.White);
+    }
+
+    [Fact]
     public void GetRootBackgroundColor_TransparentRoot_ReturnsNull()
     {
         var root = new DivElement { Class = "root" };

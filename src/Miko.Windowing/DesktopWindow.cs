@@ -1,5 +1,6 @@
 using Miko.Common;
 using Miko.Events;
+using Miko.Graphics;
 using Miko.Platform;
 using Miko.Windowing.Common;
 
@@ -122,6 +123,24 @@ public abstract class DesktopWindow : IDisposable
 
     protected abstract void ResizeWindow(WindowPoint size);
     public abstract void SetCursor(Cursor cursor, CursorImage? image = null);
+
+    /// <summary>Set the running window's icon on Win32 and X11. macOS uses the app bundle icon.</summary>
+    public void SetWindowIcon(Image image)
+    {
+        ObjectDisposedException.ThrowIf(_disposed, this);
+        if (Handle == 0) throw new InvalidOperationException("Window not initialized.");
+        ArgumentNullException.ThrowIfNull(image);
+        if (OperatingSystem.IsMacOS()) return;
+        int width = image.Width, height = image.Height;
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
+        var rgba = new byte[checked(width * height * 4)];
+        if (!image.ReadPixels(rgba, ImagePixelFormat.Rgba8888))
+            throw new ArgumentException("Unable to read icon pixels.", nameof(image));
+        ApplyIcon(width, height, rgba);
+    }
+
+    protected virtual void ApplyIcon(int width, int height, byte[] rgba) { }
 
     protected void Expose() => Exposed?.Invoke();
 

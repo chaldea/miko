@@ -355,6 +355,73 @@ internal sealed class RasterSvg : IDisposable
 }
 internal sealed partial class RasterCanvas
 {
+    // SVG paints belong to immutable commands. Refinement changes CurveScale.
+    // Keep the full, untinted coverage on the device so a new Metal drawable,
+    // damage clip or integer scroll offset can reuse it on the next frame.
+    internal readonly record struct SvgMaskKey(RasterPaint Style, float CurveScale, Matrix3x2 Transform);
+    internal readonly record struct SvgTile(byte[] Coverage, RasterRect Bounds);
+
+    private void DrawGpuSvg(RasterPath path, RasterPaint style, RasterColorFilter? tint, bool multipart)
+    {
+        if (path.IsEmpty || state.Clip.Width <= 0 || state.Clip.Height <= 0) return;
+        var transform = state.Matrix.Value;
+        float dx = MathF.Floor(transform.M31), dy = MathF.Floor(transform.M32);
+        transform.M31 -= dx;
+        transform.M32 -= dy;
+        var key = new SvgMaskKey(style, path.CurveScale, transform);
+        if (!gpu!.TryGetSvgMask(key, out var tile))
+        {
+            if (style.Style == RasterPaintStyle.Stroke) path = Stroke(path, style);
+            path.GetTightBounds(out var local);
+            var bounds = Outset(state.Matrix.MapRect(local), 0);
+            var visible = bounds.Intersect(state.Clip);
+            if (!(visible.Width > 0 && visible.Height > 0) || !state.Matrix.TryInvert(out _)) return;
+            // Large illustrations keep the normal damage-limited path.
+            if (bounds.Width > 512 || bounds.Height > 512)
+            {
+                DrawGpuPath(path, SvgBrush(style, tint));
+                return;
+            }
+            int w = (int)bounds.Width, h = (int)bounds.Height;
+            var coverage = new byte[w * h];
+            var clip = state.Clip;
+            state.Clip = bounds;
+            Scan(path, style, new Mask(coverage, (int)bounds.Left, (int)bounds.Top, w, h, false, null));
+            state.Clip = clip;
+            tile = new(coverage, RasterRect.Create(bounds.Left - dx, bounds.Top - dy, w, h));
+            gpu.CacheSvgMask(key, tile);
+        }
+        var r = tile.Bounds;
+        int width = (int)r.Width, height = (int)r.Height;
+        var rect = RasterRect.Create(r.Left + dx, r.Top + dy, width, height);
+        var area = rect.Intersect(state.Clip);
+        if (area.Width <= 0 || area.Height <= 0) return;
+        uint color = style.Color.Packed;
+        if (tint != null) color = RasterColor.Unpack(tint.Apply(color)).Packed;
+        // Small multipart icons share the existing single-channel glyph atlas.
+        // Consecutive commands can then be submitted as one batch.
+        if (multipart && width <= 96 && height <= 96)
+        {
+            var atlas = gpu.Glyph(tile.Coverage, width, height, out var uv);
+            DrawGpu(GpuDevice.Rect(rect), area, color, GpuMode.Glyph, atlas, uv, nearest: true);
+        }
+        else
+        {
+            state.Mask = new Mask(tile.Coverage, (int)rect.Left, (int)rect.Top, width, height, false, state.Mask);
+            DrawGpu(GpuDevice.Rect(area), area, color, GpuMode.Solid);
+        }
+    }
+
+    private static RasterPaint SvgBrush(RasterPaint style, RasterColorFilter? tint) => tint == null ? style : new()
+    {
+        Color = RasterColor.Unpack(tint.Apply(style.Color.Packed)),
+        CoverageSamples = style.CoverageSamples,
+        Style = style.Style,
+        EvenOdd = style.EvenOdd,
+        StrokeWidth = style.StrokeWidth,
+        StrokeCap = style.StrokeCap
+    };
+
     public void DrawPicture(RasterPicture picture, RasterPaint? paint = null)
     {
         foreach (var (geometry, style, matrix) in picture.Commands)
@@ -363,16 +430,9 @@ internal sealed partial class RasterCanvas
             try
             {
                 Concat(matrix);
-                var brush = paint?.ColorFilter is { } tint ? new RasterPaint
-                {
-                    Color = RasterColor.Unpack(tint.Apply(style.Color.Packed)),
-                    CoverageSamples = style.CoverageSamples,
-                    Style = style.Style,
-                    EvenOdd = style.EvenOdd,
-                    StrokeWidth = style.StrokeWidth,
-                    StrokeCap = style.StrokeCap
-                } : style;
-                DrawPath(geometry.ForTransform(state.Matrix), brush);
+                var path = geometry.ForTransform(state.Matrix);
+                if (gpu != null) DrawGpuSvg(path, style, paint?.ColorFilter, picture.Commands.Count > 1);
+                else DrawPath(path, SvgBrush(style, paint?.ColorFilter));
             }
             finally { Restore(); }
         }

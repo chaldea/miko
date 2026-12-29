@@ -18,6 +18,32 @@ public class GlWindowGraphicsTests
     }
 
     [DesktopGlFact]
+    public void CachedSvgAtlasPreservesColorsAndRoundedClippingAfterScrolling()
+    {
+        using var window = DesktopWindow.Create(new WindowOptions { Title = "Miko SVG test", Size = new(64, 64) });
+        window.Initialize();
+        using var graphics = new GlWindowGraphics(window, new MikoEngineBuilder().Build().Graphics);
+        graphics.Initialize();
+        using var surface = graphics.Device.CreateSurface(64, 64)!;
+        var context = surface.Context;
+        using var icon = context.Graphics.DecodeImage(
+            "<svg viewBox='0 0 16 16'><rect width='8' height='16' fill='#ff0000'/><rect x='8' width='8' height='16' fill='#0000ff'/></svg>"u8)!;
+        context.Clear(Color.White);
+        context.Save();
+        context.ClipRect(new(0, 0, 4, 16));
+        context.DrawImage(icon, new(0, 0, 16, 16));
+        context.Restore();
+        surface.Flush();
+
+        context.ClipRoundRect(new(8, 24, 16, 16), 6);
+        context.DrawImage(icon, new(8, 24, 16, 16));
+        surface.Flush();
+        Assert.Equal(Color.White, surface.GetPixel(8, 24));
+        Assert.Equal(new Color(255, 0, 0), surface.GetPixel(11, 32));
+        Assert.Equal(new Color(0, 0, 255), surface.GetPixel(19, 32));
+    }
+
+    [DesktopGlFact]
     public void PresentTargetsWindowEvenWhenSimulatorSurfaceIsBoundBeforeBeginFrame()
     {
         using var window = DesktopWindow.Create(new WindowOptions

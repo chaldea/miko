@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using Miko.Platform.Video;
 using Miko.Rendering;
@@ -30,6 +31,8 @@ internal abstract class GpuDevice : GraphicsDevice, INv12Composer
     // Bitmaps and coverage arrays use reference equality. Immutable shadow
     // keys use value equality so a recreated layout can reuse a blurred layer.
     private readonly Dictionary<object, Entry> images = [];
+    private readonly Dictionary<RasterCanvas.SvgMaskKey, RasterCanvas.SvgTile> svgMasks = [];
+    private int svgMaskBytes;
     private long frame;
     private readonly Dictionary<byte[], (int X, int Y)> glyphs = [];
     private GpuTexture atlas;
@@ -103,9 +106,24 @@ internal abstract class GpuDevice : GraphicsDevice, INv12Composer
         return true;
     }
 
+    internal bool TryGetSvgMask(RasterCanvas.SvgMaskKey key, out RasterCanvas.SvgTile tile)
+        => svgMasks.TryGetValue(key, out tile);
+
+    internal void CacheSvgMask(RasterCanvas.SvgMaskKey key, RasterCanvas.SvgTile tile)
+    {
+        if (svgMasks.Count >= 256 || svgMaskBytes + tile.Coverage.Length > 2 * 1024 * 1024)
+        {
+            svgMasks.Clear();
+            svgMaskBytes = 0;
+        }
+        svgMasks.Add(key, tile);
+        svgMaskBytes += tile.Coverage.Length;
+    }
+
     internal GpuTexture Gradient(RasterShader shader)
         => Cached(shader, out var ramp) ? ramp : Cache(shader, 256, 1, shader.Ramp());
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal GpuTexture Glyph(byte[] data, int w, int h, out Matrix3x2 uv)
     {
         uv = Matrix3x2.Identity;
@@ -140,6 +158,7 @@ internal abstract class GpuDevice : GraphicsDevice, INv12Composer
     }
 
     internal static Matrix3x2 Rect(RasterRect r) => new(r.Width, 0, 0, r.Height, r.Left, r.Top);
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     internal void Quad(GpuTexture target, Matrix3x2 transform, RasterRect clip, uint color, GpuMode mode,
         GpuTexture source = default, Matrix3x2 uv = default, GpuTexture mask = default, Vector2 maskOrigin = default,
         bool replace = false, bool nearest = false, Vector2 param = default, GpuTexture chroma = default, Vector2 extent = default, float[]? rows = null)
@@ -236,6 +255,8 @@ internal abstract class GpuDevice : GraphicsDevice, INv12Composer
         Drain();
         foreach (var entry in images.Values) Delete(entry.Texture);
         images.Clear();
+        svgMasks.Clear();
+        svgMaskBytes = 0;
         foreach (var t in free) Delete(t);
         free.Clear();
         bytes = atlas.Handle == 0 ? 0 : AtlasSize * AtlasSize;
@@ -247,6 +268,8 @@ internal abstract class GpuDevice : GraphicsDevice, INv12Composer
         Closed = true;
         count = 0;
         images.Clear();
+        svgMasks.Clear();
+        svgMaskBytes = 0;
         free.Clear();
         rented.Clear();
         glyphs.Clear();

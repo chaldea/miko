@@ -73,6 +73,8 @@ internal sealed partial class RasterBitmap
         if (!stream.CanSeek || stream.Length - stream.Position > 32 * 1024 * 1024) return Decode(stream);
         var bytes = GC.AllocateUninitializedArray<byte>(checked((int)(stream.Length - stream.Position)));
         stream.ReadExactly(bytes);
+        if (IsWebp(bytes))
+            return TryReadWebpSize(bytes, out int w, out int h) ? new RasterBitmap(bytes, w, h) : null;
         if (bytes is not [0xff, 0xd8, .., 0xff, 0xd9]) return Decode(bytes);
         try
         {
@@ -118,7 +120,8 @@ internal sealed partial class RasterBitmap
     public static RasterBitmap? Decode(ReadOnlySpan<byte> data)
     {
         if (data.StartsWith([(byte)0xff, (byte)0xd8, (byte)0xff])) return DecodeJpeg(data, 1);
-        if (!data.StartsWith(Signature)) return null;
+        if (!data.StartsWith(Signature))
+            return IsWebp(data) && TryReadWebpSize(data, out int w, out int h) ? DecodeWebp(data, w, h) : null;
         data = data[8..];
         int width = 0, height = 0, format = 0;
         ReadOnlySpan<byte> palette = [], alpha = [];
