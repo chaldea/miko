@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using Miko.Common;
 
 namespace Miko.Graphics.Default;
@@ -89,6 +90,19 @@ internal sealed partial class RasterCanvas
 {
     private readonly GpuDevice? gpu;
     internal bool Accelerated => gpu != null;
+
+    // Move the entire scroll subtree as one unit in device pixels. This keeps
+    // glyphs, rounded clips and blurred shadows on the same sampling grid.
+    // Leave the layout offset, zoom and arbitrary canvas transforms untouched.
+    internal void TranslateScroll(float x, float y)
+    {
+        if (!AxisAligned) { Translate(x, y); return; }
+        var matrix = state.Matrix.Value;
+        matrix.M31 += MathF.Round(x * matrix.M11);
+        matrix.M32 += MathF.Round(y * matrix.M22);
+        state.Matrix = new(matrix);
+    }
+
     internal RasterCanvas(GpuDevice device, int width, int height)
     {
         gpu = device;
@@ -111,6 +125,7 @@ internal sealed partial class RasterCanvas
         }
     }
 
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void DrawGpu(Matrix3x2 matrix, RasterRect clip, uint color, GpuMode mode, GpuTexture source = default,
         Matrix3x2 uv = default, bool replace = false, bool nearest = false, Vector2 param = default, Vector2 extent = default, float[]? rows = null)
     {
