@@ -1,4 +1,18 @@
 <Project>
+  <!-- iOS Debug normally interprets project references. Run the rasterizer
+       and codecs as native code while leaving app assemblies debuggable.
+       Set MikoPrecompileEngine=false when stepping through engine sources. -->
+  <Target Name="_MikoPrecompileEngine" BeforeTargets="_SelectR2RAssemblies"
+          Condition="'$(TargetPlatformIdentifier)' == 'ios' And '$(FilterReadyToRunAssemblies)' == 'true' And '$(MikoPrecompileEngine)' != 'false'">
+    <ItemGroup>
+      <!-- Include source builds in the SDK's normal R2R input hash so that
+           edits to the engine invalidate the composite image. -->
+      <_NonUserAssemblies Include="@(ResolvedFileToPublish)"
+          Condition="'%(ResolvedFileToPublish.Filename)%(ResolvedFileToPublish.Extension)' == 'Miko.dll' And '%(ResolvedFileToPublish.NuGetPackageId)' == ''" />
+      <PublishReadyToRunCompositeRoots Include="Miko.dll" KeepDuplicates="false" />
+    </ItemGroup>
+  </Target>
+
   <!--
     After switching from the physical path to a symlink, IncrementalClean can delete the
     newly written reference assembly and runtime files as stale outputs. Track the same

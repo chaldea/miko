@@ -45,32 +45,36 @@ internal sealed partial class RasterBitmap : IDisposable
     public int Height { get; }
     private uint[]? pixels;
     // A draw can observe completion of a background decode without taking the lock.
-    private volatile byte[]? jpeg;
+    private volatile byte[]? encoded;
     private RasterBitmap? thumbnail;
     private int divisor;
     internal uint[] Pixels => pixels ?? DecodeForDisplay(Width, Height).pixels!;
-    internal bool IsDeferred => jpeg != null;
+    internal bool IsDeferred => encoded != null;
 
     private RasterBitmap(byte[] encoded, int width, int height)
     {
         Width = width;
         Height = height;
-        jpeg = encoded;
+        this.encoded = encoded;
     }
 
     // Only packaged images use deferred decoding. File, network and camera inputs
     // retain synchronous validation, and their original bytes never escape Decode.
     internal RasterBitmap DecodeForDisplay(float deviceWidth, float deviceHeight)
     {
-        if (jpeg == null) return this;
+        if (encoded == null) return this;
         lock (this)
         {
-            if (jpeg == null) return this;
+            var data = encoded;
+            if (data == null) return this;
             int factor = 1;
             while (factor < 8 && deviceWidth * (factor * 2) <= Width && deviceHeight * (factor * 2) <= Height)
                 factor *= 2;
             if (thumbnail != null && divisor <= factor) return thumbnail;
-            var decoded = DecodeJpeg(jpeg, factor);
+            // Only JPEG supports reduced IDCT. Keep a single full-size WebP decode.
+            bool webp = IsWebp(data);
+            if (webp) factor = 1;
+            var decoded = webp ? DecodeWebp(data, Width, Height) : DecodeJpeg(data, factor);
             if (factor != 1 && decoded != null)
             {
                 divisor = factor;
@@ -79,7 +83,7 @@ internal sealed partial class RasterBitmap : IDisposable
             // A malformed body can follow a valid header. Leave a transparent image
             // and drop the bad payload so subsequent draws never retry it.
             pixels = decoded?.Pixels ?? new uint[checked(Width * Height)];
-            jpeg = null;
+            encoded = null;
             thumbnail = null;
             return this;
         }
