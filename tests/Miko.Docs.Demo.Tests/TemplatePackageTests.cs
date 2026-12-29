@@ -96,16 +96,14 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
     }
 
     [Fact]
-    public void HarmonyOS_template_uses_the_released_graphics_packages()
+    public void HarmonyOS_template_uses_the_builtin_renderer_without_native_graphics_packages()
     {
         var app = fixture.ScaffoldNamed("miko-multiplatform", "HarmonyApp", "--harmonyos");
         var project = XDocument.Load(Path.Combine(app, "HarmonyApp.HarmonyOS", "HarmonyApp.HarmonyOS.csproj"));
-        foreach (var library in new[] { "SkiaSharp", "HarfBuzzSharp" })
-        {
-            var package = project.Descendants("PackageReference")
-                .Single(p => (string?)p.Attribute("Include") == $"Chaldea.{library}.NativeAssets.HarmonyOS");
-            ((string?)package.Attribute("Version")).ShouldBe("11.0.2");
-        }
+        var packages = project.Descendants("PackageReference").Select(p => (string?)p.Attribute("Include")).ToArray();
+        packages.ShouldContain("Miko.HarmonyOS");
+        packages.ShouldNotContain("Chaldea.SkiaSharp.NativeAssets.HarmonyOS");
+        packages.ShouldNotContain("Chaldea.HarfBuzzSharp.NativeAssets.HarmonyOS");
     }
 
     [Theory]
