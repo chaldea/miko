@@ -67,6 +67,30 @@ internal sealed unsafe class X11Window(WindowOptions options) : DesktopWindow(op
 
     private nint Atom(string name) => XInternAtom(_display, name, 0);
 
+    protected override void ApplyIcon(int width, int height, byte[] rgba)
+    {
+        var data = IconProperty(width, height, rgba);
+        XChangeProperty(_display, Handle, Atom("_NET_WM_ICON"), Atom("CARDINAL"), 32, 0, data, data.Length);
+    }
+
+    internal static nuint[] IconProperty(int width, int height, ReadOnlySpan<byte> rgba)
+    {
+        // Xlib takes one native long per CARDINAL. Keep even a 1024px app icon
+        // below the 65535-word X11 request limit without requiring BIG-REQUESTS.
+        double scale = Math.Min(1, 192.0 / Math.Max(width, height));
+        int w = Math.Max(1, (int)Math.Round(width * scale)), h = Math.Max(1, (int)Math.Round(height * scale));
+        var data = new nuint[2 + w * h];
+        data[0] = (nuint)w;
+        data[1] = (nuint)h;
+        for (int y = 0; y < h; y++)
+        for (int x = 0; x < w; x++)
+        {
+            int i = 4 * ((int)((y + .5) * height / h) * width + (int)((x + .5) * width / w));
+            data[2 + y * w + x] = (uint)(rgba[i + 3] << 24 | rgba[i] << 16 | rgba[i + 1] << 8 | rgba[i + 2]);
+        }
+        return data;
+    }
+
     protected override void Show()
     {
         if (!UseGL || !_firstFrameBackground.HasValue) MapWindow(_display, Handle);
@@ -264,6 +288,7 @@ internal sealed unsafe class X11Window(WindowOptions options) : DesktopWindow(op
     [DllImport(X)] private static extern int XSetWMProtocols(nint d, nint w, ref nint protocols, int count);
     [DllImport(X)] private static extern int XStoreName(nint d, nint w, string name);
     [DllImport(X)] private static extern int XChangeProperty(nint d, nint w, nint property, nint type, int format, int mode, byte[] data, int count);
+    [DllImport(X)] private static extern int XChangeProperty(nint d, nint w, nint property, nint type, int format, int mode, nuint[] data, int count);
     [DllImport(X)] private static extern int XPending(nint d);
     [DllImport(X)] private static extern int XNextEvent(nint d, out XEvent e);
     [DllImport(X)] private static extern int XFilterEvent(ref XEvent e, nint w);

@@ -72,7 +72,7 @@ public sealed class HarmonyHost : IDisposable
         {
             _app.RegisterFonts();
             RegisterSystemFonts();
-            _app.Controller.Initialize(surface.Context, logicalWidth, logicalHeight);
+            _app.Controller.InitializeForRenderFrame(surface.Context, logicalWidth, logicalHeight, density);
             _app.Controller.RunPostInitHooks();
             _initialized = true;
         }

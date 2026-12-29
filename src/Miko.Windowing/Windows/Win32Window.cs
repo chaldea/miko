@@ -12,7 +12,7 @@ internal sealed unsafe class Win32Window(WindowOptions options) : DesktopWindow(
     private const string ClassName = "MikoDesktopWindow";
     private const uint Style = 0x00CF0000; // WS_OVERLAPPEDWINDOW
     [ThreadStatic] private static Dictionary<nint, Win32Window>? _windows;
-    private nint _dc, _cursor, _custom;
+    private nint _dc, _cursor, _custom, _icon;
     private char _highSurrogate;
     private CursorImage? _customImage;
     private bool _timerActive;
@@ -159,7 +159,7 @@ internal sealed unsafe class Win32Window(WindowOptions options) : DesktopWindow(
         if (image != null && image != _customImage)
         {
             if (_custom != 0) DestroyCursor(_custom);
-            _custom = CreateCursor(image);
+            _custom = CreateIconOrCursor(image, false);
             _customImage = image;
         }
         _cursor = image != null && _custom != 0 ? _custom : cursor == Cursor.None ? 0 :
@@ -171,7 +171,17 @@ internal sealed unsafe class Win32Window(WindowOptions options) : DesktopWindow(
         SetCursor(_cursor);
     }
 
-    private nint CreateCursor(CursorImage image)
+    protected override void ApplyIcon(int width, int height, byte[] rgba)
+    {
+        var icon = CreateIconOrCursor(new CursorImage(width, height, rgba, 0, 0), true);
+        if (icon == 0) return;
+        SendMessageW(Handle, 0x80, 0, icon); // WM_SETICON, ICON_SMALL
+        SendMessageW(Handle, 0x80, 1, icon); // ICON_BIG
+        if (_icon != 0) DestroyIcon(_icon);
+        _icon = icon;
+    }
+
+    private nint CreateIconOrCursor(CursorImage image, bool icon)
     {
         var header = new BitmapHeader { Size = 40, Width = image.Width, Height = -image.Height, Planes = 1, Bits = 32 };
         var color = CreateDIBSection(_dc, ref header, 0, out var pixels, 0, 0);
@@ -180,7 +190,7 @@ internal sealed unsafe class Win32Window(WindowOptions options) : DesktopWindow(
         try
         {
             image.CopyPremultiplied(new Span<uint>((void*)pixels, image.Width * image.Height));
-            var info = new IconInfo { X = image.HotspotX, Y = image.HotspotY, Mask = mask, Color = color };
+            var info = new IconInfo { Icon = icon ? 1 : 0, X = image.HotspotX, Y = image.HotspotY, Mask = mask, Color = color };
             return CreateIconIndirect(ref info);
         }
         finally { DeleteObject(color); DeleteObject(mask); }
@@ -192,6 +202,7 @@ internal sealed unsafe class Win32Window(WindowOptions options) : DesktopWindow(
         if (_dc != 0) ReleaseDC(Handle, _dc);
         _windows?.Remove(Handle);
         if (Handle != 0) DestroyWindow(Handle);
+        if (_icon != 0) DestroyIcon(_icon);
         if (_custom != 0) DestroyCursor(_custom);
     }
 
@@ -272,6 +283,8 @@ internal sealed unsafe class Win32Window(WindowOptions options) : DesktopWindow(
     [DllImport(User)] private static extern nint SetCursor(nint cursor);
     [DllImport(User)] private static extern bool DestroyCursor(nint cursor);
     [DllImport(User)] private static extern nint CreateIconIndirect(ref IconInfo info);
+    [DllImport(User)] private static extern nint SendMessageW(nint window, uint message, nint w, nint l);
+    [DllImport(User)] private static extern bool DestroyIcon(nint icon);
     [DllImport(Gdi)] private static extern nint CreateBitmap(int w, int h, uint planes, uint bits, nint data);
     [DllImport(Gdi)] private static extern nint CreateDIBSection(nint dc, ref BitmapHeader header, uint usage, out nint data, nint section, uint offset);
     [DllImport(Gdi)] private static extern bool DeleteObject(nint obj);

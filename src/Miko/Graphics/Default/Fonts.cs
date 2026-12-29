@@ -18,7 +18,13 @@ internal sealed record RasterFontStyle(int Weight, int Width, RasterFontStyleSla
 internal sealed class RasterFontManager
 {
     public static RasterFontManager Default { get; } = new();
-    private RasterFontManager() { }
+    // PingFang.ttc may start with HK, which lacks some simplified characters.
+    // Keep its coverage and load SC only on a miss, once per process.
+    private readonly Lazy<RasterTypeface?> simplified;
+    private RasterFontManager()
+    {
+        simplified = new(() => cjk.Value?.FindCollectionFace("PingFangSC-Regular"));
+    }
 
     private static RasterTypeface? Load(params string[] files)
     {
@@ -70,6 +76,9 @@ internal sealed class RasterFontManager
         WindowsFont("arial.ttf"), "/usr/share/fonts/truetype/msttcorefonts/Arial.ttf"));
     private readonly Lazy<RasterTypeface?> bold = new(() => Load("/system/fonts/Roboto-Bold.ttf", WindowsFont("segoeuib.ttf"),
         "/System/Library/Fonts/Supplemental/Arial Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"));
+    private readonly Lazy<RasterTypeface?> symbols = new(() => Load("/system/fonts/NotoSansSymbols-Regular-Subsetted.ttf",
+        "/system/fonts/NotoSansSymbols-Regular.ttf", "/System/Library/Fonts/Apple Symbols.ttf",
+        "/System/Library/Fonts/Core/Apple Symbols.ttf", WindowsFont("seguisym.ttf"), "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"));
     // iOS stores system fonts in versioned assets. Ask the host for the location only
     // when a glyph actually needs the fallback, and parse the returned file in C#.
     internal static Func<string?>? ResolvePingFang { get; set; }
@@ -122,7 +131,12 @@ internal sealed class RasterFontManager
         RasterFontStyleSlant slant, string[]? languages, int code)
     {
         if (Primary.Glyph(code) != 0) return Primary;
-        return cjk.Value is { } face && face.Glyph(code) != 0 ? face : null;
+        if (cjk.Value is { } face && face.Glyph(code) != 0) return face;
+        if (code is >= 0x2190 and <= 0x2bff && symbols.Value is { } symbol && symbol.Glyph(code) != 0)
+            return symbol;
+        if ((OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()) &&
+            simplified.Value is { } sc && sc.Glyph(code) != 0) return sc;
+        return null;
     }
 }
 internal sealed class RasterFont(RasterTypeface face, float size = 12) : IDisposable

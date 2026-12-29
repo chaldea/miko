@@ -9,6 +9,16 @@ namespace Miko.Native.Tests.Desktop;
 
 public sealed class DesktopWindowTests
 {
+    [Fact]
+    public void X11_icon_uses_native_longs_and_straight_argb_with_bounded_request_size()
+    {
+        var icon = X11Window.IconProperty(2, 1, [255, 0, 0, 128, 0, 0, 255, 255]);
+        icon.ShouldBe(new nuint[] { 2, 1, 0x80ff0000, 0xff0000ff });
+        var large = X11Window.IconProperty(1024, 512, new byte[1024 * 512 * 4]);
+        large.Length.ShouldBeLessThan(65535 - 6);
+        large[0].ShouldBe(large[1] * 2);
+    }
+
     private sealed class TestWindow() : DesktopWindow(new WindowOptions { Title = "Test", Size = new(320, 240) })
     {
         public int DestroyCount;

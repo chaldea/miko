@@ -41,10 +41,43 @@ internal sealed class RasterTypeface : IDisposable
         try { return new(bytes); }
         catch (Exception ex) when (Invalid(ex)) { return null; }
     }
-    private RasterTypeface(ReadOnlyMemory<byte> bytes)
+    // Retain the existing mapping and inspect only the name tables until we
+    // have found the requested face. TTC face order varies across OS releases.
+    internal RasterTypeface? FindCollectionFace(string postScriptName)
+    {
+        if (!data.Span.StartsWith("ttcf"u8)) return null;
+        var target = System.Text.Encoding.BigEndianUnicode.GetBytes(postScriptName);
+        try
+        {
+            int count = I(8);
+            if ((uint)count > 256) return null;
+            for (int i = 0; i < count; i++)
+            {
+                int root = I(12 + 4 * i);
+                for (int j = 0; j < U(root + 4); j++)
+                {
+                    int record = root + 12 + 16 * j;
+                    if (!data.Span.Slice(record, 4).SequenceEqual("name"u8)) continue;
+                    int name = I(record + 8);
+                    for (int k = 0; k < U(name + 2); k++)
+                    {
+                        int p = name + 6 + 12 * k;
+                        if (U(p + 6) != 6 || U(p) is not (0 or 3)) continue;
+                        if (data.Span.Slice(name + U(name + 4) + U(p + 10), U(p + 8)).SequenceEqual(target))
+                            return i == 0 ? this : new RasterTypeface(data, i);
+                    }
+                    break;
+                }
+            }
+        }
+        catch (Exception e) when (Invalid(e)) { }
+        return null;
+    }
+
+    private RasterTypeface(ReadOnlyMemory<byte> bytes, int faceIndex = 0)
     {
         data = bytes;
-        int root = I(0) == 0x74746366 ? I(12) : 0;
+        int root = I(0) == 0x74746366 ? I(12 + 4 * faceIndex) : 0;
         int tableLength = 0;
         int Table(ReadOnlySpan<byte> tag, bool optional = false)
         {
