@@ -25,7 +25,8 @@ in Razor or build the DOM by hand, every frame goes through the same stages.
    [Layout](../guide/layout.md)).
 5. **Paint.** `RenderEngine` walks the layout tree and draws backgrounds, borders, text,
    and images to the drawing context the host provides (see [Custom Drawing](./drawing.md)),
-   repainting only dirty regions. SkiaSharp does the drawing, sealed inside the `Miko` package.
+   repainting only dirty regions. The built-in C# renderer supports software surfaces and
+   GPU devices supplied by platform hosts.
 
 ## Layer responsibilities
 
@@ -35,7 +36,7 @@ in Razor or build the DOM by hand, every frame goes through the same stages.
 | **Styling** | Stylesheets, selectors, the cascade, and computed styles. |
 | **Layout** | The box model plus block, inline, and flex layout algorithms. |
 | **Rendering** | `RenderEngine`, its painter, and the dirty-region manager. |
-| **Graphics** | The drawing abstraction (`IDrawingContext`, `IGraphicsFactory`, `GraphicsDevice`) that keeps the backend inside the core. |
+| **Graphics** | The drawing API, resource factories, device abstraction and default renderer. |
 | **Fonts** | Font registration, fallback resolution, and text measurement. |
 | **Events** | DOM-style event dispatch with capture and bubbling. |
 

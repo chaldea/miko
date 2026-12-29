@@ -14,20 +14,9 @@ public enum VideoColorSpace
 }
 
 /// <summary>
-/// 把 NV12 双平面合成为一张可绘制的 RGB 图像，转换在 GPU 上由 SkSL shader 完成。
-///
-/// <para>
-/// **为什么需要它**：系统硬解器（Media Foundation / VAAPI / VideoToolbox / MediaCodec）
-/// 原生输出 NV12，而 SkiaSharp 3.119.1 **没有导出** <c>SKYUVAInfo</c> / <c>SKImage.FromTextures</c>
-/// 多平面 API（已用反射确认），因此 ISSUE-058 设想的「双平面交给 Skia 内部 shader」不可行。
-/// 这里用公开可用的构件重建同等能力：Y 平面包成 <see cref="SKColorType.R8Unorm"/>、
-/// UV 平面包成 <see cref="SKColorType.Rg88"/>，各自作为 child shader 传给
-/// <see cref="SKRuntimeEffect"/>，由自写 SkSL 做矩阵变换。像素始终不回到 CPU。
-/// </para>
-///
-/// <para>
-/// 线程约束：所有方法只在渲染线程调用（Skia 的 <c>GRContext</c> 非线程安全）。
-/// </para>
+/// 将 NV12 的 Y 和 UV 平面合成为可绘制的 RGB 图像。优先使用设备提供的
+/// <see cref="INv12Composer"/>，否则由内置渲染器在 CPU 上转换可读的位图平面。
+/// 所有方法只在渲染线程调用。
 /// </summary>
 public static class Nv12FrameComposer
 {

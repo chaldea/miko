@@ -1,29 +1,26 @@
 # What is Miko?
 
-**Miko** is a **native, cross-platform UI rendering engine for .NET** that uses
-**[Razor](https://learn.microsoft.com/aspnet/core/blazor/components/) as its layout
-DSL**. It draws every pixel itself with [SkiaSharp](https://github.com/mono/SkiaSharp) —
-**no embedded browser, no WebView, no HTML/CSS runtime** — running a browser-like pipeline of
-style cascade, layout, and incremental painting directly onto a GPU-accelerated canvas.
+**Miko** is a native, cross-platform UI engine for .NET. Write your UI in
+[**Razor components**](https://learn.microsoft.com/aspnet/core/blazor/components/).
+Miko compiles each component into code that builds an element tree, then computes
+styles and layout and paints the result with its **built-in C# renderer**.
 
-You write your UI in Razor components — the same `.razor` syntax you already know from
-Blazor — and Miko's source generator compiles them into native draw calls. If you know
-HTML and Razor, you already know how to build a Miko app; there is **no XAML to learn**.
+The default renderer ships in `Miko` and has no dependency on SkiaSharp or HarfBuzzSharp.
+Platform hosts supply GPU acceleration. You can also render to a software surface
+or [select a different graphics provider](../engine/drawing.md) such as `Miko.Graphics.Skia`.
 
 ```text
-Razor components  ─►  Miko source generator  ─►  native SkiaSharp rendering
+Razor components  ─►  Element tree  ─►  Style and layout  ─►  Drawing commands
 ```
 
 See [Known Limitations](./known-limitations.md) for the current feature boundaries.
 
 ## Highlights
 
-- 🪶 **Tiny & dependency-free** — ships as a few .NET assemblies plus SkiaSharp. No
-  bundled Chromium, no Node, no WebView. Binaries are a fraction of an Electron app's.
-- ⚡ **Native rendering** — pixels are drawn directly on a GPU-backed Skia surface, not
-  inside a web engine.
-- 🖥️ **Cross-platform** — one codebase runs on Windows, macOS, Linux, Android, iOS, and the browser,
-  wherever SkiaSharp does.
+- 🪶 **Lightweight deployment** — native apps run without an embedded browser or WebView.
+- ⚡ **GPU acceleration** — hosts use Metal, OpenGL, OpenGL ES or WebGL 2. The browser
+  can also present software-rendered frames through Canvas 2D.
+- 🖥️ **Cross-platform** — one codebase runs on Windows, macOS, Linux, Android, iOS, HarmonyOS and the browser.
 - 🚀 **Trimming & AOT-aware** — the routing and rendering paths are designed for
   trimmed / Native AOT publishing for fast startup and small, self-contained binaries.
 - 🔥 **Hot reload** — edit a `.razor` component and see the change without restarting.
@@ -35,10 +32,7 @@ See [Known Limitations](./known-limitations.md) for the current feature boundari
 
 ### vs. Electron / WebView-based UIs
 
-- **No embedded browser.** There is no Chromium or system WebView to ship, update, or
-  sandbox — Miko renders with SkiaSharp directly.
-- **Smaller, lighter.** Dramatically smaller binaries and lower memory use; no separate
-  renderer process.
+- **Native windows.** Desktop apps use Win32, AppKit or X11 and draw directly into the window.
 - **Pure .NET.** Your UI logic, layout, and rendering all run in one process.
   Both desktop templates publish with Native AOT by default in Release.
 
@@ -46,9 +40,8 @@ See [Known Limitations](./known-limitations.md) for the current feature boundari
 
 - **Razor instead of XAML.** Miko's layout DSL is Razor + a CSS-like styling model, so
   you build UIs with HTML/Razor knowledge instead of learning XAML and its binding syntax.
-- **One renderer everywhere.** Miko draws its own widgets with Skia on every platform
-  rather than wrapping each OS's native controls, so the UI looks and behaves identically
-  across targets.
+- **Shared controls.** Miko draws its own widgets using the same layout and painting
+  code across platforms.
 - **Bring your Blazor components.** Because the component model is Razor, much of an
   existing Blazor app can be recompiled to render natively with Miko — no browser required.
 
@@ -56,9 +49,9 @@ See [Known Limitations](./known-limitations.md) for the current feature boundari
 
 - ⚛️ **Razor as the UI DSL** — author your UI as `.razor` components with routing,
   layouts, data binding, and **hot reload**; a source generator compiles them ahead of
-  time into native draw calls.
+  time into element-building code.
 - 🎨 **Browser-like rendering pipeline** — DOM construction → style cascade → layout →
-  paint, drawn natively with SkiaSharp.
+  incremental painting through `Miko.Graphics`.
 - 🧩 **Rich element set** — `div`, `span`, `p`, `h1`–`h6`, `button`, `input`, `select`,
   `img`, lists, and tables.
 - 💅 **CSS-like styling** — stylesheets with tag / class / id / pseudo-class / compound

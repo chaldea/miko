@@ -256,7 +256,7 @@ else
                                         }
                                         else if (Current.Id == "segment") { @SegmentButtons }
                                         else if (Current.Id == "select") { <IonSelectOption Value="miko">Miko</IonSelectOption><IonSelectOption Value="ionic">Ionic</IonSelectOption><IonSelectOption Value="charts">Charts</IonSelectOption><IonSelectOption Value="blazor">Blazor</IonSelectOption> }
-                                        else if (Current.Id == "slides") { <IonSlide><div class="slide-card purple"><span>01</span><strong>Razor</strong><p>Compose native UI with familiar components.</p></div></IonSlide><IonSlide><div class="slide-card green"><span>02</span><strong>SkiaSharp</strong><p>Draw every pixel without a WebView.</p></div></IonSlide><IonSlide><div class="slide-card orange"><span>03</span><strong>Anywhere</strong><p>Share one component across every host.</p></div></IonSlide> }
+                                        else if (Current.Id == "slides") { <IonSlide><div class="slide-card purple"><span>01</span><strong>Razor</strong><p>Compose native UI with familiar components.</p></div></IonSlide><IonSlide><div class="slide-card green"><span>02</span><strong>C# rendering</strong><p>Draw the UI without a WebView.</p></div></IonSlide><IonSlide><div class="slide-card orange"><span>03</span><strong>Anywhere</strong><p>Share one component across every host.</p></div></IonSlide> }
                                         else if (Current.Id == "text") { <span>Miko makes native UI feel at home in .NET.</span> }
                                         else if (Current.Id == "thumbnail") { <img src="res://Assets/thumbnail.svg" /> }
                                     </ChildContent>
@@ -478,7 +478,7 @@ else
 
     private RenderFragment AccordionContent => builder =>
     {
-        AddAccordion(builder, 0, "first", "What is Miko?", "A native cross-platform UI engine for .NET, powered by Razor and SkiaSharp.");
+        AddAccordion(builder, 0, "first", "What is Miko?", "A native cross-platform UI engine for .NET, with Razor components and a built-in C# renderer.");
         AddAccordion(builder, 1, "second", "Does it use a WebView?", "No. Components are rendered through Miko's own style, layout and paint pipeline.");
     };
 

@@ -153,6 +153,6 @@ EPUB currently reflows chapter text without publication CSS or illustrations. PD
 
 Icons are selected Ionicons assets already present in the repository (MIT); they are embedded at build time without a runtime dependency on `Miko.Ionic`.
 
-The player draws through `Miko.Graphics` (`IDrawingContext`, `IGraphicsFactory`) and does not reference SkiaSharp; see [Custom Drawing](../../docs/engine/drawing.md).
+The player draws through `Miko.Graphics` (`IDrawingContext`, `IGraphicsFactory`). See [Custom Drawing](../../docs/Miko.Docs.Web/Content/engine/drawing.md).
 
 See [design](Player/DESIGN.md) and [examples](../../examples/Components/README.md).

@@ -20,7 +20,7 @@ issue 要求跨平台、不依赖 C/C++。2026-11 nuget.org 上的候选：
   到 8 GB/s（大块重复）之间，1080p 整帧（4.5 MB）十几毫秒。
 - **DES**：`VncDes`，只做 VNC 认证要的单块 ECB 加密。没有用 `System.Security.Cryptography.DES`：OpenSSL 3 把单 DES
   挪进了 legacy provider，浏览器（WASM）上根本没有。用 FIPS 46-3 向量和 `openssl enc -des-ecb` 的结果校验。
-- **JPEG**（Tight）：交给引擎已有的图像解码器（`IGraphicsFactory.DecodeImage`，即渲染后端 Skia），协议层只认
+- **JPEG**（Tight）：交给引擎已有的图像解码器（`IGraphicsFactory.DecodeImage`），协议层只认
   `IVncJpegDecoder` 接口，不新增原生依赖。没有解码器时不向服务器申请 JPEG。
 
 ## 结构

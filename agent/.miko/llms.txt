@@ -1,11 +1,11 @@
 # Miko
 
-> Miko is a native, cross-platform UI engine for .NET. You author the UI as Razor components (`.razor`) and Miko draws every pixel with SkiaSharp — no browser, no WebView, no HTML/CSS runtime. This folder is the reference for AI agents building a Miko app: the rules below, and under `docs/` the full Miko documentation for the version this app was created with.
+> Miko is a native, cross-platform UI engine for .NET. You author the UI as Razor components (`.razor`) and Miko draws it with its built-in C# renderer by default. This folder is the reference for AI agents building a Miko app: the rules below, and under `docs/` the full Miko documentation for the version this app was created with.
 
 ## Rules
 
 <!-- miko:include rules.md -->
-Miko renders Razor components natively with SkiaSharp. It looks like web development but it is **not** a browser: there is no HTML/CSS runtime, styles are C# objects, and only Miko's own elements, attributes and components exist. Check the reference before you write UI — do not assume web or Blazor behavior.
+Miko draws Razor components with its built-in C# renderer by default. Miko defines its own elements, attributes and components, and uses C# objects for styles. Check the reference before you write UI — do not assume web or Blazor behavior.
 
 1. **Pages.** A `.razor` file under `Pages/` with `@page "/route"` is a route; routes are
    discovered at build time. Layouts inherit `LayoutComponentBase` and render `@Body`.

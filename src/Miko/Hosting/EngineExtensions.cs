@@ -24,7 +24,7 @@ namespace Miko.Hosting;
 /// </summary>
 public static class EngineExtensions
 {
-    /// <summary>Register the CPU renderer unless the application already selected a provider.</summary>
+    /// <summary>Register the built-in C# renderer unless the application already selected a provider.</summary>
     public static IServiceCollection AddDefaultGraphics(this IServiceCollection services)
     {
         services.TryAddSingleton<IGraphicsFactory>(DefaultGraphicsFactory.Instance);

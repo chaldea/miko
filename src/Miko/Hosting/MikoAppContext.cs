@@ -42,7 +42,7 @@ public sealed class MikoAppContext : IDisposable
     /// <summary>平台无关的交互控制器，平台层将归一化输入转发到此处。</summary>
     public MikoInteractionController Controller { get; }
 
-    /// <summary>渲染引擎，平台层用其渲染到 SkiaSharp 画布。</summary>
+    /// <summary>渲染引擎，平台宿主用它将界面绘制到当前绘制上下文。</summary>
     public MikoEngine Engine { get; }
 
     /// <summary>热重载服务（供生成的 MikoHotReloadHandler 使用）。</summary>

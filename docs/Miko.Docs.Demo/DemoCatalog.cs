@@ -125,7 +125,7 @@ public static class DemoCatalog
             Ionic<IonText>("text", "Text", "Inline content colored from the Ionic palette.", preset: P("Color", "primary")),
             Ionic<IonTextarea>("textarea", "Textarea", "Multi-line text entry with auto-grow and validation hints.",
                 preset: P("Label", "Project notes", "LabelPlacement", "stacked", "Rows", 4, "AutoGrow", true,
-                    "Value", "Miko renders Razor components natively with SkiaSharp.", "Counter", true, "Maxlength", 160)),
+                    "Value", "Miko draws Razor components with its built-in C# renderer.", "Counter", true, "Maxlength", 160)),
             Ionic<IonThumbnail>("thumbnail", "Thumbnail", "A square media preview for items and lists."),
             Ionic<IonTitle>("title", "Title", "The toolbar title for the current screen."),
             Ionic<IonToast>("toast", "Toast", "A lightweight notification with optional actions.",

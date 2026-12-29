@@ -617,7 +617,7 @@ public sealed class MikoInteractionController
     /// <summary>
     /// 系统内存告警（iOS <c>DidReceiveMemoryWarning</c>、Android <c>OnTrimMemory</c>）时调用。
     /// GPU 上下文只能在渲染线程使用，所以这里只记下请求：下一次 <see cref="RenderFrame"/>
-    /// 开头清掉 Skia 缓存中未被引用的 GPU 资源，宿主随后可再调 <see cref="TrimGpuResources"/>
+    /// 开头清掉图形设备缓存中未被引用的 GPU 资源，宿主随后可再调 <see cref="TrimGpuResources"/>
     /// 处理不出帧的情况（例如已在后台）。可从任意线程调用。
     /// </summary>
     public void TrimMemory()

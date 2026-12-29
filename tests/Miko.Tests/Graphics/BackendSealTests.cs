@@ -5,10 +5,8 @@ using Shouldly;
 namespace Miko.Tests.Graphics;
 
 /// <summary>
-/// ISSUE-162: the rendering backend (SkiaSharp, HarfBuzzSharp, Svg.Skia) is sealed inside the core
-/// library so it can be replaced. No public or protected member may expose one of its types; outside
-/// assemblies draw through <c>Miko.Graphics</c>. The package references are compile-private as well, so a
-/// leak in another assembly does not compile — this test guards the core's own surface.
+/// ISSUE-162. The core ships with its own renderer and exposes drawing through Miko.Graphics.
+/// Keep types from the optional Skia provider out of public and protected members.
 /// </summary>
 public class BackendSealTests
 {

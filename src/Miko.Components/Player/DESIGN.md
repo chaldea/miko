@@ -2,7 +2,7 @@
 
 ## 边界
 
-Miko 是原生 Skia UI 引擎。播放器复用 `VideoElement` 与 `IVideoSession`，不引入浏览器、DPlayer 或 JavaScript。`Miko.Components` 只引用核心引擎，绘制只经 `Miko.Graphics` 抽象（`IDrawingContext` / `IGraphicsFactory`），不引用 SkiaSharp（ISSUE-162）；`AddMikoPlayer()` 仅注册播放器配置。系统视频后端仍由宿主选择。
+Miko 默认使用内置 C# 渲染器。播放器复用 `VideoElement` 与 `IVideoSession`，不引入浏览器、DPlayer 或 JavaScript。`Miko.Components` 只引用核心引擎，绘制只经 `Miko.Graphics` 抽象（`IDrawingContext` / `IGraphicsFactory`），不引用 SkiaSharp（ISSUE-162）；`AddMikoPlayer()` 仅注册播放器配置。系统视频后端仍由宿主选择。
 
 ## 结构
 
@@ -25,7 +25,7 @@ HLS 播放列表、分段、直播刷新和音视频同步由平台媒体库负�
 
 ## 验证
 
-先增加 fake 后端测试，覆盖加载时操作、暂停、重播、定位边界、失败重试、换源、卸载与事件线程。弹幕测试覆盖时间跳转、循环、拥塞和同时可见上限。使用软件 Skia 在桌面/手机尺寸验证布局和实际像素；运行组件及核心回归测试并构建示例、解决方案。平台真机验证范围在完成记录中明确说明。
+先增加 fake 后端测试，覆盖加载时操作、暂停、重播、定位边界、失败重试、换源、卸载与事件线程。弹幕测试覆盖时间跳转、循环、拥塞和同时可见上限。使用离屏绘制在桌面和手机尺寸下验证布局和实际像素；运行组件及核心回归测试并构建示例、解决方案。平台真机验证范围在完成记录中明确说明。
 
 ## 实施与验证记录（2026-09-07）
 
@@ -38,7 +38,7 @@ HLS 播放列表、分段、直播刷新和音视频同步由平台媒体库负�
 - Android API 36 x86_64 模拟器：安装并运行 APK，验证本地 MP4、HLS、暂停、进度拖动、音量、倍速菜单、弹幕开关和全屏；截图确认视频及弹幕可见、全屏铺满视口，暂停前后采样区域像素不变。
 - Android 暂停定位使用 SurfaceTexture 实际到帧通知更新预览，避免 `SeekComplete` 先到而停留在旧帧；模拟器已验证时间和目标帧一致。API 26 及以上使用最近帧定位。
 - Linux、macOS、iOS 仅完成编译验证，本机无对应运行环境。系统媒体功能依赖设备支持的编码格式；Linux 还需要 GStreamer HLS/音频插件。
-- 全屏为宿主视口全屏，不隐藏系统栏或切换操作系统窗口模式。Windows 当前通过 D3D11 staging 读回 BGRA 帧交给 Skia，尚非 GPU 零拷贝。构建仍有仓库已有的平台 API 警告；Android 所用 HarfBuzz 原生包仍报告 16 KB 页对齐警告。
+- 全屏为宿主视口全屏，不隐藏系统栏或切换操作系统窗口模式。Windows 当前通过 D3D11 staging 读回 BGRA 帧交给当时的 Skia 后端。该次构建报告了平台 API 警告和 Android HarfBuzz 原生包的 16 KB 页对齐警告。
 
 ## 视口纵横比（ISSUE-150，2026-10-15）
 
@@ -48,7 +48,7 @@ HLS 播放列表、分段、直播刷新和音视频同步由平台媒体库负�
 
 ## 绘制抽象（ISSUE-162，2026-10-29）
 
-- 核心库不再向外暴露 Skia：`CanvasElement.Paint` 改为 `Action<IDrawingContext, RectF>`，`DanmakuItem.Color` 改为 `Miko.Common.Color?`。进度条、缓冲转圈、图标与弹幕全部改用 `IDrawingContext` 的图元；图标经 `IGraphicsFactory.DecodeImage` 解码为矢量图，以 `tint` 着白色；弹幕文本经 `IGraphicsFactory.CreateText` 排版。`Miko.Components` 已无 SkiaSharp / Svg.Skia 引用，核心库的 Skia 包对外只提供运行时资产，回到旧写法会编译失败。
+- 核心库不再向外暴露 Skia：`CanvasElement.Paint` 改为 `Action<IDrawingContext, RectF>`，`DanmakuItem.Color` 改为 `Miko.Common.Color?`。进度条、缓冲转圈、图标与弹幕全部改用 `IDrawingContext` 的图元；图标经 `IGraphicsFactory.DecodeImage` 解码为矢量图，以 `tint` 着白色；弹幕文本经 `IGraphicsFactory.CreateText` 排版。播放器代码无需引用 SkiaSharp 或 Svg.Skia。
 - 弹幕文本改走引擎的文本管线（字体回退 + 双向 + 整形）后，修复了一个旧缺陷：此前整条弹幕只取一个字体（按首个非 ASCII 字符选），`日本語のコメント` 的假名显示为方框，`Scrolling comment 弹幕` 的拉丁字母用的是 CJK 字体。字形改为子像素定位，与页面其它文本一致，滚动时更平滑。
 - 回归验证（同一组固定状态逐像素对比改动前后）：控制栏（进度、缓冲区间、全部图标、时间文本）、视频帧、空闲 / 错误 / 直播 / 暂停各状态逐像素一致；弹幕只有抗锯齿级差异（字体、字号、位置一致）。macOS 桌面 Metal 与 OpenGL 窗口、Android 模拟器（OES 零拷贝，暂停 / 全屏横屏 / 返回 / 切后台恢复）、iOS 模拟器（Metal 零拷贝）实机播放正常。
 

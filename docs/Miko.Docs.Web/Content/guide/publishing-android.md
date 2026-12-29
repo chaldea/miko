@@ -150,7 +150,7 @@ See the [Android permissions guide](https://developer.android.com/guide/topics/p
 
 ## 16 KB page alignment
 
-Google Play requires native libraries in apps targeting API 35+ to be aligned to 16 KB page boundaries. The native libraries Miko ships (`SkiaSharp`, `HarfBuzzSharp`) are 16 KB aligned. If a build reports `XA0141`, another dependency brought in a native library that is not; check which `.so` the warning names.
+Google Play requires native libraries in apps targeting API 35+ to be aligned to 16 KB page boundaries. The built-in renderer ships without native Skia libraries. If the build reports `XA0141`, look up the named `.so` in your dependencies, including any optional graphics provider, and update the package that supplies it.
 
 ## Testing
 

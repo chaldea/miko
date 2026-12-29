@@ -1,7 +1,7 @@
 # Miko.HarmonyOS
 
 HarmonyOS / OpenHarmony API 15+ host for Miko on .NET 11 NativeAOT. The native XComponent
-owns an EGL ES 2 context; Skia draws directly into its window framebuffer. UI layout and
+owns the EGL context. Miko renders to the window framebuffer with OpenGL ES. UI layout and
 components use the same Miko engine as the other hosts.
 
 The host provides density-aware touch input, primary-pointer tracking/cancellation, inertial
@@ -66,14 +66,14 @@ dotnet test tests/Miko.HarmonyOS.Tests \
 
 ## Dependencies and scope
 
-HarmonyOS graphics packages `11.0.2` use SkiaSharp 4.158.0. Miko pairs it with HarfBuzzSharp 15.0.0 across platforms.
+Miko's built-in renderer needs no extra native graphics packages.
 System HarmonyOS fonts are loaded from `/system/fonts`, not redistributed.
 The host maps the engine's default and CSS generic font names to HarmonyOS Sans so whitespace
 and line metrics use the same font as the visible glyphs. App-registered families take precedence.
 
 This platform implements rendering, ordinary Ionic interaction, and the optional
 `UseHarmonyOSVideo()` AVPlayer backend. Video frames flow through an `OH_NativeImage` external
-texture acquired on the EGL render thread, leaving Miko's Skia player controls and overlays in
+texture acquired on the EGL render thread, leaving Miko's player controls and overlays in
 the same scene. Enable it when building the shared app context:
 
 ```csharp

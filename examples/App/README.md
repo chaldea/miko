@@ -72,7 +72,7 @@ dotnet run --project examples/App/Anime/Anime.Verification
 dotnet run --project examples/App/Anime/Anime.Verification -- artifacts/anime/verification-ios --ios
 ```
 
-程序加载真实共享应用，使用 Skia 渲染和平台输入控制器点击、输入，失败时抛出异常并返回非零状态。覆盖三 Tabs 导航、搜索与筛选、资料校验/保存、收藏/历史删除、奖励上限与兑换、选集、评论、彩色弹幕、横屏全屏、详情内推荐切换及视频会话的保留与释放。
+程序加载真实共享应用，使用内置渲染器绘制界面，通过平台输入控制器模拟点击和输入，失败时抛出异常并返回非零状态。覆盖三 Tabs 导航、搜索与筛选、资料校验/保存、收藏/历史删除、奖励上限与兑换、选集、评论、彩色弹幕、横屏全屏、详情内推荐切换及视频会话的保留与释放。
 
 每次生成 19 张 PNG 和对应布局记录，默认输出到 `artifacts/anime/verification`；视口包含 `390×844`、`320×740` 与横屏 `844×390`。`--ios` 验证 Ionic 的 iOS 样式，视频仍由当前桌面系统解码。截图与日志为本地产物，不提交到源码。
 
@@ -90,7 +90,7 @@ xcrun simctl install booted examples/App/Anime/Anime.iOS/bin/Debug/net11.0-ios/i
 SIMCTL_CHILD_MIKO_FRAME_PROBE=1 xcrun simctl launch --console --terminate-running-process booted com.miko.anime
 ```
 
-设置 `SIMCTL_CHILD_MIKO_FRAME_PROBE=verbose` 可逐帧输出。`[frame-probe]` 是引擎内部的构建、样式、布局、绘制耗时；`[ios-draw]` 是 `MikoMetalView` 一次绘制的 CPU 耗时，包含取可绘制纹理（GPU 落后时会在此等待）、引擎帧、Skia flush 与呈现提交，不包含随后的 GPU 执行和系统显示合成；`[ios-tick]` 是主线程收到显示回调的间隔。`interval` 包含主动停帧的空闲时间，不能把静止页面的低出帧数视为性能问题。初始 DOM 构建也不在共享探针的 `RenderFrame` 计时范围内。
+设置 `SIMCTL_CHILD_MIKO_FRAME_PROBE=verbose` 可逐帧输出。`[frame-probe]` 是引擎内部的构建、样式、布局、绘制耗时；`[ios-draw]` 是 `MikoMetalView` 一次绘制的 CPU 耗时，包含取可绘制纹理（GPU 落后时会在此等待）、引擎帧、绘制命令提交与呈现提交，不包含随后的 GPU 执行和系统显示合成；`[ios-tick]` 是主线程收到显示回调的间隔。`interval` 包含主动停帧的空闲时间，不能把静止页面的低出帧数视为性能问题。初始 DOM 构建也不在共享探针的 `RenderFrame` 计时范围内。
 
 可执行约 37 秒的自动对照场景：启动预热、持续重绘首页、8 次上下交替拖动及惯性滚动、等待。自动输入通过与 iOS 触摸相同的引擎入口，在主线程注入；它不测量操作系统触摸事件投递延迟。测量日志先缓存在内存，结束后统一输出，避免终端逐行输出干扰帧耗时。`[ios-phase]` 记录阶段和滚动位置，`[ios-renderer]` 记录 Metal 设备及可绘制纹理的像素尺寸，`[ios-summary]` 按阶段汇总帧数、帧间隔中位数对应的 FPS 与绘制耗时（帧间隔只统计同一阶段内相邻两帧，惯性停止后的空闲不计入）。
 
@@ -117,7 +117,7 @@ MIKO_DESKTOP_PROBE_SCENARIO=scroll dotnet run --no-build --project examples/App/
 MIKO_GRAPHICS_BACKEND=opengl MIKO_DESKTOP_PROBE_SCENARIO=video dotnet run --no-build --project examples/App/Anime/Anime.Desktop
 ```
 
-`scroll` 场景约 37 秒：启动、持续重绘、8 次交替滚轮滚动、等待；`video` 场景约 15 秒：打开第一部番剧的详情页，测量静音循环播放。自动输入经 `MikoDispatcher` 投递到渲染线程，与真实窗口输入同一线程。`[desktop-summary]` 按阶段汇总帧数、帧间隔中位数对应的 FPS 与引擎帧耗时；`frame` 是引擎整帧（含宿主清屏与 Skia flush），帧间隔另含呈现与垂直同步等待。`MIKO_FRAME_PROBE=verbose` 逐帧输出。场景结束后探针关闭窗口、进程正常退出，因此每次运行也覆盖宿主的关闭与资源释放。
+`scroll` 场景约 37 秒：启动、持续重绘、8 次交替滚轮滚动、等待；`video` 场景约 15 秒：打开第一部番剧的详情页，测量静音循环播放。自动输入经 `MikoDispatcher` 投递到渲染线程，与真实窗口输入同一线程。`[desktop-summary]` 按阶段汇总帧数、帧间隔中位数对应的 FPS 与引擎帧耗时；`frame` 是引擎整帧（含宿主清屏与绘制命令提交），帧间隔另含呈现与垂直同步等待。`MIKO_FRAME_PROBE=verbose` 逐帧输出。场景结束后探针关闭窗口、进程正常退出，因此每次运行也覆盖宿主的关闭与资源释放。
 
 2026-09-24 在 macOS 27 / Apple M6（1920×1080 60 Hz 外接屏，Debug）实测。迁移前桌面宿主经 GLFW 使用 OpenGL，渲染器为 `Apple M6`、版本 `4.1 Metal - 91.7`，即 Apple 在 Metal 之上实现的 OpenGL 转换层，有硬件加速，不存在 iOS 模拟器那样的软件渲染问题。同一探针下两种后端各运行 3–6 次：
 
@@ -130,4 +130,4 @@ MIKO_GRAPHICS_BACKEND=opengl MIKO_DESKTOP_PROBE_SCENARIO=video dotnet run --no-b
 
 静态页面与滚动两者持平。差别在视频：OpenGL 的呈现在本机没有稳定地按垂直同步节流，多数运行以约两倍于屏幕刷新率出帧，一半的帧屏幕根本显示不出来（帧转储强制连续呈现时甚至达到约 1800 FPS）；Metal 由 `nextDrawable` 提供背压，每次都稳定在 60 FPS。重建帧主要是引擎自身的构建、样式与布局（约 45 + 10 + 13 ms），与后端无关。首次运行 Metal 时第一次滚动与打开详情页各有一帧较慢（约 80 ms、约 420 ms），是 Metal 管线首次编译，系统着色器缓存生效后不再出现，与 iOS 上的观察一致。连续呈现 70 秒与连续播放 75 秒，两种后端的常驻内存均保持平稳（Metal 254 MB、视频 275→277 MB）。Metal 与 OpenGL 的帧转储逐像素比较，最大通道差为 2/255。
 
-结论：macOS 同步迁移到 Metal，理由不在帧率，而在于：macOS 的 OpenGL 自 10.14 起已弃用、停在 4.1，且只是 Metal 上的转换层；视频可以像 iOS 一样经 `CVMetalTextureCache` 零拷贝，此前 macOS 一直逐帧 CPU 拷贝；Retina 屏按 backing scale 出图；模拟器在 macOS 上预览 iOS 界面时与真机走同一条 Skia Metal 渲染路径。Windows / Linux 仍为 OpenGL。本机只有 1× 外接屏，Retina 未经实机验证，仅以临时强制 backing scale = 2 验证过 2× 出图与缩放。
+结论：macOS 同步迁移到 Metal，理由不在帧率，而在于：macOS 的 OpenGL 自 10.14 起已弃用、停在 4.1，且只是 Metal 上的转换层；视频可以像 iOS 一样经 `CVMetalTextureCache` 零拷贝，此前 macOS 一直逐帧 CPU 拷贝；Retina 屏按 backing scale 出图；模拟器在 macOS 上预览 iOS 界面时与真机都使用 Metal 渲染。Windows / Linux 仍为 OpenGL。本机只有 1× 外接屏，Retina 未经实机验证，仅以临时强制 backing scale = 2 验证过 2× 出图与缩放。

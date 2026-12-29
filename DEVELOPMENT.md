@@ -2,14 +2,14 @@
 
 ## 项目简介
 
-Miko 是一个原生、跨平台的 UI 渲染引擎，使用 Razor 作为布局 DSL。它使用 SkiaSharp 直接绘制每个像素——无需浏览器、无需 WebView、无需 HTML/CSS 运行时——在 GPU 加速画布上运行类浏览器的样式级联、布局和增量绘制管线。
+Miko 是原生跨平台 .NET UI 引擎。你可以用 Razor 组件编写界面，源生成器会生成构建元素树的代码。引擎计算样式和布局，再通过 `Miko.Graphics` 增量绘制界面。
 
-你使用 Razor 组件编写 UI——与 Blazor 相同的 `.razor` 语法——Miko 的源生成器将它们编译为原生绘制调用。如果你了解 HTML 和 Razor，就已经知道如何构建 Miko 应用；无需学习 XAML。
+默认的 C# 渲染器随 `Miko` 核心库提供，支持软件绘制和宿主提供的 GPU 加速。需要 Skia 时，引用可选包 `Miko.Graphics.Skia` 并调用 `builder.Services.AddSkiaGraphics()`。详见[自定义绘制](docs/Miko.Docs.Web/Content/engine/drawing.md)。
 
 ## 环境要求
 
 - .NET 11.0 SDK
-- 操作系统：Windows / macOS / Linux / Android / iOS（支持 SkiaSharp 的平台）
+- 目标平台包括 Windows、macOS、Linux、Android、iOS、HarmonyOS 和浏览器
 - 移动端开发需要安装相应的工作负载（`dotnet workload install android` / `dotnet workload install ios`）
 
 ## OpenHarmony 集成构建
@@ -118,7 +118,7 @@ miko-v5/
 │   │       └── TableLayout.cs         # 表格布局
 │   ├── Rendering/                     # 渲染引擎
 │   │   ├── RenderEngine.cs            # 渲染管理（全量/增量渲染 + 脏区域优化）
-│   │   ├── Painter.cs                 # SkiaSharp 绘制原语（矩形、圆角、文本、图像、阴影）
+│   │   ├── Painter.cs                 # 绘制原语（矩形、圆角、文本、图像、阴影）
 │   │   └── DirtyRegionManager.cs      # 脏区域追踪与合并
 │   ├── Fonts/                         # 字体管理
 │   │   ├── FontManager.cs             # 单例字体注册表（TTF/OTF/WOFF/WOFF2）
@@ -167,8 +167,9 @@ miko-v5/
 │   │   └── HotReloadService.cs        # 热重载服务
 │   └── Utils/                         # 工具类
 │       ├── TreeTraversal.cs           # DOM 树遍历
-│       ├── TextMeasurer.cs            # SkiaSharp 文本测量
+│       ├── TextMeasurer.cs            # 字体度量与文本测量
 │       └── GeometryUtils.cs           # 几何计算
+├── src/Miko.Graphics.Skia/            # 可选的 SkiaSharp 渲染后端
 ├── src/Miko.Windowing/                # 桌面实现（Win32、X11、AppKit）
 │   ├── SilkDesktopHost.cs             # 桌面宿主（窗口/输入/渲染循环）
 │   ├── Common/SilkWindowGraphics.cs   # 呈现后端：Windows/Linux 为 OpenGL，macOS 为 Metal
@@ -301,19 +302,18 @@ dotnet run --project tools/Miko.TemplateE2E -- --layouts blank,full --heads Brow
 ## 核心依赖项
 
 **Miko 核心库：**
-- SkiaSharp 3.119.1 — 2D 图形渲染
-- Svg.Skia 2.0.0.4 — SVG 支持
-- Microsoft.Extensions.* 9.0.0 — DI、日志、HTTP 客户端
+- `Microsoft.Extensions.DependencyInjection` 和 `Microsoft.Extensions.Logging` 11.0.0 提供依赖注入与日志。
+- 内置渲染器负责图形绘制、文本度量和 SVG 支持。SkiaSharp、HarfBuzzSharp 与 Svg.Skia 由可选的 `Miko.Graphics.Skia` 包引入。
 
 **平台实现：**
 - 桌面窗口直接使用 Win32、X11 / XWayland 和 AppKit。Windows/Linux 走 OpenGL，macOS 默认走 Metal（Miko.Windowing、Miko.Simulator）
-- Android/iOS SDK — 移动平台原生 API
+- Android 和 HarmonyOS 使用 OpenGL ES，iOS 使用 Metal。
+- 浏览器优先使用 WebGL 2，也可以通过 Canvas 2D 呈现软件绘制的帧。
 
 **测试：**
 - xUnit 2.9.3 — 测试框架
 - Shouldly 4.3.0 — 流式断言库
 - coverlet.collector 6.0.4 — 代码覆盖率
-- SkiaSharp.NativeAssets.Linux 3.119.1 — Linux CI 原生库
 
 ## 渲染管线
 
@@ -326,7 +326,7 @@ Miko 实现类浏览器的渲染管线：
 4. 布局计算        → 约束向下传递（父→子），尺寸向上回传（子→父）
 5. 定位调整        → 处理 relative/absolute/fixed 定位偏移，登记 sticky 盒（偏移在每次绘制/命中测试前按滚动量施加）
 6. 视口观察        → 通知 IViewportObserver（虚拟化列表）此刻可见的区域；它们改了 DOM 就重排再通知，直到稳定
-7. 绘制            → RenderEngine 通过 Painter 绘制到宿主给的 IDrawingContext（支持增量渲染；Skia 封闭在核心库内，见 docs/Miko.Docs.Web/Content/engine/drawing.md）
+7. 绘制            → RenderEngine 通过 Painter 绘制到宿主给的 IDrawingContext（支持增量渲染）
 ```
 
 ### 样式级联
@@ -1379,8 +1379,8 @@ public class App
 
 ### 资源管理
 
-- **绘制资源必须正确释放**：使用 `using` 语句管理 `RenderSurface`、自行解码的 `Image`、`GraphicsDevice` 等资源（核心库内部的 SkiaSharp 对象同理）
-- **不要在核心库之外使用 SkiaSharp**：绘制走 `Miko.Graphics`（`IDrawingContext` / `IGraphicsFactory`），核心库的 Skia 包对外只提供运行时资产，外部无法编译引用（ISSUE-162）
+- **绘制资源必须正确释放**：使用 `using` 语句管理 `RenderSurface`、自行解码的 `Image`、`GraphicsDevice` 等资源。
+- **通过 `Miko.Graphics` 绘制**。组件与应用通过 `IDrawingContext` 绘制，通过 `IGraphicsFactory` 创建资源。公共 API 保持与渲染后端无关。
 - **字体文件加载**：`FontManager.RegisterFont()` 会立即加载字体到内存，避免重复注册
 - **视频会话**：`MikoEngine` 自动管理视频会话生命周期，无需手动释放
 

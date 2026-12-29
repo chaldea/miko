@@ -1,7 +1,7 @@
 # Miko.Android
 
-Android host for [Miko](https://github.com/chaldea/miko), the native .NET UI engine that renders
-Razor components with SkiaSharp. It provides the GL surface, touch and soft-keyboard input, the
+Android host for [Miko](https://github.com/chaldea/miko), a native .NET UI engine for
+Razor components. It provides the GL surface, touch and soft-keyboard input, the
 app lifecycle, and the Android implementations of `Miko.Native` and video playback
 (MediaCodec). Android 8.0 (API 26) and later.
 

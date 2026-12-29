@@ -1,8 +1,8 @@
 # Fonts & Text
 
-Miko has a font subsystem that supports **multiple font families with fallback**,
-**mixed-script text**, **complex-script shaping** with HarfBuzz, and **custom font loading** —
-including **WOFF2**, which it decodes itself because SkiaSharp cannot load WOFF2 directly.
+Miko resolves fonts for each run of text. You can combine system fonts with
+fonts bundled in your app. The built-in renderer reads font data and measures
+glyphs in C#.
 
 ## Specifying fonts in styles
 
@@ -23,27 +23,30 @@ and a CJK font for the CJK runs, resolved per character.
 
 ## Font fallback
 
-When a requested family (or a glyph within it) is unavailable, Miko falls back through a
-built-in chain that covers Latin and CJK scripts:
+Miko tries the requested families in order, looking for a font with a glyph for
+the character. It then tries `FontManager.DefaultFallbackChain`.
 
 ```text
-Arial → Segoe UI → Microsoft YaHei → SimSun → MS Gothic → Malgun Gothic
+Arial → Segoe UI → Microsoft YaHei → SimSun → MS Gothic → Malgun Gothic → sans-serif
 ```
 
-(Chinese: Microsoft YaHei / SimSun; Japanese: MS Gothic; Korean: Malgun Gothic.)
+The list contains family names. Actual coverage depends on the fonts registered by
+the app and the system fonts available to the renderer. For example, on macOS the
+built-in renderer looks for PingFang in system font folders and versioned font assets.
+If it cannot load PingFang, it tries Hiragino Sans GB and then STHeiti Light.
 
-If none of them has the character, the operating system picks a font that does (on macOS
-PingFang, Geeza Pro, Kohinoor, Apple Color Emoji, …). A character that continues the one before
-it — a combining mark, a variation selector, a joiner in an emoji sequence — always stays in the
-font of its base character, so the cluster is never split across fonts.
+For consistent coverage across devices, especially in the browser, bundle a font
+that contains the characters you need and include its registered family in `FontFamily`.
+Combining marks, variation selectors and joined emoji stay with the base character,
+so choose a font that covers the whole sequence.
 
 ## Complex scripts and right-to-left text
 
-Arabic, Hebrew, the Indic scripts, Thai and other scripts that need contextual forms, ligatures or
-reordering are shaped with HarfBuzz, and mixed-direction text is ordered with the Unicode
-Bidirectional Algorithm. Latin, Greek, Cyrillic and CJK text keeps a faster path that draws each
-character with its own glyph. See [Localization & Right-to-Left](./localization.md) for text
-direction, mixed-direction text and the supported scripts.
+The built-in renderer orders mixed-direction text using the Unicode Bidirectional
+Algorithm and maps characters to glyphs. For scripts that need contextual shaping,
+the [optional Skia provider](../engine/drawing.md#choosing-a-graphics-provider)
+uses HarfBuzz. See [Localization & Right-to-Left](./localization.md#complex-scripts)
+for details.
 
 ## Registering custom fonts
 
@@ -65,8 +68,8 @@ using var stream = File.OpenRead("font.otf");
 FontManager.Instance.RegisterFont("MyFont", stream);
 ```
 
-Supported formats: **TTF, OTF, WOFF, and WOFF2**. WOFF2 files are decompressed by Miko's
-built-in WOFF2 decoder before being handed to SkiaSharp.
+You can register **TTF, OTF, WOFF and WOFF2** files. Miko decompresses WOFF and
+WOFF2 data before loading the font.
 
 ## Registering fonts via the app builder
 
@@ -91,6 +94,6 @@ at runtime, then reference `"Inter"` from your styles.
 
 ## Text measurement
 
-Miko measures text with SkiaSharp's font metrics during layout (see
-[Layout](./layout.md)), so wrapping, line height, and box sizing account for the actual
-rendered glyphs of the resolved font.
+During [layout](./layout.md), Miko uses font metrics and glyph advances to
+calculate line height, wrapping and box sizes. A change of fallback font can
+change where a line wraps.

@@ -77,13 +77,15 @@ miko/
 │   │   ├── Styling/            # Style, StyleSheet, StyleResolver, Selectors/
 │   │   ├── Layout/             # LayoutEngine, BoxModel, LayoutAlgorithms/
 │   │   ├── Rendering/          # RenderEngine, Painter, DirtyRegionManager
+│   │   ├── Graphics/           # Drawing API and built-in C# renderer
 │   │   ├── Fonts/              # FontManager, fallback resolver, WOFF2 decoder
 │   │   ├── Events/             # EventDispatcher, event types & args
 │   │   ├── Platform/           # MikoInput, MikoInteractionController (platform-agnostic)
 │   │   ├── Hosting/            # MikoAppBuilder, MikoAppContext, HotReloadService
 │   │   └── Utils/              # TreeTraversal, TextMeasurer, GeometryUtils
+│   ├── Miko.Graphics.Skia/     # Optional SkiaSharp provider
 │   ├── Miko.Windowing/         # Desktop host (Windows/Linux/macOS)
-│   ├── Miko.Browser/           # Browser host (WebAssembly + Canvas)
+│   ├── Miko.Browser/           # Browser host (WebAssembly, WebGL 2 and Canvas 2D)
 │   ├── Miko.Android/           # Android host
 │   ├── Miko.iOS/               # iOS host
 │   ├── Miko.Ionic/             # Ionic-style Razor component library

@@ -1,11 +1,11 @@
 ---
 name: miko
-description: Build UI for this Miko app. Use whenever adding or editing pages, layouts, components, or styles — Miko renders Razor with SkiaSharp (no browser/HTML/CSS runtime), so its elements, typed Style objects, and Ionic components differ from the web. Triggers on ".razor", "add a page", "style this", "Ionic", "IonButton/IonList/IonTabs", "layout/flexbox", "MikoAppBuilder".
+description: Build UI for this Miko app. Use whenever adding or editing pages, layouts, components, or styles — Miko renders Razor with its own C# engine, so its elements, typed Style objects, and Ionic components differ from the web. Triggers on ".razor", "add a page", "style this", "Ionic", "IonButton/IonList/IonTabs", "layout/flexbox", "MikoAppBuilder".
 ---
 
 # Building UI with Miko
 
-This project uses **Miko** — a native .NET UI engine that compiles Razor components and draws them with SkiaSharp. It is *not* the web.
+This project uses **Miko** — a native .NET UI engine that compiles Razor components and draws them with its built-in C# renderer by default.
 
 ## Before writing any UI, read the reference
 
@@ -14,7 +14,7 @@ The Miko documentation for this app's Miko version is in `.miko/` at the project
 ## Rules
 
 <!-- miko:include ../../../.miko/rules.md -->
-Miko renders Razor components natively with SkiaSharp. It looks like web development but it is **not** a browser: there is no HTML/CSS runtime, styles are C# objects, and only Miko's own elements, attributes and components exist. Check the reference before you write UI — do not assume web or Blazor behavior.
+Miko draws Razor components with its built-in C# renderer by default. Miko defines its own elements, attributes and components, and uses C# objects for styles. Check the reference before you write UI — do not assume web or Blazor behavior.
 
 1. **Pages.** A `.razor` file under `Pages/` with `@page "/route"` is a route; routes are
    discovered at build time. Layouts inherit `LayoutComponentBase` and render `@Body`.

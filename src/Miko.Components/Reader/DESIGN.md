@@ -27,11 +27,11 @@
 | --- | --- |
 | TXT | BOM 检测，默认 UTF-8，可指定编码；按换行／字素边界分段，默认每段约 16,000 字符 |
 | EPUB | ZIP + XML；解析 container → OPF manifest/spine，支持 EPUB 3 nav 与 EPUB 2 NCX 标签，按 spine 顺序加载章节；AngleSharp 解析正文和 HTML 导航，支持命名实体，不执行脚本或加载外部资源 |
-| PDF | PdfPig + PdfPig.Rendering.Skia，默认将单页渲染为 PNG（包括扫描页）；`ReflowPdf` 提取正文并重排 |
+| PDF | 默认使用 PdfPig 解析单页，由内置渲染器绘制文字和图像并输出 PNG。`ReflowPdf` 提取正文并重排 |
 | CBZ | BCL ZipArchive；筛选图片，忽略隐藏条目和 __MACOSX，按数字自然排序 |
 | CBR | SharpCompress 读取 RAR；与 CBZ 使用同一图片顺序和显示逻辑 |
 
-PDF 的后端依赖只出现在文件适配器中，UI 的绘制仍通过 `Miko.Graphics`。PdfPig / PdfPig.Rendering.Skia 使用 Apache-2.0；SharpCompress 和 AngleSharp 使用 MIT。PDF 渲染依赖该包的图像过滤器和 Skia 后端，不能视为纯托管解析路径。
+PDF 的后端依赖只出现在文件适配器中，UI 通过 `Miko.Graphics` 绘制。只有选择 Skia 构建时才使用 `PdfPig.Rendering.Skia`。PdfPig 和 PdfPig.Rendering.Skia 使用 Apache-2.0，SharpCompress 和 AngleSharp 使用 MIT。
 
 EPUB 当前提供正文重排，不重现出版物 CSS、内嵌图片和固定版式；XML 外部资源解析禁用，脚本／样式内容不显示。PDF 原版页面不能应用字体／行距设置，需显式启用 `ReflowPdf`；扫描件重排不含 OCR，可能没有文本。加密／DRM 书籍和密码压缩包不支持。滚动模式在当前章节中滚动，跨章节使用目录或翻页按钮。
 
