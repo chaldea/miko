@@ -74,22 +74,40 @@ internal sealed class RasterFontManager
     // when a glyph actually needs the fallback, and parse the returned file in C#.
     internal static Func<string?>? ResolvePingFang { get; set; }
 
-    private static string PingFangAsset()
+    internal static RasterTypeface? LoadAppleCjk(string library)
     {
-        const string folder = "/System/Library/AssetsV2/com_apple_MobileAsset_Font8";
-        if (OperatingSystem.IsIOS() && ResolvePingFang?.Invoke() is { } path && File.Exists(path))
-            return path;
-        if (!(OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()) || !Directory.Exists(folder)) return "";
+        string fonts = Path.Combine(library, "Fonts");
+        var face = Load(Path.Combine(fonts, "PingFang.ttc"), Path.Combine(fonts, "LanguageSupport", "PingFang.ttc"),
+            Path.Combine(fonts, "Cache", "PingFang.ttc"), Path.Combine(fonts, "Core", "PingFang.ttc"));
+        if (face != null) return face;
+        if (OperatingSystem.IsIOS() && ResolvePingFang?.Invoke() is { } path && Load(path) is { } resolved)
+            return resolved;
+
+        // The MobileAsset font directory version changes with the OS. Search only
+        // font assets, and keep working when an asset is missing or inaccessible.
+        string assets = Path.Combine(library, "AssetsV2");
         try
         {
-            return Directory.EnumerateFiles(folder, "PingFang.ttc", SearchOption.AllDirectories).FirstOrDefault() ?? "";
+            if (Directory.Exists(assets))
+            {
+                var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
+                foreach (var folder in Directory.EnumerateDirectories(assets, "com_apple_MobileAsset_Font*"))
+                {
+                    foreach (var file in Directory.EnumerateFiles(folder, "PingFang.ttc", options))
+                        if (Load(file) is { } asset) return asset;
+                }
+            }
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return ""; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+
+        return Load(Path.Combine(fonts, "Hiragino Sans GB.ttc"), Path.Combine(fonts, "STHeiti Light.ttc"));
     }
-    private readonly Lazy<RasterTypeface?> cjk = new(() => Load("/System/Library/Fonts/PingFang.ttc",
-        "/System/Library/Fonts/LanguageSupport/PingFang.ttc", "/system/fonts/HarmonyOS_Sans_SC.ttf", WindowsFont("msyh.ttc"),
-        "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/system/fonts/NotoSansCJK-Regular.ttc", "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc",
-        "/System/Library/Fonts/Cache/PingFang.ttc", "/System/Library/Fonts/Core/PingFang.ttc", "/system/fonts/DroidSansFallback.ttf", PingFangAsset()));
+
+    private readonly Lazy<RasterTypeface?> cjk = new(() => OperatingSystem.IsMacOS() || OperatingSystem.IsIOS()
+        ? LoadAppleCjk("/System/Library")
+        : Load("/system/fonts/HarmonyOS_Sans_SC.ttf", WindowsFont("msyh.ttc"),
+            "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc", "/system/fonts/NotoSansCJK-Regular.ttc",
+            "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/system/fonts/DroidSansFallback.ttf"));
     public RasterTypeface? MatchFamily(string family, RasterFontStyle style)
     {
         if (style.Weight < 600 && family.Equals("Arial", StringComparison.OrdinalIgnoreCase))
