@@ -3,10 +3,9 @@ using Miko.Common;
 using Miko.Core.DomElements;
 using Miko.Diagnostics;
 using Miko.Graphics;
-using Miko.Graphics.Skia;
+using Miko.Graphics.Default;
 using Miko.Layout;
 using Miko.Styling;
-using SkiaSharp;
 
 namespace Miko.Rendering;
 
@@ -29,9 +28,77 @@ public class RenderEngine
     /// </summary>
     public int MaxIncrementalDirtyRegions { get; set; } = 30;
 
-    private SKCanvas? _canvas;
-    private SkiaDrawingContext? _context;
-    private Painter? _painter;
+    private IDrawingContext? _context;
+    private IRenderPainter? _painter;
+    private bool _drewVideo;
+    private RasterMatrix? _videoPageMatrix;
+
+    private RasterCanvas.PageFrame? _leavingVideoPage;
+
+    internal void CaptureVideoPage()
+    {
+        _leavingVideoPage = _videoPageMatrix is { } matrix && _context is DefaultDrawingContext context && OverlayCallback == null
+            ? context.Canvas.CapturePage(matrix) : null;
+        _videoPageMatrix = null;
+    }
+
+    private sealed record TransitionPage(LayoutBox Layout, RasterCanvas.PageFrame Frame);
+    private TransitionPage? _leavingPage, _enteringPage;
+
+    internal void ReleaseTransitionPages()
+    {
+        _leavingVideoPage?.Dispose();
+        _leavingVideoPage = null;
+        InvalidateTransitionPages();
+    }
+
+    internal void InvalidateTransitionPages()
+    {
+        _leavingPage?.Frame.Dispose();
+        _enteringPage?.Frame.Dispose();
+        _leavingPage = _enteringPage = null;
+    }
+
+    internal void RenderTransitionLayer(LayoutBox layout, float offsetX, float offsetY, float opacity,
+        bool leaving, bool reuse)
+    {
+        if (leaving && _leavingVideoPage != null)
+        {
+            if (offsetX == 0 && offsetY == 0 && _context is DefaultDrawingContext video &&
+                _leavingVideoPage.TryBlend(video.Canvas, opacity)) return;
+            _leavingVideoPage.Dispose();
+            _leavingVideoPage = null;
+        }
+
+        _videoPageMatrix = null;
+        ref var page = ref (leaving ? ref _leavingPage : ref _enteringPage);
+        if (reuse && _context is DefaultDrawingContext { Canvas: { Accelerated: true, IsFullSurface: true } canvas })
+        {
+            if (page?.Layout == layout && page.Frame.TryBlend(canvas, opacity, offsetX, offsetY)) return;
+            if (CanCachePage(layout))
+            {
+                page?.Frame.Dispose();
+                page = null;
+                var frame = canvas.RenderPage(() => RenderLayer(layout));
+                page = new(layout, frame);
+                if (frame.TryBlend(canvas, opacity, offsetX, offsetY)) return;
+            }
+        }
+        page?.Frame.Dispose();
+        page = null;
+        RenderLayer(layout, offsetX, offsetY, opacity);
+    }
+
+    // These elements can change independently of layout or depend on pixels
+    // beneath the page. Keep drawing them against the live target.
+    private static bool CanCachePage(LayoutBox box)
+    {
+        if (box.Element is VideoElement or CameraElement or CanvasElement ||
+            box.ComputedStyle.BackdropFilter.RefValueOrNull() is { Count: > 0 }) return false;
+        foreach (var child in box.Children)
+            if (!CanCachePage(child)) return false;
+        return true;
+    }
 
     /// <summary>
     /// 当前渲染所用的 GPU 设备。GPU 宿主设置，供视频帧源把解码 GPU 资源零拷贝包装为图像。
@@ -57,11 +124,6 @@ public class RenderEngine
     private readonly List<LayoutBox> _pendingFixed = new();
     private readonly List<LayoutBox> _fixedRenderBuffer = new();
 
-    /// <summary>
-    /// 复用的合成层 paint。SKPaint 是 native 资源，每帧每元素新建即为泄漏（托管堆看不见），
-    /// 且 SetCanvas 每帧调用，故由引擎持有而非 Painter。
-    /// </summary>
-    private readonly SKPaint _layerPaint = new();
     private float _currentScrollOffsetX;
     private float _currentScrollOffsetY;
 
@@ -71,15 +133,21 @@ public class RenderEngine
     public Action<IDrawingContext>? OverlayCallback { get; set; }
 
     /// <summary>
-    /// 设置本帧的绘制目标。只接受 Miko 创建的上下文（<see cref="RenderSurface.Context"/> 等）。
+    /// 设置本帧的绘制目标。接受实现 IRenderContext 的上下文（<see cref="RenderSurface.Context"/> 等）。
     /// </summary>
     public void SetCanvas(IDrawingContext context)
     {
-        var skia = SkiaDrawingContext.Require(context, nameof(context));
-        _context = skia;
-        _canvas = skia.Canvas;
-        // 绘制器随上下文复用：复用同一张表面的宿主不必每帧新建（及其原生画笔）。
-        _painter = skia.Painter;
+        var painter = RequirePainter(context);
+        if (_context != context) _videoPageMatrix = null;
+        _context = context;
+        _painter = painter;
+    }
+
+    internal static IRenderPainter RequirePainter(IDrawingContext context)
+    {
+        ArgumentNullException.ThrowIfNull(context);
+        return (context as IRenderContext)?.Painter
+            ?? throw new ArgumentException("DOM rendering requires an IRenderContext.", nameof(context));
     }
 
     /// <summary>
@@ -87,9 +155,11 @@ public class RenderEngine
     /// </summary>
     public void Render(LayoutBox layoutRoot)
     {
-        if (_canvas == null || _painter == null)
+        if (_context == null || _painter == null)
             throw new InvalidOperationException("Canvas not set. Call SetCanvas first.");
 
+        _drewVideo = false;
+        _videoPageMatrix = null;
         _dirtyRegions = null;
         _pendingDropdowns.Clear();
         _pendingFixed.Clear();
@@ -102,6 +172,8 @@ public class RenderEngine
         RenderBox(layoutRoot, null, isStackingRoot: true);
         FlushFixed();
         FlushDropdowns();
+        if (_drewVideo && OverlayCallback == null && _context is DefaultDrawingContext { Canvas.IsFullSurface: true } raster)
+            _videoPageMatrix = raster.Canvas.TotalMatrix;
         OverlayCallback?.Invoke(_context!);
         FrameTimingDiagnostics.RecordPaint(paintStart);
     }
@@ -112,7 +184,7 @@ public class RenderEngine
     /// </summary>
     public void RenderLayer(LayoutBox layoutRoot, float offsetX = 0, float offsetY = 0, float opacity = 1)
     {
-        if (_canvas == null || _painter == null)
+        if (_context == null || _painter == null)
             throw new InvalidOperationException("Canvas not set. Call SetCanvas first.");
 
         _dirtyRegions = null;
@@ -121,12 +193,13 @@ public class RenderEngine
         _currentScrollOffsetX = 0;
         _currentScrollOffsetY = 0;
 
+        _videoPageMatrix = null;
         bool hasOpacity = opacity < 1f;
 
         _painter.Save();
         if (hasOpacity)
             // 转场图层的淡入淡出作用于整页，层就是整个画布，故这里按裁剪区分配即为正确尺寸。
-            _painter.SaveLayerAlpha((byte)(Math.Clamp(opacity, 0f, 1f) * 255), _layerPaint);
+            _painter.SaveLayerAlpha((byte)(Math.Clamp(opacity, 0f, 1f) * 255));
         if (offsetX != 0 || offsetY != 0)
             _painter.Translate(offsetX, offsetY);
 
@@ -151,7 +224,7 @@ public class RenderEngine
 
     public void RenderDirty(LayoutBox layoutRoot, List<RectF> dirtyRegions)
     {
-        if (_canvas == null || _painter == null)
+        if (_context == null || _painter == null)
             throw new InvalidOperationException("Canvas not set. Call SetCanvas first.");
 
         // A backdrop may sample changed pixels outside the dirty region (blur and lens).
@@ -302,7 +375,7 @@ public class RenderEngine
             byte alpha = (byte)(opacity * 255);
             // 必须传 bounds：否则 Skia 按整个裁剪区分配离屏层，成本与页面尺寸成正比
             // （800×5000 上 50 个半透明元素每帧约 226 ms vs 0.57 ms）。见 Painter.SaveLayerAlpha。
-            _painter.SaveLayerAlpha(alpha, ComputeLayerBounds(box), _layerPaint,
+            _painter.SaveLayerAlpha(alpha, ComputeLayerBounds(box),
                 initializeWithPrevious: box.ComputedStyle.BackdropFilter.RefValueOrNull() is { Count: > 0 });
         }
 
@@ -615,7 +688,7 @@ public class RenderEngine
         static RectF TransformedBounds(LayoutBox box, RectF rect)
         {
             var matrix = BuildTransformMatrix(box);
-            var skRect = matrix.MapRect(rect.ToSKRect());
+            var skRect = matrix.MapRect(rect.ToRasterRect());
             return new RectF(skRect.Left, skRect.Top, skRect.Width, skRect.Height);
         }
     }
@@ -737,11 +810,7 @@ public class RenderEngine
                     _painter.Skew(s.DegreesX, s.DegreesY);
                     break;
                 case TransformFunction.Matrix m:
-                    var matrix = new SKMatrix(
-                        m.A, m.C, m.Tx,
-                        m.B, m.D, m.Ty,
-                        0, 0, 1);
-                    _painter.Concat(matrix);
+                    _context!.Transform(m.A, m.B, m.C, m.D, m.Tx, m.Ty);
                     break;
             }
         }
@@ -918,12 +987,8 @@ public class RenderEngine
         foreach (var rect in PaintRects(box))
         {
             if (rect.Width <= 0 || rect.Height <= 0) continue;
-            var bounds = rect.ToSKRect();
-            using var filter = BackdropFilters.Create(effects, bounds);
-            using var replace = new SKPaint { BlendMode = SKBlendMode.Src };
             _painter!.SaveClipRounded(rect, tl, tr, br, bl);
-            _canvas!.SaveLayer(new SKCanvasSaveLayerRec { Bounds = bounds, Backdrop = filter, Paint = replace });
-            _canvas.Restore();
+            _painter.DrawBackdrop(rect, effects);
             _painter.Restore();
         }
     }
@@ -999,7 +1064,8 @@ public class RenderEngine
             }
         }
 
-        if (style.BackgroundImage?.Bitmap != null)
+        // Bitmap would rasterize the entire SVG viewBox just to test for presence.
+        if (style.BackgroundImage is { OriginalWidth: > 0, OriginalHeight: > 0 })
         {
             RenderBackgroundImage(style, box.BoxModel.PaddingBox);
         }
@@ -1008,7 +1074,6 @@ public class RenderEngine
     private void RenderBackgroundImage(ComputedStyle style, RectF area)
     {
         var bgImage = style.BackgroundImage!;
-        var bitmap = bgImage.Bitmap!;
         var imgWidth = bgImage.OriginalWidth;
         var imgHeight = bgImage.OriginalHeight;
 
@@ -1069,9 +1134,11 @@ public class RenderEngine
         // 绘制矩形仍用逻辑尺寸，画布变换负责把过采样位图 1:1 落到设备像素上。
         // 位图源的 RenderAtSize 忽略尺寸直接返回原图（固定分辨率，放大无从改善）。
         float rasterScale = QuantizeRasterScale(_painter!.DeviceScale);
-        var renderBitmap = bgImage.RenderAtSize(
+        var bitmap = bgImage.RenderAtSize(
             (int)MathF.Ceiling(drawWidth * rasterScale),
-            (int)MathF.Ceiling(drawHeight * rasterScale)) ?? bitmap;
+            (int)MathF.Ceiling(drawHeight * rasterScale));
+        if (bitmap == null) return;
+        var renderBitmap = Graphics.Default.DefaultImage.Borrow(bitmap);
 
         // Template icons (Ionicons SVG masks) are tinted with the element's color — CSS fill: currentColor.
         Color? tint = bgImage.IsTemplate ? style.Color : (Color?)null;
@@ -1106,7 +1173,7 @@ public class RenderEngine
     /// 整段缩放动画只会命中少数几个尺寸，缓存得以复用。</para>
     ///
     /// <para>向上取整（而非四舍五入）保证栅格分辨率永不低于设备像素——宁可轻微过采样
-    /// （Skia 缩小采样，无损）也不欠采样（放大插值，即本 issue 的模糊）。</para>
+    /// （绘制时需要缩小采样）也不欠采样（放大插值，即本 issue 的模糊）。</para>
     ///
     /// <para>上限 4 对应目前最高的屏幕密度档（xxxhdpi）。超过上限的只可能是元素自身被放大
     /// 很多倍的场景，此时按上限栅格化，避免为一个瞬时的大倍率分配超大位图。</para>
@@ -1120,7 +1187,7 @@ public class RenderEngine
         return MathF.Min(MathF.Ceiling(deviceScale / step) * step, maxScale);
     }
 
-    private void TileImage(SKBitmap bitmap, RectF area, float startX, float startY, float tileW, float tileH, bool repeatX, bool repeatY, Color? tint = null)
+    private void TileImage(Image bitmap, RectF area, float startX, float startY, float tileW, float tileH, bool repeatX, bool repeatY, Color? tint = null)
     {
         float originX = startX;
         if (repeatX)
@@ -1263,15 +1330,15 @@ public class RenderEngine
         if (element is CanvasElement { Paint: { } paint })
         {
             var content = box.BoxModel.Content;
-            int saveCount = _canvas!.Save();
+            int saveCount = _context!.Save();
             try
             {
-                _canvas.ClipRect(new SKRect(content.X, content.Y, content.Right, content.Bottom));
+                _context.ClipRect(content);
                 paint(_context!, content);
             }
             finally
             {
-                _canvas.RestoreToCount(saveCount);
+                _context.RestoreToCount(saveCount);
             }
         }
     }
@@ -1512,8 +1579,7 @@ public class RenderEngine
     }
 
     /// <summary>
-    /// 把视频当前帧合成进内容盒。帧是一张 GPU 图像，DrawImage 后即与其它元素进入同一
-    /// Skia 命令流，自动获得 overflow 裁剪、圆角、opacity、transform 与兄弟覆盖等链路。
+    /// 把视频当前帧作为图像合成进内容盒，与其它元素共用裁剪、圆角、opacity、transform 与兄弟覆盖等链路。
     /// 首帧前回退到 poster 占位图，无 poster 时仅保留背景色（已在 RenderBackground 绘制）。
     /// </summary>
     private void RenderVideoFrame(LayoutBox box, Miko.Core.DomElements.VideoElement video)
@@ -1528,19 +1594,20 @@ public class RenderEngine
         {
             try
             {
+                _drewVideo = true;
                 // 视频默认 object-fit: contain（letterbox），保持纵横比不变形。
-                if (video.SourceRegion is { } crop && _canvas != null)
+                if (video.SourceRegion is { } crop && _context != null)
                 {
                     var dst = FitContain(frame.Width * crop.Width, frame.Height * crop.Height, content);
                     var imageDst = new RectF(dst.X - crop.X * dst.Width / crop.Width,
                         dst.Y - crop.Y * dst.Height / crop.Height, dst.Width / crop.Width, dst.Height / crop.Height);
-                    _canvas.Save();
+                    _context.Save();
                     try
                     {
-                        _canvas.ClipRect(dst.ToSKRect());
+                        _context.ClipRect(dst);
                         DrawVideoImage(frame, imageDst, video.Session!.FrameSource.FlipVertically);
                     }
-                    finally { _canvas.Restore(); }
+                    finally { _context.Restore(); }
                 }
                 else
                 {
@@ -1565,21 +1632,21 @@ public class RenderEngine
 
     private void DrawVideoImage(Image frame, RectF destination, bool flipVertically)
     {
-        if (!flipVertically || _canvas == null)
+        if (!flipVertically || _context == null)
         {
             _painter!.DrawImage(frame, destination);
             return;
         }
 
-        _canvas.Save();
+        _context.Save();
         try
         {
-            _canvas.Translate(destination.X + destination.Width / 2, destination.Y + destination.Height / 2);
-            _canvas.Scale(1, -1);
+            _context.Translate(destination.X + destination.Width / 2, destination.Y + destination.Height / 2);
+            _context.Scale(1, -1);
             _painter!.DrawImage(frame, new RectF(-destination.Width / 2, -destination.Height / 2,
                 destination.Width, destination.Height));
         }
-        finally { _canvas.Restore(); }
+        finally { _context.Restore(); }
     }
 
     /// <summary>
@@ -1590,7 +1657,7 @@ public class RenderEngine
     /// </summary>
     private void RenderCameraFrame(LayoutBox box, Miko.Core.DomElements.CameraElement camera)
     {
-        if (_painter == null || _canvas == null || camera.Session is not { } session) return;
+        if (_painter == null || _context == null || camera.Session is not { } session) return;
 
         var content = box.BoxModel.Content;
         if (content.Width <= 0 || content.Height <= 0) return;
@@ -1609,20 +1676,18 @@ public class RenderEngine
                 : Math.Max(content.Width / uprightWidth, content.Height / uprightHeight);
             float width = frame.Width * scale, height = frame.Height * scale;
 
-            int saveCount = _canvas.Save();
+            int saveCount = _context.Save();
             try
             {
-                _canvas.ClipRect(new SKRect(content.X, content.Y, content.Right, content.Bottom));
-                _canvas.Translate(content.X + content.Width / 2, content.Y + content.Height / 2);
-                if (mirrored) _canvas.Scale(-1, 1);
-                if (rotation != 0) _canvas.RotateDegrees(rotation);
-                var dst = new SKRect(-width / 2, -height / 2, width / 2, height / 2);
-                if (Graphics.Skia.SkiaImage.Require(frame).ToSKImage() is { } image)
-                    _canvas.DrawImage(image, dst, new SKSamplingOptions(SKFilterMode.Linear));
+                _context.ClipRect(content);
+                _context.Translate(content.X + content.Width / 2, content.Y + content.Height / 2);
+                if (mirrored) _context.Scale(-1, 1);
+                if (rotation != 0) _context.Rotate(rotation);
+                _context.DrawImage(frame, new RectF(-width / 2, -height / 2, width, height), ImageSampling.Linear);
             }
             finally
             {
-                _canvas.RestoreToCount(saveCount);
+                _context.RestoreToCount(saveCount);
             }
         }
         finally

@@ -1,9 +1,8 @@
 # Miko.Ionic
 
-Ionic Framework components for [Miko](https://github.com/chaldea/miko), the native .NET UI engine
-that renders Razor components with SkiaSharp: pages, toolbars, lists, forms, tabs, menus,
-overlays, pickers and more, with Material Design (`md`) and iOS (`ios`) modes chosen from the
-platform. Every Miko app template uses it.
+This library brings Ionic pages, toolbars, lists, forms, tabs, menus, overlays and
+pickers to [Miko](https://github.com/chaldea/miko) apps. It selects Material Design (`md`)
+or iOS (`ios`) mode based on the platform. Every Miko app template uses it.
 
 ```csharp
 var builder = MikoAppBuilder.CreateDefault();

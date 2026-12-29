@@ -7,6 +7,10 @@
     <Nullable>enable</Nullable>
     <StartupObject>Miko.Docs.Demo.Browser.Program</StartupObject>
     <WasmBuildNative>true</WasmBuildNative>
+    <!-- Keep CLI Debug builds interactive. Set WasmDebugLevel to -1 for managed breakpoints. -->
+    <WasmDebugLevel Condition="'$(WasmDebugLevel)' == '' and '$(Configuration)' == 'Debug' and '$(BuildingInsideVisualStudio)' != 'true'">0</WasmDebugLevel>
+    <!-- Compile the CPU work behind every frame, including layout and glyph generation. -->
+    <RunAOTCompilation Condition="'$(Configuration)' == 'Release' and '$(MikoBackend)' == 'Managed' and '$(RunAOTCompilation)' == ''">true</RunAOTCompilation>
     <!-- Preserve component metadata and LiveCharts models while trimming the framework normally. -->
     <PublishTrimmed>true</PublishTrimmed>
     <IsPackable>false</IsPackable>

@@ -9,12 +9,22 @@ namespace Miko.Graphics;
 ///
 /// <para>不可变、可跨帧复用；底层整形结果由引擎缓存，无需释放。</para>
 /// </summary>
-public sealed class TextBlock
+public class TextBlock
 {
+    public TextBlock(string text, TextStyle style, float width, float ascent, float descent)
+    {
+        Text = text;
+        Style = style;
+        Width = width;
+        Ascent = ascent;
+        Descent = descent;
+    }
+
     internal TextBlock(string text, TextStyle style, ShapedText shaped, float ascent, float descent)
     {
         Text = text;
         Style = style;
+        Width = shaped.Width;
         Shaped = shaped;
         Ascent = ascent;
         Descent = descent;
@@ -25,7 +35,7 @@ public sealed class TextBlock
     public TextStyle Style { get; }
 
     /// <summary>前进宽度（含字间距），即绘制后下一段文本的起点偏移。</summary>
-    public float Width => Shaped.Width;
+    public float Width { get; }
 
     /// <summary>基线以上的高度（正值），取首个字体的度量。</summary>
     public float Ascent { get; }
@@ -36,5 +46,5 @@ public sealed class TextBlock
     /// <summary><see cref="Ascent"/> + <see cref="Descent"/>。</summary>
     public float Height => Ascent + Descent;
 
-    internal ShapedText Shaped { get; }
+    internal ShapedText? Shaped { get; }
 }

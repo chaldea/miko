@@ -1,35 +1,36 @@
 using Miko.Rendering;
-using SkiaSharp;
-using Svg.Skia;
 
-namespace Miko.Graphics.Skia;
+namespace Miko.Graphics.Default;
 
 /// <summary>
-/// <see cref="Image"/> 的 Skia 实现。三种存储恰有其一：解码出的位图（<see cref="Bitmap"/>）、
+/// <see cref="Image"/> 的 Default 实现。三种存储恰有其一：解码出的位图（<see cref="Bitmap"/>）、
 /// 后端图像（<see cref="SkImage"/>，CPU 光栅或 GPU 纹理）、矢量图（<see cref="Picture"/>）。
 /// </summary>
-internal sealed class SkiaImage : Image
+internal sealed class DefaultImage : Image
 {
     private readonly int _width;
     private readonly int _height;
     // 矢量图的 SKPicture 归解析它的 SKSvg 所有，释放 SKSvg 才释放它。
     private readonly SKSvg? _svg;
 
-    public SkiaImage(SKBitmap bitmap)
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<SKBitmap, DefaultImage> Backgrounds = new();
+    internal static DefaultImage Borrow(SKBitmap bitmap) => Backgrounds.GetValue(bitmap, static b => new DefaultImage(b));
+
+    public DefaultImage(SKBitmap bitmap)
     {
         Bitmap = bitmap;
         _width = bitmap.Width;
         _height = bitmap.Height;
     }
 
-    public SkiaImage(SKImage image)
+    public DefaultImage(SKImage image)
     {
         SkImage = image;
         _width = image.Width;
         _height = image.Height;
     }
 
-    private SkiaImage(SKSvg svg, SKPicture picture)
+    private DefaultImage(SKSvg svg, SKPicture picture)
     {
         _svg = svg;
         Picture = picture;
@@ -56,14 +57,14 @@ internal sealed class SkiaImage : Image
     public SKImage? ToSKImage() => SkImage ?? (Bitmap != null ? Painter.ImageFor(Bitmap) : null);
 
     /// <summary>取出本库创建的图像；外部无法派生 <see cref="Image"/>，这里只防 <c>null</c>。</summary>
-    public static SkiaImage Require(Image image)
+    public static DefaultImage Require(Image image)
     {
         ArgumentNullException.ThrowIfNull(image);
-        return (SkiaImage)image;
+        return (DefaultImage)image;
     }
 
     /// <summary>解析 SVG 为矢量图；不是有效 SVG 时返回 <c>null</c>。</summary>
-    public static SkiaImage? FromSvg(Stream stream)
+    public static DefaultImage? FromSvg(Stream stream)
     {
         var svg = new SKSvg();
         try
@@ -82,10 +83,10 @@ internal sealed class SkiaImage : Image
             svg.Dispose();
             return null;
         }
-        return new SkiaImage(svg, picture);
+        return new DefaultImage(svg, picture);
     }
 
-    public static SkiaImage? FromPixels(int width, int height, ImagePixelFormat format, ReadOnlySpan<byte> pixels, int rowBytes)
+    public static DefaultImage? FromPixels(int width, int height, ImagePixelFormat format, ReadOnlySpan<byte> pixels, int rowBytes)
     {
         if (width <= 0 || height <= 0) return null;
         var info = InfoFor(width, height, format);
@@ -96,34 +97,23 @@ internal sealed class SkiaImage : Image
         if (rowBytes == info.RowBytes)
         {
             var image = SKImage.FromPixelCopy(info, pixels[..(info.RowBytes * height)]);
-            return image == null ? null : new SkiaImage(image);
+            return image == null ? null : new DefaultImage(image);
         }
 
         var compact = new byte[info.RowBytes * height];
         for (int y = 0; y < height; y++)
             pixels.Slice(y * rowBytes, info.RowBytes).CopyTo(compact.AsSpan(y * info.RowBytes));
         var copy = SKImage.FromPixelCopy(info, compact);
-        return copy == null ? null : new SkiaImage(copy);
+        return copy == null ? null : new DefaultImage(copy);
     }
 
-    public static SkiaImage? FromPixels(int width, int height, ImagePixelFormat format, IntPtr pixels, int rowBytes)
+    public static DefaultImage? FromPixels(int width, int height, ImagePixelFormat format, IntPtr pixels, int rowBytes)
     {
         if (width <= 0 || height <= 0 || pixels == IntPtr.Zero) return null;
         var info = InfoFor(width, height, format);
         if (rowBytes < info.RowBytes) return null;
         var image = SKImage.FromPixelCopy(info, pixels, rowBytes);
-        return image == null ? null : new SkiaImage(image);
-    }
-
-    /// <summary>
-    /// 把后端纹理包装为图像。用 <c>FromTexture</c>（非 <c>FromAdoptedTexture</c>）：纹理所有权仍属调用方，
-    /// 图像释放时不得销毁它。
-    /// </summary>
-    public static SkiaImage? FromTexture(GRContext context, GRBackendTexture texture, ImagePixelFormat format)
-    {
-        var (colorType, alphaType) = ColorTypeFor(format);
-        var image = SKImage.FromTexture(context, texture, GRSurfaceOrigin.TopLeft, colorType, alphaType);
-        return image == null ? null : new SkiaImage(image);
+        return image == null ? null : new DefaultImage(image);
     }
 
     private static SKImageInfo InfoFor(int width, int height, ImagePixelFormat format)
@@ -151,7 +141,7 @@ internal sealed class SkiaImage : Image
         if (rowBytes < info.RowBytes || destination.Length < (long)rowBytes * (_height - 1) + info.RowBytes) return false;
 
         // Drawn premultiplied (what a raster canvas draws into), then read back unpremultiplied.
-        using var bitmap = new SKBitmap(info.WithAlphaType(SKAlphaType.Premul));
+        using var bitmap = new SKBitmap(info);
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.Transparent);
@@ -172,12 +162,7 @@ internal sealed class SkiaImage : Image
             }
         }
 
-        using var unpremul = new SKBitmap(info);
-        using var pixmap = bitmap.PeekPixels();
-        if (!pixmap.ReadPixels(unpremul.Info, unpremul.GetPixels(), unpremul.RowBytes, 0, 0)) return false;
-        var pixels = unpremul.GetPixelSpan();
-        for (int y = 0; y < _height; y++)
-            pixels.Slice(y * unpremul.RowBytes, info.RowBytes).CopyTo(destination.Slice(y * rowBytes, info.RowBytes));
+        bitmap.Read(destination, format == ImagePixelFormat.Bgra8888, rowBytes);
         return true;
     }
 

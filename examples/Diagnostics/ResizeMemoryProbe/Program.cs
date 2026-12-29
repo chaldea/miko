@@ -1,13 +1,11 @@
 using System.Diagnostics;
-using Silk.NET.Maths;
-using Silk.NET.OpenGL;
-using Silk.NET.Windowing;
+using Miko.Windowing;
 using SkiaSharp;
 
 namespace ResizeMemoryProbe;
 
 /// <summary>
-/// ISSUE-143 的<b>基线</b>探针：只有 Silk.NET 窗口 + Skia，<b>完全不含 Miko 引擎</b>
+/// ISSUE-143 的<b>基线</b>探针：只有系统窗口 + Skia，<b>完全不含 Miko 引擎</b>
 /// （没有 DOM、没有样式、没有布局、没有 Painter）。每帧做的事就是宿主必做的那三件：
 /// 包一个 <see cref="GRBackendRenderTarget"/>、由它建一张 <see cref="SKSurface"/>、清屏后交换缓冲。
 ///
@@ -35,18 +33,15 @@ internal static class Program
         string? logPath = Environment.GetEnvironmentVariable("MIKO_RESIZE_LOG");
         int frameBudget = int.TryParse(Environment.GetEnvironmentVariable("MIKO_PROBE_FRAMES"), out var f) ? f : 3000;
 
-        var options = WindowOptions.Default with
+        var options = new WindowOptions
         {
             Title = fixedSize ? "Resize probe (fixed)" : "Resize probe (sweeping)",
-            Size = new Vector2D<int>(MinWidth, 500),
+            Size = new WindowPoint(MinWidth, 500),
             API = GraphicsAPI.Default,
-            ShouldSwapAutomatically = false,
         };
 
-        // 与桌面宿主相同：Ubuntu 24.04+ 上要靠它才找得到随应用发布的 libglfw。
-        Miko.Windowing.Common.SilkLibraryResolver.Install();
-        using var window = Window.Create(options);
-        GL? gl = null;
+        using var window = DesktopWindow.Create(options);
+        GlContext? gl = null;
         GRContext? grContext = null;
         int width = MinWidth, height = 500;
         int direction = WidthStep;
@@ -59,9 +54,8 @@ internal static class Program
 
         window.Load += () =>
         {
-            gl = window.CreateOpenGL();
-            var grInterface = GRGlInterface.Create(name =>
-                window.GLContext!.TryGetProcAddress(name, out var addr) ? addr : IntPtr.Zero);
+            gl = window.GLContext;
+            using var grInterface = GRGlInterface.Create(window.GLContext!.GetProcAddress);
             grContext = GRContext.CreateGl(grInterface);
             // 与宿主同样的缓存上限，排除"上限不同导致行为不同"这个变量。
             grContext.SetResourceCacheLimit(64L * 1024 * 1024);
@@ -74,13 +68,13 @@ internal static class Program
             gl?.Viewport(size);
         };
 
-        window.Render += _ =>
+        void Render()
         {
             if (gl == null || grContext == null) return;
             if (width <= 0 || height <= 0) return;
 
             // 与 SilkDesktopHost.RenderFrame 逐行对应的最小实现。
-            int fboId = gl.GetInteger(GLEnum.FramebufferBinding);
+            int fboId = gl.Framebuffer;
             var fbInfo = new GRGlFramebufferInfo((uint)fboId, 0x8058); // GL_RGBA8
 
             SKSurface? surface;
@@ -127,18 +121,22 @@ internal static class Program
                 int next = width + direction;
                 if (next > MaxWidth) { direction = -WidthStep; next = width + direction; }
                 else if (next < MinWidth) { direction = WidthStep; next = width + direction; }
-                window.Size = new Vector2D<int>(next, 500 + (next - MinWidth) / 2);
+                window.SetSize(new WindowPoint(next, 500 + (next - MinWidth) / 2));
             }
 
             if (frame >= frameBudget) window.Close();
-        };
+        }
 
-        window.Run();
+        window.Initialize();
+        while (!window.IsClosing)
+        {
+            window.DoEvents();
+            if (!window.IsClosing) Render();
+        }
 
         cachedSurface?.Dispose();
         cachedTarget?.Dispose();
         grContext?.Dispose();
-        gl?.Dispose();
     }
 
     private static void Report(string? logPath, GRContext grContext, int width, int height, int frame, Stopwatch timer)

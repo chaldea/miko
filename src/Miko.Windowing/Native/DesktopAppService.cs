@@ -43,7 +43,7 @@ internal sealed class DesktopAppService : NativeServiceBase, IAppService
     }
 
     /// <summary>
-    /// 桌面窗口应用只要在运行就视为活动状态：Silk 宿主没有暴露窗口焦点的可靠跨平台查询，
+    /// 桌面窗口应用只要在运行就视为活动状态：当前服务未订阅窗口焦点事件，
     /// 谎报一个「不活动」比返回恒 true 更容易误导调用方。
     /// </summary>
     public Task<AppState> GetStateAsync() => Task.FromResult(new AppState(IsActive: true));

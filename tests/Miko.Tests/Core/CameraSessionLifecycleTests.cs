@@ -430,7 +430,7 @@ public class CameraSessionLifecycleTests : IDisposable
     [InlineData(SkiaSharp.SKEncodedOrigin.LeftBottom, 0, true, 270, true)]
     [InlineData(SkiaSharp.SKEncodedOrigin.LeftTop, 0, false, 90, true)]
     public void Should_compose_exif_orientation_rotation_and_mirror(SkiaSharp.SKEncodedOrigin origin, int extra, bool mirror, int rotation, bool flip)
-        => CameraPhotoEncoder.Compose(origin, extra, mirror).ShouldBe((rotation, flip));
+        => CameraPhotoEncoder.Compose((Miko.Graphics.Default.RasterEncodedOrigin)((int)origin - 1), extra, mirror).ShouldBe((rotation, flip));
 
     [Theory]
     [InlineData(90, 0, CameraFacing.Back, 90)]

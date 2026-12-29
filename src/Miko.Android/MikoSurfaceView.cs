@@ -22,7 +22,7 @@ namespace Miko.Android;
 /// <summary>
 /// 承载 Miko 渲染引擎的 Android GL 视图。负责：
 /// 引擎初始化、按像素密度缩放的渲染、动画/热重载帧推进，以及触摸输入转发。
-/// GL 上下文与帧缓冲由 <see cref="MikoGLRenderer"/> 管理（GLES 2，RGBA8888 + 8 位模板）。
+/// GL 上下文与帧缓冲由 <see cref="MikoGLRenderer"/> 管理（Skia 使用 GLES 2，托管后端使用 GLES 3 全屏传输）。
 /// </summary>
 public partial class MikoSurfaceView : GLSurfaceView
 {
@@ -71,10 +71,11 @@ public partial class MikoSurfaceView : GLSurfaceView
     public MikoSurfaceView(Context context, MikoAppContext appContext) : base(context)
     {
         // EGL 配置必须在设置渲染器之前给出，渲染模式（下方）必须在之后。
-        SetEGLContextClientVersion(2);
+        SetEGLContextClientVersion(3);
         SetEGLConfigChooser(8, 8, 8, 8, 0, 8);
-        SetRenderer(new MikoGLRenderer(OnPaintSurface, OnGraphicsDeviceChanged));
+        SetRenderer(new MikoGLRenderer(appContext.Engine.Graphics, OnPaintSurface, OnGraphicsDeviceChanged));
 
+        _moveFrame = new MoveFrame(this);
         _context = appContext;
         _controller = appContext.Controller;
         ImportantForAccessibility = ImportantForAccessibility.Yes;
@@ -251,7 +252,9 @@ public partial class MikoSurfaceView : GLSurfaceView
         if (!_initialized)
         {
             _context.RegisterFonts();
-            _controller.Initialize(canvas, logicalWidth, logicalHeight);
+            // RenderFrame clears the surface and draws at device density below. A
+            // logical-size paint here would decode and scale the same images twice.
+            _controller.InitializeForRenderFrame(canvas, logicalWidth, logicalHeight, _density);
             _controller.RunPostInitHooks();
             _frameTimer.Start();
             _initialized = true;
@@ -350,6 +353,53 @@ public partial class MikoSurfaceView : GLSurfaceView
     // 坐标会跳到第二根手指上，抬起的位置也是第二根的。-1 = 当前没有在跟踪的手指。
     private int _primaryPointerId = -1;
 
+    // UI thread only. Android disables batching for the entire gesture. Let the
+    // first visible change through immediately, then merge render requests at vsync
+    // so a high touch sampling rate cannot fill the GL buffer queue with old frames.
+    private enum TouchRenderMode { Buffered, AwaitingChange, Dragging, Posted }
+    private TouchRenderMode _touchRenderMode;
+    private readonly MoveFrame _moveFrame;
+
+    private sealed class MoveFrame(MikoSurfaceView view) : Java.Lang.Object, IRunnable
+    {
+        public void Run()
+        {
+            if (view._touchRenderMode != TouchRenderMode.Posted) return;
+            view._touchRenderMode = TouchRenderMode.Dragging;
+            view.RequestRender();
+        }
+    }
+
+    private void ResetTouchRendering()
+    {
+        if (_touchRenderMode == TouchRenderMode.Posted)
+            RemoveCallbacks(_moveFrame);
+        _touchRenderMode = TouchRenderMode.Buffered;
+    }
+
+    private void RequestMoveFrame()
+    {
+        switch (_touchRenderMode)
+        {
+            case TouchRenderMode.AwaitingChange:
+                // Small movements below the gesture threshold may leave the view unchanged.
+                if (!_controller.HasPendingWork) return;
+                _touchRenderMode = TouchRenderMode.Dragging;
+                RequestRender();
+                break;
+            case TouchRenderMode.Dragging:
+                _touchRenderMode = TouchRenderMode.Posted;
+                PostOnAnimation(_moveFrame);
+                break;
+            case TouchRenderMode.Posted:
+                // The pending callback will render the latest position.
+                break;
+            case TouchRenderMode.Buffered:
+                RequestRender();
+                break;
+        }
+    }
+
     public override bool OnTouchEvent(MotionEvent? e)
     {
         if (e == null) return base.OnTouchEvent(e);
@@ -358,14 +408,24 @@ public partial class MikoSurfaceView : GLSurfaceView
         {
             case MotionEventActions.Down:
                 _primaryPointerId = e.GetPointerId(0);
+                ResetTouchRendering();
                 _controller.OnPointerDown(LogicalX(e, 0), LogicalY(e, 0), MouseButton.Left, PointerType.Touch, _primaryPointerId);
-                break;
+                // Dispatch first so pressed styles, range inputs and animations still
+                // get an immediate frame. Only an idle touchscreen needs the fast path.
+                if (e.IsFromSource(InputSourceType.Touchscreen) && !_controller.HasPendingWork)
+                {
+                    RequestUnbufferedDispatch(e);
+                    _touchRenderMode = TouchRenderMode.AwaitingChange;
+                }
+                else RequestRender();
+                return true;
             case MotionEventActions.Move:
             {
                 var index = _primaryPointerId < 0 ? -1 : e.FindPointerIndex(_primaryPointerId);
                 if (index < 0) return true;
                 _controller.OnPointerMove(LogicalX(e, index), LogicalY(e, index));
-                break;
+                RequestMoveFrame();
+                return true;
             }
             case MotionEventActions.PointerUp when e.GetPointerId(e.ActionIndex) == _primaryPointerId:
                 // 被跟踪的手指先于其他手指抬起：在它自己的位置结束这次按压。
@@ -393,9 +453,8 @@ public partial class MikoSurfaceView : GLSurfaceView
                 return base.OnTouchEvent(e);
         }
 
-        // Input can create dirty regions or queued component work while the view is idle.
+        ResetTouchRendering();
         RequestRender();
-
         return true;
     }
 
@@ -477,6 +536,7 @@ public partial class MikoSurfaceView : GLSurfaceView
 
     protected override void OnDetachedFromWindow()
     {
+        ResetTouchRendering();
         if (_lifecycle is not null)
         {
             _activity?.Application?.UnregisterActivityLifecycleCallbacks(_lifecycle);

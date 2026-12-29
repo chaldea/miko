@@ -70,7 +70,7 @@ public class ImageSamplingQualityTests
         // 插值到目标尺寸，又是一次二次重采样（方向与 ISSUE-137 相反，发生在缩小侧）。
         // 这些比例下 mipmap 的抗走样无收益（见 LargeDownscale 的对照），只剩模糊代价。
         var bg = LoadSvg(CircleSvg);
-        var source = bg.RenderAtSize(srcSize, srcSize)!;
+        using var source = bg.RenderAtSize(srcSize, srcSize)!.ToSkiaBitmap();
 
         using var actual = DrawOnce(source, new RectF(0, 0, dstSize, dstSize), dstSize);
 
@@ -87,11 +87,11 @@ public class ImageSamplingQualityTests
     {
         // 阈值本身就是被测契约：它划定了"锐度优先"与"抗走样优先"的分界。
         // 实测依据见 LargeDownscale（cubic 在 <1/2 处走样）与 ModerateScale（≥1/2 处 cubic 更锐）。
-        Painter.UsesMipmapForRatio(2.0f).ShouldBeFalse();   // 放大
-        Painter.UsesMipmapForRatio(0.5f).ShouldBeFalse();   // 边界含在 cubic 一侧
-        Painter.UsesMipmapForRatio(0.49f).ShouldBeTrue();
+        Miko.Graphics.Skia.Rendering.Painter.UsesMipmapForRatio(2.0f).ShouldBeFalse();   // 放大
+        Miko.Graphics.Skia.Rendering.Painter.UsesMipmapForRatio(0.5f).ShouldBeFalse();   // 边界含在 cubic 一侧
+        Miko.Graphics.Skia.Rendering.Painter.UsesMipmapForRatio(0.49f).ShouldBeTrue();
         // 512 位图 → 48 逻辑像素（桌面头像）确实落在 mipmap 段：它的柔和是抗走样的代价。
-        Painter.UsesMipmapForRatio(48f / 512f).ShouldBeTrue();
+        Miko.Graphics.Skia.Rendering.Painter.UsesMipmapForRatio(48f / 512f).ShouldBeTrue();
     }
 
     [Fact]
@@ -101,20 +101,20 @@ public class ImageSamplingQualityTests
         // 绘制的设备像素尺寸栅格化，1:1 是最常见的情形。
         // 注意判据用 UseCubic 而非 Filter：SKFilterMode.Nearest 是枚举的零值，
         // 用 cubic resampler 构造 SKSamplingOptions 时 Filter 也读回 Nearest，区分不出两条路径。
-        var unit = Painter.SamplingFor(1f, 1f);
-        Painter.IsUnitScale(1f, 1f).ShouldBeTrue();
+        var unit = Miko.Graphics.Skia.Rendering.Painter.SamplingFor(1f, 1f);
+        Miko.Graphics.Skia.Rendering.Painter.IsUnitScale(1f, 1f).ShouldBeTrue();
         unit.UseCubic.ShouldBeFalse();
         unit.Filter.ShouldBe(SKFilterMode.Nearest);
         unit.Mipmap.ShouldBe(SKMipmapMode.None);
 
         // 非等比拉伸不是 1:1：只看较小轴会把 64×64 画进 64×128 误判成逐像素拷贝，
         // 走 Nearest 会出现块状锯齿。
-        Painter.IsUnitScale(1f, 2f).ShouldBeFalse();
-        Painter.SamplingFor(1f, 2f).UseCubic.ShouldBeTrue();
+        Miko.Graphics.Skia.Rendering.Painter.IsUnitScale(1f, 2f).ShouldBeFalse();
+        Miko.Graphics.Skia.Rendering.Painter.SamplingFor(1f, 2f).UseCubic.ShouldBeTrue();
 
         // 轻度缩小走 cubic（锐度优先），大幅缩小走 mipmap（抗走样优先）。
-        Painter.SamplingFor(0.75f, 0.75f).UseCubic.ShouldBeTrue();
-        var large = Painter.SamplingFor(0.3f, 0.3f);
+        Miko.Graphics.Skia.Rendering.Painter.SamplingFor(0.75f, 0.75f).UseCubic.ShouldBeTrue();
+        var large = Miko.Graphics.Skia.Rendering.Painter.SamplingFor(0.3f, 0.3f);
         large.UseCubic.ShouldBeFalse();
         large.Mipmap.ShouldBe(SKMipmapMode.Linear);
     }
@@ -125,7 +125,7 @@ public class ImageSamplingQualityTests
         // 回归闸门：曾用 Mitchell cubic 兜住这一段，它的 B 参数非零，无需重采样时也滤波，
         // 把 64→64 的边缘过渡像素从 190 抹到 347 —— 比改动之前更糊。
         var bg = LoadSvg(CircleSvg);
-        var source = bg.RenderAtSize(64, 64)!;
+        using var source = bg.RenderAtSize(64, 64)!.ToSkiaBitmap();
 
         using var drawn = DrawOnce(source, new RectF(0, 0, 64, 64), 64);
 
@@ -174,7 +174,7 @@ public class ImageSamplingQualityTests
         // flex 居中很容易落在 x.5 上，因此小数原点不是边缘情况。位图落在半像素位置时每个
         // 源像素都要在两个目标像素间插值，整幅图均匀变糊。
         var bg = LoadSvg(CircleSvg);
-        var source = bg.RenderAtSize(srcSize, srcSize)!;
+        using var source = bg.RenderAtSize(srcSize, srcSize)!.ToSkiaBitmap();
 
         var measured = new List<double>();
         foreach (float offset in new[] { 0f, 0.25f, 0.5f, 0.75f })
@@ -198,7 +198,7 @@ public class ImageSamplingQualityTests
         // 源取 216 而非 72：24 逻辑像素在 3× 下是 72 设备像素，源用 72 会得到比例 1.0
         // 走 Nearest（不插值，相位无影响），那样这个测试就测不到吸附了。
         var bg = LoadSvg(CircleSvg);
-        var source = bg.RenderAtSize(216, 216)!;
+        using var source = bg.RenderAtSize(216, 216)!.ToSkiaBitmap();
 
         var measured = new List<double>();
         foreach (float offset in new[] { 0f, 1f / 6f, 0.5f })
@@ -218,7 +218,7 @@ public class ImageSamplingQualityTests
     {
         // 吸附是四舍五入，位移上限半像素——不应造成可感知的错位。
         var bg = LoadSvg(CircleSvg);
-        var source = bg.RenderAtSize(24, 24)!;
+        using var source = bg.RenderAtSize(24, 24)!.ToSkiaBitmap();
 
         foreach (float offset in new[] { 0f, 0.25f, 0.5f, 0.75f })
         {
@@ -284,7 +284,7 @@ public class ImageSamplingQualityTests
         {
             canvas.Clear(SKColors.White);
             if (scale != 1f) canvas.Scale(scale);
-            new Painter(canvas).DrawImage(source, dst);
+            new Miko.Graphics.Skia.Rendering.Painter(canvas).DrawImage(source, dst);
         }
         return bitmap;
     }
@@ -295,7 +295,8 @@ public class ImageSamplingQualityTests
         using (var canvas = new SKCanvas(bitmap))
         {
             canvas.Clear(SKColors.White);
-            canvas.DrawBitmap(bg.RenderAtSize(size, size)!, 0, 0);
+            using var rendered = bg.RenderAtSize(size, size)!.ToSkiaBitmap();
+            canvas.DrawBitmap(rendered, 0, 0);
         }
         return bitmap;
     }

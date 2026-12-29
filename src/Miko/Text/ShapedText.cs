@@ -1,6 +1,9 @@
-using SkiaSharp;
 
+#if MIKO_MANAGED
 namespace Miko.Text;
+#else
+namespace Miko.Graphics.Skia.Text;
+#endif
 
 /// <summary>
 /// One line of text after font fallback, bidi reordering and shaping (ISSUE-157): glyph runs in

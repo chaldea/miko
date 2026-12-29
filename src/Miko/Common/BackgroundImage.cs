@@ -1,5 +1,3 @@
-using SkiaSharp;
-using Svg.Skia;
 using System.Reflection;
 
 namespace Miko.Common;

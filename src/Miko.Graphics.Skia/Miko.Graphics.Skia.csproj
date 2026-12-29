@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <Description>Optional SkiaSharp graphics provider for Miko.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Miko/Miko.csproj" />
+    <PackageReference Include="SkiaSharp" Version="4.158.0" />
+    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.158.0" />
+    <!-- Portable desktop applications get Linux support by referencing this provider alone. -->
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0" />
+    <PackageReference Include="Svg.Skia" Version="5.2.3" />
+    <InternalsVisibleTo Include="Miko.Tests" />
+    <InternalsVisibleTo Include="Miko.Ionic.Tests" />
+    <InternalsVisibleTo Include="Miko.Benchmarks" />
+    <InternalsVisibleTo Include="Miko.Ionic.Benchmarks" />
+    <!-- Share drawing algorithms, with each backend owning its native resources. -->
+    <Compile Include="../Miko/Rendering/Painter.cs;../Miko/Rendering/BackdropFilters.cs" Link="Rendering/%(Filename).cs" />
+    <Compile Include="../Miko/Text/TextShaping.cs;../Miko/Text/ShapedText.cs" Link="Text/%(Filename).cs" />
+    <Compile Include="../Miko/Fonts/FontFallbackResolver.cs;../Miko/Fonts/TextRun.cs" Link="Fonts/%(Filename).cs" />
+  </ItemGroup>
+</Project>

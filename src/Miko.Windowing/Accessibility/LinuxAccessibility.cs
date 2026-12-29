@@ -2,13 +2,12 @@ using System.Threading.Channels;
 using Microsoft.Extensions.Logging;
 using Miko.Core;
 using Miko.Platform;
-using Silk.NET.Windowing;
 using Tmds.DBus.Protocol;
 
 namespace Miko.Windowing;
 
 /// <summary>GNOME AT-SPI over the session's accessibility bus. No GTK main loop is required.</summary>
-internal sealed partial class LinuxAccessibility(IWindow window, MikoInteractionController controller, ILogger logger)
+internal sealed partial class LinuxAccessibility(DesktopWindow window, MikoInteractionController controller, ILogger logger)
     : DesktopAccessibility(window, controller, logger), IPathMethodHandler
 {
     private const string Bus = "org.a11y.Bus", BusPath = "/org/a11y/bus", Status = "org.a11y.Status";

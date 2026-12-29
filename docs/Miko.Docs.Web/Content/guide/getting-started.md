@@ -6,13 +6,13 @@ official templates.
 ## Requirements
 
 - [.NET 11.0 SDK](https://dotnet.microsoft.com/) or later
-- A platform supported by SkiaSharp:
-  - **Windows** — Windows 10 or 11
-  - **macOS** — Current macOS release
-  - **Linux** — glibc-based distros (Ubuntu, Debian, Fedora, etc.). Desktop apps require a working OpenGL driver; `libSkiaSharp.so` and `libHarfBuzzSharp.so` are shipped via `SkiaSharp.NativeAssets.Linux` and `HarfBuzzSharp.NativeAssets.Linux`.
+- A supported target platform
+  - **Windows** — Windows 10 or 11 with OpenGL 3.3 or newer
+  - **macOS** — Metal by default, with an OpenGL fallback
+  - **Linux** — X11 or XWayland, GLX and OpenGL 3.3 or newer. See [desktop requirements](./publishing-desktop.md#linux).
   - **Android** — API 26 (Android 8.0) or later, targeting API 36
   - **iOS** — iOS 15.0 or later
-  - **Browser** — a modern browser with WebAssembly and Canvas 2D support
+  - **Browser** — a modern browser with WebAssembly and either WebGL 2 or Canvas 2D support
   - **HarmonyOS** — API 15 or later
 
 Android and iOS builds require their corresponding .NET workloads. Optional Browser and

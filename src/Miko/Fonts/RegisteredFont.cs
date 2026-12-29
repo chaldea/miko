@@ -1,5 +1,4 @@
 using Miko.Common;
-using SkiaSharp;
 
 namespace Miko.Fonts;
 
@@ -15,17 +14,18 @@ public class RegisteredFont : IDisposable
     internal SKFontStyleSlant Slant { get; }
 
     private readonly byte[] _fontData;
+    internal Stream OpenStream() => new MemoryStream(_fontData, writable: false);
     private bool _disposed;
 
     public RegisteredFont(string familyName, byte[] fontData, FontFormat format)
     {
         FamilyName = familyName;
         Format = format;
-        _fontData = fontData;
 
         // Create typeface from font data
-        using var stream = new MemoryStream(fontData);
-        Typeface = SKTypeface.FromStream(stream)
+        // Keep one private copy, shared by the registration and the font table reader.
+        _fontData = (byte[])fontData.Clone();
+        Typeface = SKTypeface.FromOwnedBytes(_fontData)
             ?? throw new InvalidOperationException($"Failed to create typeface from font data for '{familyName}'");
 
         Weight = ConvertToFontWeight(Typeface.FontWeight);

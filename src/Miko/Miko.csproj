@@ -1,6 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
+    <DefineConstants>$(DefineConstants);MIKO_MANAGED</DefineConstants>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -8,12 +10,12 @@
     <IsPackable>true</IsPackable>
     <PackageId>Miko</PackageId>
     <Authors>Miko</Authors>
-    <Description>Miko is a lightweight DOM rendering engine written in C#. It renders with SkiaSharp, sealed behind its own drawing abstractions.</Description>
+    <Description>Miko is a lightweight DOM rendering engine written in C#. It includes a managed software renderer and supports external graphics providers.</Description>
     <!-- IntelliSense for package consumers. CS1591: not every public member is documented yet;
          CS1573/CS1574: param tags and crefs in existing comments still to clean up (Release-1.0.0 P1-B1). -->
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <NoWarn>$(NoWarn);CS1591;CS1573;CS1574</NoWarn>
-    <PackageTags>miko;dom;rendering;skiasharp;ui</PackageTags>
+    <PackageTags>miko;dom;rendering;graphics;ui</PackageTags>
     <PackageProjectUrl>https://github.com/chaldea/miko</PackageProjectUrl>
     <RepositoryUrl>https://github.com/chaldea/miko</RepositoryUrl>
     <RepositoryType>git</RepositoryType>
@@ -35,24 +37,18 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Extensions.Logging" Version="11.0.0" />
     <PackageReference Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-    <!--
-      The rendering backend is sealed inside this assembly (ISSUE-162): its packages flow to consumers
-      for their runtime and native assets only, never for compile. Code outside Miko cannot name an
-      SKCanvas or a GRContext; it draws through Miko.Graphics (IDrawingContext, IGraphicsFactory,
-      GraphicsDevice). A project that genuinely needs Skia itself (a test reaching the internal
-      SKCanvas overloads, a diagnostics probe) references the package explicitly.
-    -->
-    <PackageReference Include="SkiaSharp" Version="4.158.0" PrivateAssets="compile;contentfiles;analyzers;build" />
-    <!--
-      Svg.Skia 5.x declares an older HarfBuzzSharp minimum. Referencing SkiaSharp.HarfBuzz directly
-      keeps its matching HarfBuzzSharp dependency on NuGet's nearest-wins path for every consumer,
-      so the managed bindings and the native library stay on the same package train. The shared
-      minimum matches HarmonyOS's native assets. Browser and desktop hosts select their newer
-      managed/native pair explicitly (the Browser needs Emscripten 6.0.2 for .NET 11).
-      Svg.Skia's assemblies never call HarfBuzz, so this only fixes the dependency graph.
-    -->
-    <PackageReference Include="SkiaSharp.HarfBuzz" Version="4.158.0" PrivateAssets="compile;contentfiles;analyzers;build" />
-    <PackageReference Include="Svg.Skia" Version="5.2.3" PrivateAssets="compile;contentfiles;analyzers;build" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Miko.Graphics.Skia" />
+    <InternalsVisibleTo Include="Miko.iOS" />
+    <InternalsVisibleTo Include="Miko.Android" />
+    <InternalsVisibleTo Include="Miko.Browser" />
+    <InternalsVisibleTo Include="Miko.HarmonyOS" />
+    <InternalsVisibleTo Include="Miko.Windowing" />
+    <InternalsVisibleTo Include="Miko.Engine.Tests" />
+    <EmbeddedResource Include="../../docs/Miko.Docs.Demo/Assets/Inter-Latin.ttf" LogicalName="Inter-Latin.ttf" />
+    <None Include="../../docs/Miko.Docs.Demo/Assets/Inter-OFL.txt" Pack="true" PackagePath="/" />
   </ItemGroup>
 
   <ItemGroup>

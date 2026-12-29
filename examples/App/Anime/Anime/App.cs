@@ -33,6 +33,9 @@ public static class App
         // Phone-portrait viewport showcases the Ionic mobile layout.
         builder.UseSize(390, 844);
 
+#if !MIKO_MANAGED
+        builder.Services.AddSkiaGraphics();
+#endif
         builder.AddIonic(options => options.Theme = AppTheme.Create());
         builder.Services.AddMikoPlayer();
         builder.Services.AddSingleton<MockAnimeStore>();

@@ -10,7 +10,7 @@ using Miko.Hosting;
 using Miko.Layout;
 using Miko.Native;
 using Miko.Platform;
-using Silk.NET.Windowing;
+using Miko.Windowing;
 
 namespace Anime.Desktop;
 
@@ -163,8 +163,8 @@ internal sealed class DesktopFrameProbe
         }
         Console.WriteLine("[desktop-probe] complete");
 
-        // GLFW accepts a close request from any thread; the host then shuts down normally.
-        (_context.Services.GetService<INativeHostContext>()?.Host as IWindow)?.Close();
+        // The desktop window accepts a close request from any thread; the host then shuts down normally.
+        (_context.Services.GetService<INativeHostContext>()?.Host as DesktopWindow)?.Close();
     }
 
     private void Log(string message)

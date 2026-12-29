@@ -1,8 +1,9 @@
 # IonicDemo on HarmonyOS
 
 This head targets `net11.0-ohos` using `Microsoft.NET.Sdk` and the released HarmonyOS
-workload `11.0.2`. The workload supplies NativeAOT, the runtime and HAP tooling. For graphics,
-the app references the released SkiaSharp/HarfBuzzSharp HarmonyOS native packages `11.0.2`.
+workload `11.0.2`. The workload supplies NativeAOT, the runtime and HAP tooling. The default
+build uses Miko's built-in C# renderer with OpenGL ES. Only the optional Skia build
+references the HarmonyOS native packages for SkiaSharp and HarfBuzzSharp.
 
 ## Setup
 

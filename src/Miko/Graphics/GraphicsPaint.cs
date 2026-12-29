@@ -1,5 +1,4 @@
 using Miko.Common;
-using SkiaSharp;
 
 namespace Miko.Graphics;
 
@@ -227,7 +226,7 @@ public sealed class GraphicsPaint : IDisposable
             _imageFilter?.Dispose();
             _imageFilter = _filter is { } f
                 ? f.IsShadow
-                    ? SKImageFilter.CreateDropShadow(f.Dx, f.Dy, f.SigmaX, f.SigmaY, f.Color.ToSKColor())
+                    ? SKImageFilter.CreateDropShadow(f.Dx, f.Dy, f.SigmaX, f.SigmaY, f.Color.ToRasterColor())
                     : SKImageFilter.CreateBlur(f.SigmaX, f.SigmaY)
                 : null;
             paint.ImageFilter = _imageFilter;
@@ -246,7 +245,7 @@ public sealed class GraphicsPaint : IDisposable
 
     private static SKShader CreateShader(GradientSpec g)
     {
-        var colors = Array.ConvertAll(g.Colors, c => c.ToSKColor());
+        var colors = Array.ConvertAll(g.Colors, c => c.ToRasterColor());
         var tile = g.TileMode switch
         {
             GradientTileMode.Repeat => SKShaderTileMode.Repeat,
@@ -272,9 +271,14 @@ public sealed class GraphicsPaint : IDisposable
         _colorFilter = null;
     }
 
-    private sealed record GradientSpec(
+    internal GradientSpec? Gradient => _gradient;
+    internal float[]? Dash => _dash;
+    internal float DashPhase => _dashPhase;
+    internal FilterSpec? Filter => _filter;
+
+    internal sealed record GradientSpec(
         bool IsRadial, float X0, float Y0, float X1, float Y1, float Radius,
         Color[] Colors, float[]? Positions, GradientTileMode TileMode);
 
-    private sealed record FilterSpec(bool IsShadow, float Dx, float Dy, float SigmaX, float SigmaY, Color Color);
+    internal sealed record FilterSpec(bool IsShadow, float Dx, float Dy, float SigmaX, float SigmaY, Color Color);
 }

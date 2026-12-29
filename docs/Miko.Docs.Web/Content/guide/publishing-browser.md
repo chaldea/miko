@@ -1,8 +1,8 @@
 # Browser Apps (WebAssembly)
 
-`Miko.Browser` runs the same Razor component tree and Skia renderer in a browser. It does **not**
-turn Miko elements into HTML: the .NET runtime and SkiaSharp run as WebAssembly, render into an RGBA
-surface, and present that surface to a Canvas 2D context. The page contains no HTML/CSS UI runtime.
+`Miko.Browser` runs your Razor component tree and the built-in C# renderer in WebAssembly.
+Miko draws the UI on one canvas. It uses WebGL 2 when available and falls back to software rendering
+with Canvas 2D. The input and layout code works in CSS pixels on both paths.
 
 ## Requirements
 
@@ -13,9 +13,9 @@ surface, and present that surface to a Canvas 2D context. The page contains no H
   dotnet workload install wasm-tools
   ```
 
-The workload links SkiaSharp and HarfBuzz into the WebAssembly runtime. Pass `--browser` to include
-the Browser project when scaffolding a multiplatform app. Set `WasmBuildNative` to `true` in a
-hand-written browser startup project.
+Pass `--browser` to include the browser project when scaffolding a multiplatform app.
+The template sets `WasmBuildNative` to `true`. The workload provides the tools for linking the
+runtime and compiling managed code ahead of time.
 
 ## Run the development server
 
@@ -66,7 +66,7 @@ public static class Program
 ```
 
 Give the canvas a CSS size (the template uses `100vw × 100dvh`). Miko lays out in CSS pixels and
-allocates the Skia surface at `devicePixelRatio`, so high-DPI output remains sharp. A different canvas
+allocates the drawing surface at `devicePixelRatio`, so high-DPI output remains sharp. A different canvas
 ID can be passed to `RunBrowser("my-canvas-id")`.
 
 When the app references Razor class libraries, the output contains more than one static-web-assets
@@ -107,8 +107,17 @@ the keyboard inset only while an editor is focused on a touch device at 1× scal
 mistaken for a keyboard. Frames are produced on demand: idle applications do not copy or present pixels,
 while animations and posted asynchronous work request another frame.
 
-The initial browser presenter uses a CPU Skia surface and Canvas 2D, not WebGL. A painted frame is
-copied to the canvas as unpremultiplied RGBA pixels; there is no PNG encode/decode step.
+## Rendering and performance
+
+The built-in renderer batches drawing commands, keeps glyphs and layers in WebGL textures and
+presents the final framebuffer directly. If the browser loses the WebGL context, rendering pauses
+until the host can rebuild the textures and redraw the scene. Browsers without WebGL 2 and apps
+using external graphics factories present a software surface through a reusable Canvas 2D `ImageData`.
+
+For interactive apps, measure a Release publish with `-p:RunAOTCompilation=true`. AOT can reduce
+the time spent on layout and drawing at the cost of a larger download and a longer build.
+The component playground enables AOT by default for Release publishes with the built-in renderer.
+Use `-p:RunAOTCompilation=false` to compare the same app without AOT.
 
 ## Native capabilities
 

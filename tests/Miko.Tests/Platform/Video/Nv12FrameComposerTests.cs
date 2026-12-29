@@ -51,7 +51,7 @@ public class Nv12FrameComposerTests
         var (y, uv) = SolidPlanes(luma: 235, u: 128, v: 128);
         using (y) using (uv)
         {
-            using var result = Nv12FrameComposer.Compose(y, uv, 16, 16, grContext: null);
+            using var result = Miko.Graphics.Skia.SkiaNv12Composer.Compose(y, uv, 16, 16, grContext: null);
 
             result.ShouldNotBeNull();
             var px = CenterPixel(result);
@@ -69,7 +69,7 @@ public class Nv12FrameComposerTests
         var (y, uv) = SolidPlanes(luma: 16, u: 128, v: 128);
         using (y) using (uv)
         {
-            using var result = Nv12FrameComposer.Compose(y, uv, 16, 16, grContext: null);
+            using var result = Miko.Graphics.Skia.SkiaNv12Composer.Compose(y, uv, 16, 16, grContext: null);
 
             result.ShouldNotBeNull();
             var px = CenterPixel(result);
@@ -86,7 +86,7 @@ public class Nv12FrameComposerTests
         var (y, uv) = SolidPlanes(luma: 128, u: 100, v: 230);
         using (y) using (uv)
         {
-            using var result = Nv12FrameComposer.Compose(y, uv, 16, 16, grContext: null);
+            using var result = Miko.Graphics.Skia.SkiaNv12Composer.Compose(y, uv, 16, 16, grContext: null);
 
             result.ShouldNotBeNull();
             var px = CenterPixel(result);
@@ -102,7 +102,7 @@ public class Nv12FrameComposerTests
         var (y, uv) = SolidPlanes(luma: 128, u: 230, v: 100);
         using (y) using (uv)
         {
-            using var result = Nv12FrameComposer.Compose(y, uv, 16, 16, grContext: null);
+            using var result = Miko.Graphics.Skia.SkiaNv12Composer.Compose(y, uv, 16, 16, grContext: null);
 
             result.ShouldNotBeNull();
             var px = CenterPixel(result);
@@ -117,7 +117,7 @@ public class Nv12FrameComposerTests
         var (y, uv) = SolidPlanes(luma: 128, u: 128, v: 128, width: 32, height: 24);
         using (y) using (uv)
         {
-            using var result = Nv12FrameComposer.Compose(y, uv, 32, 24, grContext: null);
+            using var result = Miko.Graphics.Skia.SkiaNv12Composer.Compose(y, uv, 32, 24, grContext: null);
 
             result.ShouldNotBeNull();
             result.Width.ShouldBe(32);
@@ -131,7 +131,7 @@ public class Nv12FrameComposerTests
         var (y, uv) = SolidPlanes(luma: 128, u: 128, v: 128);
         using (y) using (uv)
         {
-            Nv12FrameComposer.Compose(y, uv, 0, 0, grContext: null).ShouldBeNull();
+            Miko.Graphics.Skia.SkiaNv12Composer.Compose(y, uv, 0, 0, grContext: null).ShouldBeNull();
         }
     }
 
@@ -141,7 +141,7 @@ public class Nv12FrameComposerTests
     [InlineData(720, VideoColorSpace.Bt709)]
     [InlineData(1080, VideoColorSpace.Bt709)]
     public void SelectColorSpace_SwitchesAtHdThreshold(int height, VideoColorSpace expected)
-        => Nv12FrameComposer.SelectColorSpace(height).ShouldBe(expected);
+        => Miko.Graphics.Skia.SkiaNv12Composer.SelectColorSpace(height).ShouldBe(expected);
 
     [Fact]
     public void ShaderCompiles_WithoutError()
@@ -150,9 +150,9 @@ public class Nv12FrameComposerTests
         var (y, uv) = SolidPlanes(luma: 128, u: 128, v: 128);
         using (y) using (uv)
         {
-            using var _ = Nv12FrameComposer.Compose(y, uv, 16, 16, grContext: null);
+            using var _ = Miko.Graphics.Skia.SkiaNv12Composer.Compose(y, uv, 16, 16, grContext: null);
         }
 
-        Nv12FrameComposer.ShaderError.ShouldBeNull();
+        Miko.Graphics.Skia.SkiaNv12Composer.ShaderError.ShouldBeNull();
     }
 }

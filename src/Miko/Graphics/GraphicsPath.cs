@@ -1,5 +1,4 @@
 using Miko.Common;
-using SkiaSharp;
 
 namespace Miko.Graphics;
 
@@ -63,7 +62,7 @@ public sealed class GraphicsPath : IDisposable
     /// instead of connecting to the current point with a line.
     /// </summary>
     public void ArcTo(RectF oval, float startAngle, float sweepAngle, bool forceMoveTo)
-        => Native.ArcTo(oval.ToSKRect(), startAngle, sweepAngle, forceMoveTo);
+        => Native.ArcTo(oval.ToRasterRect(), startAngle, sweepAngle, forceMoveTo);
 
     /// <summary>Appends an SVG-style elliptical arc from the current point to (<paramref name="x"/>, <paramref name="y"/>).</summary>
     public void ArcTo(float radiusX, float radiusY, float rotation, bool largeArc, bool clockwise, float x, float y)

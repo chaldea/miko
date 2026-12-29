@@ -1,6 +1,5 @@
 using Miko.Common;
 using Miko.Fonts;
-using SkiaSharp;
 
 namespace Miko.Utils;
 
@@ -37,7 +36,7 @@ public static class TextWrapper
     /// <c>white-space: pre</c> 的预处理：把 <c>\r\n</c> / 孤立 <c>\r</c> 归一为 <c>\n</c>
     /// （Windows 行尾的 Razor 源码会带入 <c>\r</c>，否则会作为多余字形参与测量与绘制），
     /// 并把制表符按 tab-size 8 展开为空格（对齐浏览器默认 <c>tab-size: 8</c>，
-    /// SkiaSharp 本身不展开 <c>\t</c>）。无变化时返回原字符串引用，避免逐帧分配。
+    /// 绘制时不会自动展开 <c>\t</c>）。无变化时返回原字符串引用，避免逐帧分配。
     /// </summary>
     private static string PreparePreformatted(string text, int tabSize = 8)
     {

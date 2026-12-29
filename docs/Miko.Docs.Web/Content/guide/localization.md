@@ -1,9 +1,9 @@
 # Localization & Right-to-Left
 
 Miko apps are localized the same way as ASP.NET Core and Blazor apps: strings live in `.resx`
-files and are read through `IStringLocalizer<T>`. The engine itself handles the text side:
-right-to-left layout, mixed-direction text, and the shaping that Arabic, Indic, Thai and other
-complex scripts need.
+files and are read through `IStringLocalizer<T>`. Miko handles
+right-to-left layout and mixed-direction text. Support for complex shaping
+depends on the graphics provider.
 
 The [`examples/Localization`](../examples.md#localization) app puts all of this together: a
 language picker switching between English, Chinese, Arabic, Hebrew and Hindi at run time.
@@ -121,16 +121,16 @@ order in the DOM and in `TextContent`; only its on-screen order changes.
 
 ## Complex scripts
 
-Text in Arabic, Persian, Urdu, Hebrew, the Indic scripts (Devanagari, Bengali, Tamil, …), Thai,
-Lao, Khmer, Myanmar and Tibetan is shaped with HarfBuzz: joined and contextual letter forms,
-ligatures, conjuncts, reordered vowel signs and stacked marks. So are combining diacritics and
-emoji sequences (ZWJ families, flags, skin tones). Latin, Greek, Cyrillic and CJK text without
-combining marks keeps Miko's faster path.
+Bidirectional ordering determines where a text run appears on a line. Shaping
+determines which glyphs appear in that run and how they fit together. The built-in
+renderer maps characters to glyphs and handles some joined emoji sequences.
+For Arabic joining, Indic conjuncts or mark positioning, use the
+[optional Skia provider](../engine/drawing.md#choosing-a-graphics-provider)
+with HarfBuzz.
 
-Glyphs come from the fonts in `FontFamily`, then from the operating system's fallback for each
-character (see [Fonts & Text](./fonts.md#font-fallback)). Windows, macOS, iOS and Android include
-fonts for all of these scripts; on Linux install the Noto fonts. To get the same look on every
-platform, register a font that covers the script and name it first:
+Both providers need fonts that cover the script. See [Fonts & Text](./fonts.md#font-fallback)
+for fallback behavior. To use the same font on every platform, register it and put its
+family first in `FontFamily`.
 
 ```csharp
 builder.UseFonts(fonts => fonts.AddResource("Noto Sans Arabic", typeof(App).Assembly,
@@ -141,7 +141,7 @@ builder.UseFonts(fonts => fonts.AddResource("Noto Sans Arabic", typeof(App).Asse
 
 - **Line breaking** happens at spaces, between CJK characters and around inline-blocks. Thai, Lao,
   Khmer and Myanmar, which do not separate words with spaces, break only at spaces.
-- **Text inputs in RTL**: the text and placeholder are right-aligned and shaped, and the caret is
+- **Text inputs in RTL** align the text and placeholder to the right. The caret is
   placed on the right character edge. Text longer than the field scrolls as in LTR, so the start
   of a long right-to-left value can be clipped while editing. Clicking places the caret at the end.
 - **Not mirrored**: grid and table columns, absolutely positioned elements without offsets,

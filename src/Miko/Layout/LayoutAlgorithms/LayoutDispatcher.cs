@@ -92,12 +92,22 @@ public static class LayoutDispatcher
         if (box.IntrinsicMeasureStamp == _measureStamp)
             return (box.IntrinsicContentWidth, box.IntrinsicContentHeight);
 
-        Dispatch(box, new LayoutConstraints(null, null), 0, 0);
+        if (box.IntrinsicMeasuring)
+            return (box.BoxModel.Content.Width, box.BoxModel.Content.Height);
 
-        box.IntrinsicContentWidth = box.BoxModel.Content.Width;
-        box.IntrinsicContentHeight = box.BoxModel.Content.Height;
-        box.IntrinsicMeasureStamp = _measureStamp;
-        return (box.IntrinsicContentWidth, box.IntrinsicContentHeight);
+        box.IntrinsicMeasuring = true;
+        try
+        {
+            Dispatch(box, new LayoutConstraints(null, null), 0, 0);
+            box.IntrinsicContentWidth = box.BoxModel.Content.Width;
+            box.IntrinsicContentHeight = box.BoxModel.Content.Height;
+            box.IntrinsicMeasureStamp = _measureStamp;
+            return (box.IntrinsicContentWidth, box.IntrinsicContentHeight);
+        }
+        finally
+        {
+            box.IntrinsicMeasuring = false;
+        }
     }
 
     /// <summary>

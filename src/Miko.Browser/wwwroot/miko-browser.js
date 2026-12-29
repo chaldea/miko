@@ -1,9 +1,10 @@
 import { dotnet } from '../../_framework/dotnet.js';
+import * as webgl from './miko-webgl.js';
 import { videoInterop } from './miko-video.js';
 
 let callbacks;
 let canvas;
-let context2d;
+let context2d, imageData, imageBytes;
 let input;
 let textarea;
 let activeEditor = null;
@@ -27,6 +28,7 @@ function requestFrame() {
     if (frameHandle || !callbacks) return;
     frameHandle = requestAnimationFrame(timestamp => {
         frameHandle = 0;
+        if (webgl.lost()) return;
         try {
             const rect = canvas.getBoundingClientRect();
             callbacks.RenderFrame(timestamp, rect.width, rect.height, window.devicePixelRatio || 1);
@@ -41,11 +43,12 @@ function present(view, width, height) {
         canvas.width = width;
         canvas.height = height;
     }
-    // MemoryView points into the WASM heap and is valid only for this synchronous call.
-    const copy = new Uint8Array(view.byteLength);
-    view.copyTo(copy);
-    const bytes = new Uint8ClampedArray(copy.buffer);
-    context2d.putImageData(new ImageData(bytes, width, height), 0, 0);
+    if (!imageData || imageData.width !== width || imageData.height !== height) {
+        imageData = new ImageData(width, height);
+        imageBytes = new Uint8Array(imageData.data.buffer);
+    }
+    view.copyTo(imageBytes);
+    context2d.putImageData(imageData, 0, 0);
     const loading = document.getElementById('miko-loading');
     if (loading) loading.remove();
 }
@@ -201,13 +204,16 @@ function updateKeyboardInset() {
     requestFrame();
 }
 
-function initialize(canvasId, title) {
+function initialize(canvasId, title, preferWebGl) {
     canvas = document.getElementById(canvasId);
     if (!(canvas instanceof HTMLCanvasElement)) {
         throw new Error(`Canvas #${canvasId} was not found. Add <canvas id="${canvasId}"></canvas> to index.html.`);
     }
-    context2d = canvas.getContext('2d', { alpha: false, desynchronized: true });
-    if (!context2d) throw new Error('The browser did not provide a 2D canvas context.');
+    const accelerated = preferWebGl && webgl.acquire(canvas, () => callbacks.RestoreWebGl());
+    if (!accelerated) {
+        context2d = canvas.getContext('2d', { alpha: false, desynchronized: true });
+        if (!context2d) throw new Error('The browser did not provide a 2D canvas context.');
+    }
     document.title = title;
     canvas.tabIndex = 0;
     canvas.style.touchAction = 'none';
@@ -331,6 +337,7 @@ function initialize(canvasId, title) {
     updateSafeArea();
     updateKeyboardInset();
     started = true;
+    return accelerated;
 }
 
 let nativeCallbacks;
@@ -609,6 +616,7 @@ async function requestGeolocationPermission() {
 const runtime = await dotnet.create();
 const { setModuleImports, getAssemblyExports, runMain } = runtime;
 setModuleImports('miko-video', videoInterop);
+setModuleImports('miko-webgl', webgl);
 setModuleImports('miko-browser', {
     initialize,
     requestFrame,

@@ -1,6 +1,6 @@
 # Miko Multiplatform App
 
-A Miko cross-platform application that uses Razor components for its UI and SkiaSharp for rendering.
+A Miko cross-platform application that uses Razor components and Miko's built-in C# renderer.
 [Miko documentation](https://chaldea.github.io/miko/)
 
 ## Project layout
@@ -93,8 +93,9 @@ dotnet build MikoMultiplatformApp.iOS -t:Run
 
 ## Browser
 
-Include this project with `dotnet new miko-multiplatform --browser`. Install `wasm-tools` to link
-SkiaSharp and HarfBuzz, then run or publish the Browser project.
+Include this project with `dotnet new miko-multiplatform --browser`. The browser
+host uses WebGL 2 when available and falls back to software rendering with Canvas 2D.
+Install `wasm-tools` for publishing WebAssembly builds.
 
 ```bash
 dotnet workload install wasm-tools

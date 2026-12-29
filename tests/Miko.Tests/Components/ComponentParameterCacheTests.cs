@@ -201,10 +201,12 @@ public class ComponentParameterCacheTests
             .AddSingleton(new Greeter("quiet"))
             .BuildServiceProvider();
 
+        // Descriptor construction is synchronous. Exclude exceptions from parallel test workers.
+        int worker = Environment.CurrentManagedThreadId;
         int thrown = 0;
         void OnFirstChance(object? sender, System.Runtime.ExceptionServices.FirstChanceExceptionEventArgs e)
         {
-            if (e.Exception is ArgumentException) Interlocked.Increment(ref thrown);
+            if (Environment.CurrentManagedThreadId == worker && e.Exception is ArgumentException) Interlocked.Increment(ref thrown);
         }
 
         AppDomain.CurrentDomain.FirstChanceException += OnFirstChance;

@@ -1,7 +1,10 @@
 using Miko.Common;
-using SkiaSharp;
 
+#if MIKO_MANAGED
 namespace Miko.Rendering;
+#else
+namespace Miko.Graphics.Skia.Rendering;
+#endif
 
 internal static class BackdropFilters
 {

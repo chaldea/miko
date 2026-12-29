@@ -1,7 +1,7 @@
-using Miko.Fonts;
+using Miko.Graphics.Skia.Fonts;
+using Painter = Miko.Graphics.Skia.Rendering.Painter;
 using Miko.Rendering;
-using Miko.Text;
-using SkiaSharp;
+using Miko.Graphics.Skia.Text;
 
 namespace Miko.Graphics.Skia;
 
@@ -9,9 +9,18 @@ namespace Miko.Graphics.Skia;
 /// <see cref="IGraphicsFactory"/> 的 Skia 实现。没有实例状态（文本缓存与字体注册表本就是进程级、
 /// 按内容寻址的），所以全进程共用一个实例；容器里注册的也是它。
 /// </summary>
-internal sealed class SkiaGraphicsFactory : IGraphicsFactory
+internal sealed class SkiaText(string text, TextStyle style, ShapedText shaped, float ascent, float descent)
+    : TextBlock(text, style, shaped.Width, ascent, descent)
+{
+    internal ShapedText Layout { get; } = shaped;
+}
+
+internal sealed class SkiaGraphicsFactory : IGraphicsFactory, IGraphicsDeviceFactory
 {
     public static readonly SkiaGraphicsFactory Instance = new();
+
+    public GraphicsDevice CreateOpenGl(Func<string, IntPtr>? resolve) => SkiaDevice.CreateOpenGl(resolve);
+    public GraphicsDevice CreateMetal(IntPtr device, IntPtr commandQueue) => SkiaDevice.CreateMetal(device, commandQueue);
 
     private SkiaGraphicsFactory()
     {
@@ -28,7 +37,7 @@ internal sealed class SkiaGraphicsFactory : IGraphicsFactory
         var typeface = shaped.BaselineTypeface
             ?? FontManager.Instance.GetTypeface(style.FontFamily, style.FontWeight);
         var metrics = Painter.CreateHighQualityFont(typeface, style.FontSize).Metrics;
-        return new TextBlock(text, style, shaped, -metrics.Ascent, metrics.Descent);
+        return new SkiaText(text, style, shaped, -metrics.Ascent, metrics.Descent);
     }
 
     public Image? DecodeImage(Stream stream)
@@ -63,7 +72,7 @@ internal sealed class SkiaGraphicsFactory : IGraphicsFactory
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(height);
-        return GraphicsDevice.Software.CreateSurface(width, height)
+        return SkiaDevice.Software.CreateSurface(width, height)
             ?? throw new InvalidOperationException($"Could not create a {width}x{height} surface.");
     }
 

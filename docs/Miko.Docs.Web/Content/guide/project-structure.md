@@ -77,13 +77,15 @@ miko/
 │   │   ├── Styling/            # Style, StyleSheet, StyleResolver, Selectors/
 │   │   ├── Layout/             # LayoutEngine, BoxModel, LayoutAlgorithms/
 │   │   ├── Rendering/          # RenderEngine, Painter, DirtyRegionManager
+│   │   ├── Graphics/           # Drawing API and built-in C# renderer
 │   │   ├── Fonts/              # FontManager, fallback resolver, WOFF2 decoder
 │   │   ├── Events/             # EventDispatcher, event types & args
 │   │   ├── Platform/           # MikoInput, MikoInteractionController (platform-agnostic)
 │   │   ├── Hosting/            # MikoAppBuilder, MikoAppContext, HotReloadService
 │   │   └── Utils/              # TreeTraversal, TextMeasurer, GeometryUtils
-│   ├── Miko.Windowing/         # Desktop host (Windows/Linux/macOS, Silk.NET)
-│   ├── Miko.Browser/           # Browser host (WebAssembly + Canvas)
+│   ├── Miko.Graphics.Skia/     # Optional SkiaSharp provider
+│   ├── Miko.Windowing/         # Desktop host (Windows/Linux/macOS)
+│   ├── Miko.Browser/           # Browser host (WebAssembly, WebGL 2 and Canvas 2D)
 │   ├── Miko.Android/           # Android host
 │   ├── Miko.iOS/               # iOS host
 │   ├── Miko.Ionic/             # Ionic-style Razor component library
@@ -102,9 +104,9 @@ The core `Miko` library contains only **platform abstractions**: normalized inpu
 cursor resolution, and event dispatch). Each platform implementation layer only owns the
 window / GL surface / native input and forwards normalized events to the controller:
 
-- **Miko.Windowing** — desktop (Windows / Linux / macOS), based on Silk.NET. Renders through
-  OpenGL on Windows / Linux and Metal on macOS, the same Skia backend as iOS.
-- **Miko.Browser** — .NET WebAssembly and Skia render into a Canvas, with browser input and web native capabilities.
+- **Miko.Windowing** — uses Win32, X11 and AppKit for windows and input. It presents through
+  OpenGL on Windows and Linux, and through Metal by default on macOS.
+- **Miko.Browser** — runs .NET WebAssembly, renders to a canvas using WebGL 2 or Canvas 2D and handles browser input and web native capabilities.
 - **Miko.Android** — `MikoSurfaceView` hosts rendering and maps touch to pointer events.
 - **Miko.iOS** — `MikoMetalView` hosts rendering on Metal and maps touch to pointer events.
 

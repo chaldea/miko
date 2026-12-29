@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
+    <ProjectReference Include="../../src/Miko/Miko.csproj" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
+    <PackageReference Include="xunit" Version="2.9.3" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" PrivateAssets="all" />
+    <None Include="../../examples/Ionic/IonicDemo/Assets/thumbnail.svg" Link="thumbnail.svg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../examples/App/Anime/Anime/Assets/poster-6.jpg" Link="poster.jpg" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../docs/Miko.Docs.Demo/Assets/Inter-Latin.ttf" Link="Inter.ttf" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

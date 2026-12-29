@@ -1,5 +1,4 @@
 using Miko.Graphics;
-using Miko.Graphics.Skia;
 using Miko.Platform.Video;
 using Shouldly;
 using SkiaSharp;
@@ -214,7 +213,7 @@ public class VideoFrameSourceBaseTests
 
         var outInfo = new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque);
         using var bitmap = new SKBitmap(outInfo);
-        ((SkiaImage)image).SkImage!.ReadPixels(bitmap.PeekPixels()).ShouldBeTrue();
+        image.ReadPixels(bitmap.GetPixelSpan(), ImagePixelFormat.Rgba8888, bitmap.RowBytes).ShouldBeTrue();
 
         // 中性色度 → R/G/B 应彼此接近；绿色偏移会让 G 远高于 R 与 B。
         for (int y = 0; y < 4; y++)

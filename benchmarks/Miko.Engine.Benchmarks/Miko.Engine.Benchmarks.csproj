@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net11.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);MIKO_BENCHMARK</DefineConstants>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <!-- Limit NativeAOT to the executable. The netstandard analyzer runs on the build host. -->
+    <PublishAot Condition="'$(EngineBenchmarkAot)' == 'true'">true</PublishAot>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Miko/Miko.csproj" />
+  </ItemGroup>
+  <PropertyGroup Condition="'$(IncludeDemoApps)' == 'true'">
+    <DefineConstants>$(DefineConstants);MIKO_DEMO_BENCHMARKS</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(IncludeDemoApps)' == 'true'">
+    <ProjectReference Include="../../examples/App/Anime/Anime/Anime.csproj" />
+    <ProjectReference Include="../../examples/Ionic/IonicDemo/IonicDemo.csproj" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MikoBackend)' != 'Managed' and $([MSBuild]::IsOSPlatform('Linux'))">
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MikoBackend)' == 'Skia'">
+    <ProjectReference Include="../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
+  </ItemGroup>
+</Project>

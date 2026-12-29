@@ -9,9 +9,8 @@
     <CompilerGeneratedFilesOutputPath>$(BaseIntermediateOutputPath)\GeneratedFiles</CompilerGeneratedFilesOutputPath>
 
     <!--
-      Miko renders with SkiaSharp, not the browser, so the Razor SDK's web-asset
-      pipeline is not used. Turn it off to avoid pulling in static web asset
-      processing from transitive ASP.NET Core dependencies.
+      Miko compiles Razor components into element trees. Disable the unused
+      static web asset pipeline from transitive ASP.NET Core dependencies.
     -->
     <StaticWebAssetsEnabled>false</StaticWebAssetsEnabled>
   </PropertyGroup>
@@ -26,4 +25,7 @@
     <ProjectReference Include="..\..\..\..\src\Miko.Components\Miko.Components.csproj" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(MikoBackend)' == 'Skia'">
+    <ProjectReference Include="../../../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
+  </ItemGroup>
 </Project>

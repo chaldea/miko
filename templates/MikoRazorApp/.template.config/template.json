@@ -5,7 +5,7 @@
   "identity": "Miko.Razor.Desktop.Empty",
   "name": "Miko Razor Desktop App",
   "shortName": "miko-razor",
-  "description": "An empty Miko desktop application using Razor components, rendered with SkiaSharp.",
+  "description": "An empty Miko desktop application using Razor components and Miko's built-in C# renderer.",
   "tags": {
     "language": "C#",
     "type": "project"

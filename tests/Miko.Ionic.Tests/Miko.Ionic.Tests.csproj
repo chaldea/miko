@@ -61,4 +61,7 @@
     <Compile Include="..\Shared\SkiaCanvasExtensions.cs" Link="Shared\SkiaCanvasExtensions.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <ProjectReference Include="../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
+  </ItemGroup>
 </Project>

@@ -1,4 +1,17 @@
 <Project>
+  <!-- Only example heads and comparison runners opt in to the external package. -->
+  <PropertyGroup>
+    <MikoBackend Condition="'$(MikoBackend)' == ''">Managed</MikoBackend>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(MikoBackend)' == 'Managed' and '$(MSBuildProjectName)' != 'Miko.Graphics.Skia'">
+    <DefineConstants>$(DefineConstants);MIKO_MANAGED</DefineConstants>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(MikoBackend)' == 'Managed' and $(MSBuildProjectName.EndsWith('.iOS'))">
+    <BaseIntermediateOutputPath>obj/managed/</BaseIntermediateOutputPath>
+    <BaseOutputPath>bin/managed/</BaseOutputPath>
+    <DefaultItemExcludes>$(DefaultItemExcludes);obj/**;bin/**</DefaultItemExcludes>
+  </PropertyGroup>
 
   <!--
     Local NuGet feed. `dotnet pack` writes every package to <repo>/packages, which the in-repo

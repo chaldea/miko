@@ -3,7 +3,6 @@ using Miko.Benchmarks.Helpers;
 using Miko.Common;
 using Miko.Layout;
 using Miko.Rendering;
-using SkiaSharp;
 
 namespace Miko.Benchmarks.Benchmarks;
 

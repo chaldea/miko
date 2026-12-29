@@ -138,7 +138,7 @@ own `README.md` with the project layout and instructions for adding a page.
 **What it demonstrates:**
 
 - The minimal single-project setup for a Windows-only Miko app
-- Razor components rendered with SkiaSharp, plus `Miko.DevTools` and hot reload
+- Razor components drawn by Miko's built-in renderer, plus `Miko.DevTools` and hot reload
 
 ---
 
@@ -273,11 +273,10 @@ dotnet run --project examples/Localization/MikoApp.Localization.Desktop -- ar-EG
   the toolbar mirror, and the logical `BorderInlineStart*` accent bar moves to the right edge,
   with no right-to-left specific styles
 - The *Writing systems* page: Arabic and Persian joining, Hebrew, Devanagari and Bengali
-  conjuncts, Thai marks, Vietnamese diacritics, CJK and emoji sequences, shaped by HarfBuzz and
-  ordered by the Unicode bidirectional algorithm — mixed-direction lines included
+  conjuncts, Thai marks, Vietnamese diacritics, CJK and emoji sequences in mixed-direction lines
 
-The samples use the operating system's fonts. Windows and macOS cover every script on the page;
-on Linux install Noto fonts (`fonts-noto-core`, `fonts-noto-cjk`, `fonts-noto-color-emoji`).
+The result depends on the fonts available to the renderer. For contextual shaping,
+see [Complex scripts](../docs/Miko.Docs.Web/Content/guide/localization.md#complex-scripts).
 
 ---
 
@@ -290,32 +289,21 @@ For a headless render-to-image example, model it on
 [`Bootstrap/MikoApp1.Console`](Bootstrap/MikoApp1.Console/Program.cs):
 
 ```csharp
-using Miko.Core;
+using Miko.Common;
 using Miko.Core.DomElements;
+using Miko.Hosting;
 using Miko.Styling;
-using SkiaSharp;
 
-// Create DOM tree
-var root = new DivElement { /* ... */ };
-
-// Create stylesheet
-var styleSheet = new StyleSheet();
-// Add style rules...
-
-// Initialize engine and render
-using var surface = SKSurface.Create(new SKImageInfo(width, height));
-var canvas = surface.Canvas;
-canvas.Clear(SKColors.White);
-
+const int width = 1024, height = 700;
+var root = new DivElement { TextContent = "Hello, Miko!" };
 var engine = new MikoEngineBuilder().Build();
-engine.Initialize(root, new List<StyleSheet> { styleSheet }, canvas, width, height);
-engine.Render(canvas);
+using var surface = engine.Graphics.CreateSurface(width, height);
+var canvas = surface.Context;
+canvas.Clear(Color.White);
 
-// Save output
-using var image = surface.Snapshot();
-using var data = image.Encode(SKEncodedImageFormat.Png, 100);
-using var stream = File.OpenWrite(outputPath);
-data.SaveTo(stream);
+engine.Initialize(root, new List<StyleSheet>(), canvas, width, height);
+engine.Render(canvas);
+File.WriteAllBytes("output.png", surface.EncodePng());
 ```
 
 Add a reference to Miko (and `Miko.Windowing` for a windowed app):

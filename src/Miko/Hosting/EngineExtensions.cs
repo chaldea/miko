@@ -5,7 +5,7 @@ using Miko.Components;
 using Miko.Core;
 using Miko.Events;
 using Miko.Graphics;
-using Miko.Graphics.Skia;
+using Miko.Graphics.Default;
 using Miko.Highlight;
 using Miko.Layout;
 using Miko.Platform;
@@ -24,6 +24,13 @@ namespace Miko.Hosting;
 /// </summary>
 public static class EngineExtensions
 {
+    /// <summary>Register the built-in C# renderer unless the application already selected a provider.</summary>
+    public static IServiceCollection AddDefaultGraphics(this IServiceCollection services)
+    {
+        services.TryAddSingleton<IGraphicsFactory>(DefaultGraphicsFactory.Instance);
+        return services;
+    }
+
     /// <summary>
     /// 注册引擎及其依赖（布局、渲染、脏区域、事件派发、动画、调度器、变更计数器），
     /// 并带上引擎正常工作所需的默认服务（视频后端、图片加载、语法高亮）。
@@ -64,7 +71,7 @@ public static class EngineExtensions
         // - 语法高亮（应用可重新注册 ISyntaxHighlighter 覆盖，见 ISSUE-098）。
         services.AddSyntaxHighlighter();
         // - 绘制资源（文本、图像、离屏表面）。组件经它而不是渲染后端的类型绘制（ISSUE-162）。
-        services.TryAddSingleton<IGraphicsFactory>(SkiaGraphicsFactory.Instance);
+        services.AddDefaultGraphics();
 
         services.TryAddSingleton<MikoEngine>();
         services.TryAddSingleton<IAccessibilityManager>(sp => sp.GetRequiredService<MikoEngine>().Accessibility);

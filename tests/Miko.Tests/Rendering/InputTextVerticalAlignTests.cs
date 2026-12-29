@@ -102,7 +102,7 @@ public class InputTextVerticalAlignTests : IDisposable
         var runs = fallbackResolver.ResolveTextRuns("Test", "Arial", FontWeight.Normal);
         runs.Count.ShouldBeGreaterThan(0);
 
-        using var font = new SKFont(runs[0].Typeface, fontSize);
+        using var font = new Miko.Graphics.Default.RasterFont(runs[0].Typeface, fontSize);
         var metrics = font.Metrics;
         float textHeight = metrics.Descent - metrics.Ascent;
 
@@ -137,7 +137,7 @@ public class InputTextVerticalAlignTests : IDisposable
         var runs = fallbackResolver.ResolveTextRuns("X", "Arial", FontWeight.Normal);
         runs.Count.ShouldBeGreaterThan(0);
 
-        using var font = new SKFont(runs[0].Typeface, fontSize);
+        using var font = new Miko.Graphics.Default.RasterFont(runs[0].Typeface, fontSize);
         var metrics = font.Metrics;
         float textHeight = metrics.Descent - metrics.Ascent;
 

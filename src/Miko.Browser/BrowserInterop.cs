@@ -10,7 +10,7 @@ internal static partial class BrowserInterop
     private const string Module = "miko-browser";
 
     [JSImport("initialize", Module)]
-    internal static partial void Initialize(string canvasId, string title);
+    internal static partial bool Initialize(string canvasId, string title, bool preferWebGl);
 
     [JSImport("requestFrame", Module)]
     internal static partial void RequestFrame();

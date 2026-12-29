@@ -6,7 +6,8 @@ tools and templates.
 
 | Package | Description |
 | --- | --- |
-| [`Miko`](https://www.nuget.org/packages/Miko) | Core rendering engine: DOM, styling, layout, and painting. |
+| [`Miko`](https://www.nuget.org/packages/Miko) | DOM, styling, layout and the built-in C# renderer. |
+| `Miko.Graphics.Skia` | Optional SkiaSharp provider with HarfBuzz text shaping. See [Choosing a graphics provider](./engine/drawing.md#choosing-a-graphics-provider). |
 | [`Miko.Ionic`](https://www.nuget.org/packages/Miko.Ionic) | Ionic-style Razor component library (tabs, side menu, icons). |
 | [`Miko.Native`](https://www.nuget.org/packages/Miko.Native) | [18 native services](./native/index.md) with a stable asynchronous API in 1.0. Platform hosts supply implementations. |
 | [`Miko.DevTools`](https://www.nuget.org/packages/Miko.DevTools) | Runtime debugging tools: DOM and layout tree, console, and resource inspector. Development only. |
@@ -25,8 +26,8 @@ package that owns the window / surface / native input:
 
 | Package | Platform |
 | --- | --- |
-| `Miko.Windowing` | Desktop — Windows, Linux, macOS (Silk.NET). |
-| `Miko.Browser` | Browser — .NET WebAssembly, Canvas rendering and web native capabilities. |
+| `Miko.Windowing` | Desktop — Windows (Win32), Linux (X11), macOS (AppKit). |
+| `Miko.Browser` | Browser — .NET WebAssembly, WebGL 2 or Canvas 2D, and web native capabilities. |
 | `Miko.Android` | Android. |
 | `Miko.iOS` | iOS. |
 | `Miko.HarmonyOS` | HarmonyOS API 15+ — XComponent and OpenGL ES. |

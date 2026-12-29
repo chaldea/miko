@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using Miko.Common;
 using Miko.Utils;
-using SkiaSharp;
 
 namespace Miko.Fonts;
 
@@ -212,6 +211,15 @@ public class FontManager : IDisposable
     /// <summary>
     /// Check if a font family is registered
     /// </summary>
+    internal static event Action? FontsChanged;
+
+    internal RegisteredFont? RegisteredFace(string family, FontWeight weight)
+    {
+        lock (_registrationLock)
+            return _fontFamilies.TryGetValue(family, out var fonts)
+                ? fonts.MinBy(f => Math.Abs((int)f.Weight - (int)weight)) : null;
+    }
+
     public bool IsFontRegistered(string familyName)
     {
         return _fontFamilies.ContainsKey(familyName);
@@ -229,6 +237,7 @@ public class FontManager : IDisposable
         FontFallbackResolver.ClearCache();
         Text.TextShaping.ClearCache();
         Rendering.Painter.ClearFontCache();
+        FontsChanged?.Invoke();
     }
 
     /// <summary>
@@ -292,6 +301,7 @@ public class FontManager : IDisposable
         FontFallbackResolver.ClearCache();
         Text.TextShaping.ClearCache();
         Rendering.Painter.ClearFontCache();
+        FontsChanged?.Invoke();
     }
 
     private static FontFormat DetectFontFormat(byte[] data)
@@ -504,6 +514,7 @@ public class FontManager : IDisposable
             FontFallbackResolver.ClearCache();
             Text.TextShaping.ClearCache();
             Rendering.Painter.ClearFontCache();
+        FontsChanged?.Invoke();
             _disposed = true;
         }
     }

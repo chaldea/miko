@@ -1,7 +1,7 @@
 # MikoAppSidemenu
 
-An empty [Miko](https://github.com/chaldea/miko) desktop application that uses Razor components for its UI,
-rendered with SkiaSharp.
+An empty [Miko](https://github.com/chaldea/miko) desktop application that uses Razor components
+and Miko's built-in C# renderer.
 
 ## Run
 

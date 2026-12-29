@@ -8,6 +8,7 @@ using Miko.Core;
 using Miko.Core.DomElements;
 using Miko.Events;
 using Miko.Graphics;
+using Miko.Graphics.Default;
 using Miko.Hosting;
 using Miko.Layout;
 using Miko.Platform.Resources;
@@ -21,7 +22,7 @@ namespace Miko.Platform;
 /// 命中测试、焦点管理、点击/选择/下拉、滚动条与滑块拖拽、文本输入编辑、
 /// 事件分发、光标解析、路由重建与热重载标记。
 /// <para>
-/// 各平台实现层（桌面 Silk.NET、Android、iOS）只负责拥有窗口/GL/原生输入，
+/// 各平台实现层（桌面、Android、iOS）只负责拥有窗口/GL/原生输入，
 /// 并将归一化后的指针/键盘事件转发到本控制器。
 /// </para>
 /// </summary>
@@ -67,6 +68,7 @@ public sealed class MikoInteractionController
     // while the render loop reads it on the render thread. Without volatile the render
     // thread may never observe the change due to CPU caching.
     private volatile bool _needsRebuild;
+    private Action? _prepareNextImages;
 
     // 最近一次导航的事件参数（含方向与可选的页面转场效果，ISSUE-108）。
     // 先于 volatile 的 _needsRebuild 写入，渲染线程读到 _needsRebuild=true 时必然能读到它。
@@ -327,6 +329,20 @@ public sealed class MikoInteractionController
 
     /// <summary>初始化引擎并构建首帧 DOM 树。</summary>
     public void Initialize(IDrawingContext canvas, float width, float height)
+        => Initialize(canvas, width, height, paint: true);
+
+    /// <summary>
+    /// 供紧接着调用 RenderFrame 的宿主使用。按逻辑尺寸布局，按设备倍率准备首屏资源，
+    /// 由宿主在清屏和设置缩放后绘制一次。直接使用 Initialize 的调用方仍会立即绘制。
+    /// </summary>
+    public void InitializeForRenderFrame(IDrawingContext canvas, float width, float height, float deviceScale)
+    {
+        Initialize(canvas, width, height, paint: false);
+        _prepareNextImages = _engine.GetCurrentLayout() is { } root
+            ? FirstFrameImages.Prepare(root, width, height, deviceScale, canvas is DefaultDrawingContext { Canvas.Accelerated: true }) : null;
+    }
+
+    private void Initialize(IDrawingContext canvas, float width, float height, bool paint)
     {
         // Install the sync context before BuildRoot so that OnInitializedAsync
         // continuations are captured and posted back to the dispatcher (render thread).
@@ -337,7 +353,7 @@ public sealed class MikoInteractionController
         finally { SynchronizationContext.SetSynchronizationContext(prevCtx); }
         // 首次布局就用上平台的滚动条样式，免得第一帧按 Classic 排完、下一帧再整树重排。
         SyncScrollbarStyle();
-        _engine.Initialize(root, _options.StyleSheets, canvas, width, height);
+        _engine.Initialize(root, _options.StyleSheets, canvas, width, height, transition: null, paint);
     }
 
     /// <summary>
@@ -473,6 +489,12 @@ public sealed class MikoInteractionController
 
                 Update(deltaTime);
                 render(canvas);
+                // Keep speculative JPEG work out of the first paint and the input lock.
+                if (_prepareNextImages is { } prepare)
+                {
+                    _prepareNextImages = null;
+                    if (!rebuilt) _ = Task.Run(prepare);
+                }
                 RevealFocusedElementIfRequested();
                 // Layout may have moved after a rebuild or scroll. Keep the native candidate
                 // window anchored to the current input rectangle instead of (0, 0).
@@ -595,7 +617,7 @@ public sealed class MikoInteractionController
     /// <summary>
     /// 系统内存告警（iOS <c>DidReceiveMemoryWarning</c>、Android <c>OnTrimMemory</c>）时调用。
     /// GPU 上下文只能在渲染线程使用，所以这里只记下请求：下一次 <see cref="RenderFrame"/>
-    /// 开头清掉 Skia 缓存中未被引用的 GPU 资源，宿主随后可再调 <see cref="TrimGpuResources"/>
+    /// 开头清掉图形设备缓存中未被引用的 GPU 资源，宿主随后可再调 <see cref="TrimGpuResources"/>
     /// 处理不出帧的情况（例如已在后台）。可从任意线程调用。
     /// </summary>
     public void TrimMemory()

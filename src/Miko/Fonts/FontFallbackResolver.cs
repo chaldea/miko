@@ -1,14 +1,22 @@
 using System.Collections.Concurrent;
 using System.Globalization;
 using Miko.Common;
-using SkiaSharp;
 
+#if MIKO_MANAGED
 namespace Miko.Fonts;
+#else
+namespace Miko.Graphics.Skia.Fonts;
+#endif
 
 /// <summary>
 /// Resolves font fallback for text rendering, especially for mixed-script text
 /// </summary>
-public class FontFallbackResolver
+#if MIKO_MANAGED
+public
+#else
+internal
+#endif
+class FontFallbackResolver
 {
     /// <summary>
     /// 分段结果缓存键。分段是 (文本, 字体族链, 字重) 的纯函数——与

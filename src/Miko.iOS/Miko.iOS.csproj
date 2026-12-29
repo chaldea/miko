@@ -24,6 +24,8 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Include="../PlatformGraphics/GpuShader.cs" Link="Graphics/GpuShader.cs" />
+    <Compile Include="../PlatformGraphics/MetalDevice.cs" Link="Graphics/MetalDevice.cs" />
     <ProjectReference Include="..\Miko\Miko.csproj" />
     <ProjectReference Include="..\Miko.Native\Miko.Native.csproj" />
   </ItemGroup>

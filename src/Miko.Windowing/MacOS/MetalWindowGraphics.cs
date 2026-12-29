@@ -1,14 +1,12 @@
 using System.Runtime.Versioning;
 using Miko.Graphics;
 using Miko.Windowing.Common;
-using Silk.NET.Maths;
-using Silk.NET.Windowing;
 using static Miko.Windowing.MacOS.ObjC;
 
 namespace Miko.Windowing.MacOS;
 
 /// <summary>
-/// macOS 的 Metal 呈现后端：把一个 <c>CAMetalLayer</c> 挂到 GLFW 窗口（以 <see cref="GraphicsAPI.None"/>
+/// macOS 的 Metal 呈现后端：把一个 <c>CAMetalLayer</c> 挂到 AppKit 窗口（以 <see cref="GraphicsAPI.None"/>
 /// 创建，没有 GL 上下文）的内容视图上，每帧把可绘制纹理包装成绘制表面。
 /// Metal 设备、命令队列与 <see cref="GraphicsDevice"/> 都由本类持有，做法与 iOS 的 <c>MikoMetalView</c> 一致。
 ///
@@ -32,7 +30,7 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
     private static readonly IntPtr SelCommit = GetSelector("commit");
     private static readonly IntPtr SelStatus = GetSelector("status");
 
-    private readonly IWindow _window;
+    private readonly DesktopWindow _window;
     private readonly IntPtr _nsWindow;
     private readonly string _deviceName;
     private IntPtr _device;
@@ -61,11 +59,13 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
     }
 
     /// <summary>主线程：创建设备与命令队列，并把 <c>CAMetalLayer</c> 挂到窗口的内容视图上。</summary>
-    public MetalWindowGraphics(IWindow window)
+    private readonly IGraphicsFactory _graphics;
+
+    public MetalWindowGraphics(DesktopWindow window, IGraphicsFactory graphics)
     {
+        _graphics = graphics;
         _window = window;
-        _nsWindow = window.Native?.Cocoa
-            ?? throw new PlatformNotSupportedException("The window does not expose a Cocoa NSWindow.");
+        _nsWindow = window.Handle;
 
         _device = MetalInterop.CreateSystemDefaultDevice();
         if (_device == IntPtr.Zero)
@@ -94,7 +94,7 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
             MetalInterop.CGColorSpaceRelease(srgb);
         }
 
-        // 与 GLFW 为 Vulkan/MoltenVK 挂图层的做法相同：先设图层再开 wantsLayer，视图成为该图层的宿主。
+        // 先设图层再开 wantsLayer，视图成为该图层的宿主。
         IntPtr contentView = SendPtr(_nsWindow, GetSelector("contentView"));
         SendVoid(contentView, GetSelector("setLayer:"), _layer);
         SendVoid(contentView, GetSelector("setWantsLayer:"), true);
@@ -111,7 +111,11 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
 
     public override void Initialize()
     {
-        Device = GraphicsDevice.CreateMetal(_device, _queue);
+        Device = _graphics is IGraphicsDeviceFactory gpu
+            ? gpu.CreateMetal(_device, _queue)
+            : _graphics is Miko.Graphics.Default.DefaultGraphicsFactory
+                ? new MetalDevice(_device, _queue)
+                : new MetalPresenter(_graphics, _device, _queue);
         Device.ResourceCacheLimit = GraphicsDevice.DefaultResourceCacheLimit;
     }
 
@@ -233,10 +237,10 @@ internal sealed class MetalWindowGraphics : SilkWindowGraphics
         handle = IntPtr.Zero;
     }
 
-    private void OnFramebufferResize(Vector2D<int> _) => UpdateDrawableSize(_window.Size);
+    private void OnFramebufferResize(WindowPoint _) => UpdateDrawableSize(_window.Size);
 
     /// <summary>主线程：按窗口尺寸（点）与当前 backing scale 设置可绘制纹理的像素尺寸。</summary>
-    private void UpdateDrawableSize(Vector2D<int> size)
+    private void UpdateDrawableSize(WindowPoint size)
     {
         if (_layer == IntPtr.Zero) return;
 

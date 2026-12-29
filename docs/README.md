@@ -28,7 +28,15 @@ The first command serves documentation at http://localhost:5173/. The second run
 reserved demo independently using the URL printed by the WebAssembly development server.
 The demo is the Miko component playground: a Miko app (docs/Miko.Docs.Demo, Ionic, Charts and
 Components) drawn on a canvas by the Miko.Browser host (docs/Miko.Docs.Demo.Browser). It needs the
-wasm-tools workload (`WasmBuildNative=true`).
+wasm-tools workload (`WasmBuildNative=true`). The standalone playground turns off the managed
+Wasm debugger for command-line Debug builds to keep interpreter optimizations enabled.
+This setting is local to the playground. Visual Studio builds keep the SDK default.
+To enable managed debugging, use either command below.
+
+~~~sh
+dotnet run --project docs/Miko.Docs.Demo.Browser --property:WasmDebugLevel=-1
+dotnet watch --project docs/Miko.Docs.Demo.Browser run --property:WasmDebugLevel=-1
+~~~
 
 The **VNC** and **Webcam** entries connect to `tools/Miko.MockServer` over WebSocket
 and HTTP HLS. Run `dotnet run --project tools/Miko.MockServer --no-launch-profile`,
@@ -57,6 +65,7 @@ wwwroot/
   demo/
     index.html
     _content/Miko.Browser/miko-browser.js
+    _content/Miko.Browser/miko-webgl.js
     _framework/...
 ~~~
 
@@ -76,8 +85,9 @@ custom domains, root deployments, and repository subpaths use the same publish c
 
 The Ubuntu publishing job installs the SDK selected by global.json and the matching
 wasm-tools workload. Setup .NET alone does not install the Emscripten/native WASM
-toolchain. The browser head sets WasmBuildNative=true because SkiaSharp and HarfBuzzSharp
-ship native WebAssembly archives; AOT (RunAOTCompilation) is opt-in.
+toolchain. The playground uses WebGL 2 with a Canvas 2D fallback. Release publishes of the
+built-in renderer enable .NET Wasm AOT. Use `-p:RunAOTCompilation=false` for a smaller download.
+See the [browser benchmark](./Benchmark-Browser.md) for the Skia comparison and reproduction steps.
 Install the workload before publishing locally:
 
 ~~~sh

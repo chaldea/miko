@@ -43,7 +43,7 @@ public static class App
     public static MikoAppContext CreateRegionContext<[DynamicallyAccessedMembers(DemoDescriptor.ComponentActivation)] T>(
         DemoState state, PlatformInfo platform, int width, int height) where T : ComponentBase, new()
     {
-        var builder = MikoAppBuilder.CreateDefault();
+        var builder = CreateBuilder();
         builder.UseTitle($"Miko · {typeof(T).Name}");
         builder.AddResourceAssembly(typeof(App).Assembly);
         builder.UseSize(width, height);
@@ -56,9 +56,19 @@ public static class App
         return builder.Build();
     }
 
-    private static MikoAppBuilder CreateDefault(string title, int width, int height)
+    // The shell and each isolated region must use the same graphics provider.
+    private static MikoAppBuilder CreateBuilder()
     {
         var builder = MikoAppBuilder.CreateDefault();
+#if !MIKO_MANAGED
+        builder.Services.AddSkiaGraphics();
+#endif
+        return builder;
+    }
+
+    private static MikoAppBuilder CreateDefault(string title, int width, int height)
+    {
+        var builder = CreateBuilder();
         builder.UseTitle(title);
         builder.UseSize(width, height);
         builder.UseFonts(fonts => fonts.AddResource("Inter", typeof(App).Assembly, "Miko.Docs.Demo.Assets.Inter-Latin.ttf"));

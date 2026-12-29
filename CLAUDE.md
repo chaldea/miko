@@ -4,11 +4,11 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-Miko is a native, cross-platform UI rendering engine for .NET that uses Razor as its layout DSL. It draws every pixel with SkiaSharp — no embedded browser, no WebView, no HTML/CSS runtime — running a browser-like pipeline of style cascade, layout, and incremental painting directly onto a GPU-accelerated canvas (or a Canvas 2D surface in the WebAssembly host).
+Miko is a cross-platform .NET UI engine. It compiles Razor components into element-building code, computes styles and layout, then paints changed regions with the built-in C# renderer. Native hosts provide GPU acceleration. The browser host uses WebGL 2 with a Canvas 2D fallback.
 
 **Key characteristics:**
 - Target framework: .NET 11.0
-- Rendering backend: SkiaSharp
+- Built-in C# renderer with an optional `Miko.Graphics.Skia` provider
 - UI DSL: Razor components (compiled by custom source generator)
 - Testing framework: xUnit with Shouldly assertions
 - Language features: C# with nullable reference types enabled
@@ -107,7 +107,7 @@ Style System (StyleSheet + Selectors + Cascade)
     ↓
 Layout Engine (Box Model + Layout Algorithms)
     ↓
-Render Engine (Dirty regions + SkiaSharp painting)
+Render Engine (Dirty regions + IDrawingContext)
     ↓
 Platform Hosts (Desktop/Browser/Android/iOS)
 ```
@@ -129,10 +129,10 @@ The repository uses a single solution file:
    - Contains: DOM, styling, layout, rendering, fonts, events, routing, components
 
 2. **Miko.Windowing** (`src/Miko.Windowing/`)
-   - Desktop implementation using Silk.NET (Windows/Linux/macOS)
+   - Desktop windows use Win32, X11 and AppKit
    - Provides window management, GPU presentation, and input handling
    - `SilkWindowGraphics` picks the presentation backend: OpenGL on Windows/Linux, Metal
-     (`CAMetalLayer` via Objective-C interop) on macOS — the same Skia Metal path as iOS
+     (`CAMetalLayer` via Objective-C interop) on macOS — both Apple hosts use Metal
      (ISSUE-147). `MIKO_GRAPHICS_BACKEND=opengl` forces OpenGL on macOS for comparison
    - `SilkWindowThreadRunner`: native events on the main thread, rendering on a dedicated thread. The
      first `Run()` loop is also the process-wide `SilkEventLoop`. Windows opened later (DevTools)
@@ -141,16 +141,13 @@ The repository uses a single solution file:
      background thread hangs on macOS (ISSUE-148)
 
 3. **Miko.Browser** (`src/Miko.Browser/`)
-   - Browser WebAssembly host using `Microsoft.NET.Sdk.WebAssembly` application heads and a CPU Skia
-     surface presented as RGBA pixels to Canvas 2D (no HTML UI or WebGL requirement)
+   - Browser WebAssembly host using `Microsoft.NET.Sdk.WebAssembly` application heads,
+     WebGL 2 and software rendering to Canvas 2D when WebGL 2 is unavailable
    - `wwwroot/miko-browser.js` owns the development bootstrap and forwards pointer, keyboard, IME,
      resize and lifecycle events; `RunBrowser()` renders on demand at `devicePixelRatio`
    - `UseBrowserNative()` implements only web-backed `Miko.Native` capabilities; the rest keep `Null*`
    - Browser heads need `WasmBuildNative=true`, the `wasm-tools` workload and a
      `runtimeconfig.template.json` with `mainAssembly` so the DevServer picks the app manifest
-   - The .NET 11 Emscripten 6.0.2 ABI requires the matched SkiaSharp / HarfBuzzSharp
-     `4.158.0` / `15.0.0` package train; older 4.155 WASM
-     archives fail with `saveSetjmp` / `testSetjmp` link errors
 
 4. **Miko.Android** (`src/Miko.Android/`)
    - Android implementation with GLSurfaceView and touch input
@@ -211,7 +208,7 @@ The repository uses a single solution file:
 
 **Rendering** (`src/Miko/Rendering/`)
 - `RenderEngine.cs`: Manages rendering with dirty region optimization
-- `Painter.cs`: SkiaSharp drawing primitives (internal)
+- `Painter.cs`: Drawing primitives shared by the built-in and optional providers
 - `DirtyRegionManager.cs`: Tracks and merges dirty regions for incremental rendering
 
 **Graphics** (`src/Miko/Graphics/`, ISSUE-162) — the only drawing API outside the core
@@ -220,7 +217,7 @@ The repository uses a single solution file:
   drawn with the paint overloads of `IDrawingContext` (`DrawPath`, `DrawRect`, …, `Transform`, `ClipBounds`)
 - `TextBlock.cs`, `Image.cs`, `RenderSurface.cs`: opaque resources; `GraphicsDevice.cs`: GPU context from native handles
 - `WindowRenderTarget.cs`: GL window framebuffer surface, reused per (size, FBO) (ISSUE-143)
-- `Skia/`: the internal Skia implementation (`SkiaDrawingContext`, `SkiaGraphicsFactory`, `SkiaImage`)
+- `Default/` contains the built-in renderer. The optional provider lives in `src/Miko.Graphics.Skia/`.
 
 **Fonts** (`src/Miko/Fonts/`)
 - `FontManager.cs`: Singleton font registry with TTF/OTF/WOFF/WOFF2 support
@@ -282,11 +279,11 @@ The repository uses a single solution file:
 **Text** (`src/Miko/Text/`, ISSUE-157)
 - `Bidi/`: UAX #9 (`BidiParagraph`, `UnicodeBidi` facade) over tables generated by `tools/Miko.UnicodeGen`
 - `TextComplexity.cs`: simple (nominal glyphs, legacy path) vs needs-shaping
-- `HarfBuzzShaper.cs`, `TextShaping.cs`, `ShapedText.cs`: per-line fallback → bidi → itemize → shape → visual order
+- `TextShaping.cs`, `ShapedText.cs`: per-line fallback → bidi → itemize → shape → visual order
 
 **Utils** (`src/Miko/Utils/`)
 - `TreeTraversal.cs`: DOM tree traversal utilities
-- `TextMeasurer.cs`: Text measurement with SkiaSharp
+- `TextMeasurer.cs`: Text measurement and caching
 - `GeometryUtils.cs`: Geometric calculations
 
 ### Platform Abstraction Model
@@ -336,34 +333,22 @@ Platform hosts provide:
 5. Painting           →  RenderEngine draws to an IDrawingContext (dirty region optimized)
 ```
 
-### Drawing abstraction — SkiaSharp is sealed in the core (ISSUE-162)
+### Drawing API and graphics providers (ISSUE-162)
 
-No SkiaSharp / HarfBuzzSharp / Svg.Skia type may appear in the core's public surface, and no other
-assembly may use one. Code outside `src/Miko` draws through `Miko.Graphics` (user docs: `docs/Miko.Docs.Web/Content/engine/drawing.md`).
+`Miko` includes the default C# renderer and has no dependency on SkiaSharp, HarfBuzzSharp
+or Svg.Skia. Register the optional `Miko.Graphics.Skia` provider with
+`builder.Services.AddSkiaGraphics()`. See [Custom Drawing](docs/Miko.Docs.Web/Content/engine/drawing.md).
 
-- **Enforced, not by convention.** `Miko.csproj` references the backend packages with
-  `PrivateAssets="compile;…"`: consumers get the runtime and native assets but cannot compile against
-  them, so a leak in another project is a build error. `BackendSealTests` reflects over the core's
-  exported types and fails on any public/protected member that exposes a backend type.
-- **Entry points take `IDrawingContext`.** `MikoEngine.Initialize/Render/Update/Tick`,
-  `MikoInteractionController.Initialize/Rebuild/RenderFrame`, `RenderEngine.SetCanvas/OverlayCallback`,
-  `CanvasElement.Paint`. The engine only renders into contexts it created (`SkiaDrawingContext.Require`);
-  the `Painter` lives with the context and is reused across frames.
-- **Hosts pass native handles.** `GraphicsDevice.CreateOpenGl(getProc)` / `CreateMetal(device, queue)`;
-  frame surfaces come from `CreateWindowRenderTarget().Acquire(...)` or `CreateMetalSurface(texture, …)`.
-  The engine gets the device through `MikoEngine.GraphicsDevice` (was `GraphicsContext: GRContext`).
-  Android no longer derives from SkiaSharp.Views' `SKGLSurfaceView`: `MikoSurfaceView : GLSurfaceView`
-  with `MikoGLRenderer` (same EGL config and frame steps; recreates the device after EGL context loss).
-- **Resources are opaque.** `Image` (bitmap / SVG vector / GPU texture), `TextBlock` (laid out by the
-  engine's text pipeline, so fallback fonts work), `RenderSurface` (`EncodePng`, `GetPixel`).
-  `ImageElement.Image`, `IImageLoader.LoadAsync → Task<Image?>`,
-  `IVideoFrameSource.AcquireCurrentFrame(GraphicsDevice) → Image?`, `DanmakuItem.Color : Color?`.
-- **White-box tests and benchmarks** (internals access) reference SkiaSharp themselves and drive the engine
-  with an `SKCanvas` through `tests/Shared/SkiaCanvasExtensions.cs` (wraps via `SkiaDrawingContext.For`).
-  Components / Razor / McpServer tests use the public API. A probe that measures Skia itself
-  (`ResizeMemoryProbe`) references the package explicitly.
-- A new drawing need is met by extending `IDrawingContext` / `IGraphicsFactory` / `GraphicsDevice`, never
-  by exposing a backend type or adding `InternalsVisibleTo` for a host or component library.
+- **Drawing** goes through `IDrawingContext`, including engine entry points, overlays
+  and `CanvasElement.Paint`. Keep backend types out of the core public API.
+  `BackendSealTests` checks the exported types.
+- **Hosts** manage native graphics handles and supply a `GraphicsDevice`. Android uses
+  `MikoSurfaceView` and `MikoGLRenderer` and recreates the device after EGL context loss.
+- **Resources** belong to the active provider. Use `MikoEngine.Graphics` or
+  `IDrawingContext.Graphics` to create `Image`, `TextBlock` and `RenderSurface` objects.
+- **Tests and benchmarks** may reference the optional provider explicitly for comparisons.
+- Extend `IDrawingContext`, `IGraphicsFactory` or `GraphicsDevice` for new drawing
+  capabilities. Keep hosts and component libraries on the public drawing API.
 
 ### Style Cascade
 
@@ -654,11 +639,11 @@ Built-in fallback chain: Arial → Segoe UI → Microsoft YaHei → SimSun → M
   anything outside the BMP — goes through `TextShaping.Shape` (cached like the other text caches,
   cleared with them by `FontManager`). Inside shaped text, simple LTR items still use nominal
   advances, so a Latin word measures the same alone and inside an Arabic sentence.
-- **HarfBuzz faces** are built from `SKTypeface.TryGetTableData` per table (never the whole font
+- **The optional Skia provider** builds HarfBuzz faces from `SKTypeface.TryGetTableData` per table (never the whole font
   file, Apple Color Emoji is ~180 MB). A `Blob` returned from the table delegate is owned by
   HarfBuzz: do not dispose it. Shapers are disposed under their own lock on cache clear.
 - **Bidi data** is generated (`dotnet run --project tools/Miko.UnicodeGen`) and pinned to Unicode
-  15.1, the version HarfBuzzSharp 8.3 uses for scripts and mirroring — bump both together. The repo
+  15.1. The repo
   carries subsets of the conformance files; `MIKO_UCD_DIR=<dir with BidiTest.txt and
   BidiCharacterTest.txt>` runs all ~860k cases.
 - **Inline layout**: levels are resolved per paragraph (forced breaks and block-in-inline end one),
@@ -684,8 +669,8 @@ Built-in fallback chain: Arial → Segoe UI → Microsoft YaHei → SimSun → M
   is expanded by `src/Miko.Charts.Generators` (the motion-property half of LiveChartsGenerators only).
 - **`MikoView/` replaces SkiaSharpView** and draws only through `Miko.Graphics`: `MikoDrawingContext` wraps an
   `IDrawingContext`, `MikoPaint` wraps a `GraphicsPaint`, `LabelGeometry` lays text out with
-  `IGraphicsFactory.CreateText` (one `TextBlock` per line). No SkiaSharp reference (the seal makes it a build
-  error). A drawing need the charts have goes into `Miko.Graphics`, never a backend type.
+  `IGraphicsFactory.CreateText` (one `TextBlock` per line). Keep chart drawing code independent
+  of graphics providers by extending `Miko.Graphics` for new operations.
 - **Labels are measured before there is a drawing context**, so the text factory is process-wide
   (`LiveChartsMiko.UseGraphics`, set by the components from `MikoEngine.Graphics`). LiveCharts settings
   (provider, theme, text settings) are process-wide statics too: chart tests run in one non-parallel collection.
@@ -731,10 +716,8 @@ built by CI nor published as a package. Build it explicitly
 Shared plumbing in `src/Miko/Platform/Video/`:
 - `VideoFrameBuffer` — one frame as either GPU texture handles (zero-copy) or CPU planes (fallback)
 - `VideoFrameSourceBase` — the wrap logic both paths share; backends only fill `VideoFrameBuffer`
-- `Nv12FrameComposer` — NV12→RGB via an `SKRuntimeEffect` (SkSL) shader, over `Image` planes
-  (`ImagePixelFormat.R8` / `Rg88`). **Required** because
-  SkiaSharp 3.119.1 exports no `SKYUVAInfo` / multi-plane `SKImage.FromTextures`, so Skia cannot
-  convert YUV itself; Y is wrapped as `R8Unorm`, UV as `Rg88`, and the shader does the matrix.
+- `Nv12FrameComposer` converts NV12 to RGB through the device's `INv12Composer` implementation
+  or a software conversion of readable Y and UV bitmaps.
 - `VideoSourceDescriptor.ResolveForBackend()` — normalizes relative paths against
   `AppContext.BaseDirectory`. System decoders resolve them against the process CWD, which differs
   when launched from an IDE; skipping this makes `<video>` fail where a sibling `<img>` loads.
@@ -1052,8 +1035,7 @@ animationManager.PlayAnimation(element, animation);
 ## Important Notes
 
 - This is a .NET 11.0 project (requires appropriate SDK)
-- Graphics resources (`RenderSurface`, decoded `Image`s, `GraphicsDevice`) should be disposed (use `using`);
-  inside the core, SkiaSharp objects are native and must be disposed too
+- Use `using` for owned graphics resources (`RenderSurface`, decoded `Image`s and `GraphicsDevice`).
 - The project uses nullable reference types — respect null annotations
 - Layout calculations use floats — be aware of floating-point precision
 - Style cascade: null means "not set", not a default value

@@ -159,6 +159,10 @@ public class LayoutBox
     // 这里按「测量代号」缓存结果：代号由 LayoutDispatcher 在每次顶层布局开始时递增，
     // 因此缓存天然限定在单次布局内，跨帧不会漏掉 DOM 变化。
     internal long IntrinsicMeasureStamp = -1;
+    // Intrinsic sizing can encounter a cyclic flex/inline dependency while a
+    // subtree is being measured. Guard the re-entrant request so it reuses the
+    // box's current geometry instead of recursively laying out the same tree.
+    internal bool IntrinsicMeasuring;
     internal float IntrinsicContentWidth;
     internal float IntrinsicContentHeight;
 

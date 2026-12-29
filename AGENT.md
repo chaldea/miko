@@ -4,7 +4,7 @@
 
 ## 项目定位
 
-Miko 是使用 Razor 作为 UI DSL、使用 SkiaSharp 直接绘制的原生跨平台 .NET UI 引擎。它没有浏览器、WebView 或 HTML/CSS 运行时，核心管线为：
+Miko 是以 Razor 编写界面的跨平台 .NET UI 引擎。默认的 C# 渲染器内置于核心库，`Miko.Graphics.Skia` 提供可选的 Skia 后端。
 
 ~~~text
 Razor / C# 组件
@@ -12,8 +12,8 @@ Razor / C# 组件
   -> Element DOM 树
   -> StyleResolver 样式级联
   -> LayoutEngine 布局树
-  -> RenderEngine / Painter Skia 绘制
-  -> Desktop / Simulator / Android / iOS 宿主
+  -> RenderEngine / Painter 通过 IDrawingContext 绘制
+  -> Desktop / Simulator / Android / iOS / HarmonyOS / Browser 宿主
 ~~~
 
 基本技术约束：
@@ -21,7 +21,7 @@ Razor / C# 组件
 - 核心库目标框架为 `net11.0`，启用 nullable reference types；`Miko.Razor.Compiler` 为 `net11.0` 工具/分析器，`Miko.SourceGenerators` 为 `netstandard2.0` Roslyn 源生成器。
 - UI 线程负责 DOM、样式、布局和绘制。后台任务只能通过 `MikoDispatcher`、`PostInvalidate` 等入口把工作投递回引擎。
 - `Style` 的 `null` 表示“未设置”，不能当作 CSS 默认值；`ComputedStyle` 才是布局和渲染使用的最终样式。
-- Skia 对象（`SKSurface`、`SKImage`、`SKBitmap`、`GRBackendRenderTarget` 等）有明确所有权，尤其是每帧创建的 GPU 对象必须在本帧释放。
+- 绘制资源（`RenderSurface`、`Image`、`GraphicsDevice` 等）有明确所有权，尤其是每帧创建的 GPU 对象必须在本帧释放。
 
 ## 目录与职责
 
@@ -77,7 +77,7 @@ dotnet run --project examples/Ionic/IonicDemo
 
 1. 先读目标模块、相邻测试和相关 `issues/ISSUE-*.md`，确认问题属于 DOM、级联、布局、绘制、宿主还是组件层。
 2. 先写能复现行为的测试，再修改实现。渲染问题优先断言 `LayoutBox`、`ComputedStyle`、事件状态或资源生命周期；需要视觉验证时补充 example/截图。
-3. 保持所有权边界：布局算法不直接创建 Skia 资源，平台宿主不复制核心布局规则，组件库通过公共样式/API 工作。
+3. 保持所有权边界：布局算法不直接创建后端绘制资源，平台宿主不复制核心布局规则，组件库通过公共样式/API 工作。
 4. 任何使元素、样式、视口、滚动或动画状态变化的操作，都要确认脏标记、布局版本和重绘请求是否正确更新。
 5. 完成后运行目标测试、相关全量测试和 `dotnet build miko.slnx`；若无法运行某个平台测试，在提交说明中写明原因。
 
@@ -117,7 +117,7 @@ dotnet run --project examples/Ionic/IonicDemo
 - 动画条目以逻辑元素身份迁移到 `SupersededBy` 新实例；迁移发生在过渡检测前，随后回收脱离 DOM 或已撤下声明的动画。组件回调触发 `StateHasChanged` 不应重置正在运行的动画。
 - 图片通过 DI 管理的 `ResourceManager` 加载，支持 `file://`、`res://`、HTTP(S) 和 data URI。多平台嵌入资源先用 `AddResourceAssembly` 注册；相对文件路径基于 `AppContext.BaseDirectory` 解析。`res://` 路径与 `file://` 同构：**不含程序集名**、用 `/` 分隔（`res://Assets/logo.svg`），到 .NET 清单资源名的换算封在 `EmbeddedResources` 内，改程序集名/挪项目都不必改资源路径；旧的点分写法（含程序集名）仍是精确匹配，故新旧可共存。视频由平台在 DI 中注册 `IVideoBackend`，经构造器注入；核心层只有空实现 `NullVideoBackend`（不建会话，`<video>` 仅显示背景/poster），不能依赖 FFmpeg 或原生控件。
 - 视频后端一律用**系统解码器**，不得随包分发第三方原生库：桌面 `UseSystemVideo()`（Windows→Media Foundation、Linux→GStreamer、macOS→AVFoundation）、Android `UseAndroidVideo()`（MediaExtractor+MediaCodec）、iOS `UseIosVideo()`（AVPlayer）。`Miko.Video.FFmpeg` 是可选扩展（`UseFFmpegVideo()`），带 >80MB 原生库，只在系统解码器不覆盖时使用，绝不作为平台默认；它**不在 `miko.slnx` 内**（仅供实验/测试），因此 CI 不构建、也不发包，需要时单独 `dotnet build src/Miko.Video.FFmpeg/Miko.Video.FFmpeg.csproj`。
-- 各后端只负责填充 `VideoFrameBuffer`（GPU 纹理句柄＝零拷贝，或 CPU 平面＝回退），包装逻辑统一在 `VideoFrameSourceBase`。NV12→RGB 必须走 `Nv12FrameComposer` 的 SkSL shader：SkiaSharp 3.119.1 未导出 `SKYUVAInfo` / 多平面 `FromTextures`，Skia 自身无法转 YUV。本地相对路径务必经 `VideoSourceDescriptor.ResolveForBackend()` 归一化（系统解码器按进程 CWD 解析，与 Miko 的 BaseDirectory 约定不同）。硬解器会把 Y 平面行数向上对齐（如 180→192），UV 起始偏移须由缓冲总长反推，否则画面顶部出现绿边。
+- 各后端只负责填充 `VideoFrameBuffer`（GPU 纹理句柄＝零拷贝，或 CPU 平面＝回退），包装逻辑统一在 `VideoFrameSourceBase`。NV12→RGB 由 `Nv12FrameComposer` 处理，优先使用设备的 `INv12Composer`，可读的位图平面可走软件转换。本地相对路径务必经 `VideoSourceDescriptor.ResolveForBackend()` 归一化（系统解码器按进程 CWD 解析，与 Miko 的 BaseDirectory 约定不同）。硬解器会把 Y 平面行数向上对齐（如 180→192），UV 起始偏移须由缓冲总长反推，否则画面顶部出现绿边。
 
 ### 原生能力（Miko.Native）
 
@@ -179,7 +179,7 @@ dotnet run --project examples/Ionic/IonicDemo
 | Razor/组件/路由基础 | `ISSUE-007`, `016`, `032`, `049`, `060`, `065`, `066`, `069`, `072`, `100`, `115` | 编译期路由、fragment 顺序、生命周期、DI、绑定和事件更新不能回退到运行时猜测 |
 | 样式与 CSS 语义 | `ISSUE-010`, `017`, `023`, `033`, `038`, `039`, `080`, `082`, `088`, `090`, `103`, `107`, `113` | layer/cascade、变量/calc、生成器、规则索引和零分配热路径必须保持等价 |
 | 布局与文本 | `ISSUE-024`, `027`, `034`, `037`, `040-042`, `070`, `075-079`, `081`, `085-086`, `093-094`, `097-099`, `102`, `105-106`, `109-110`, `116`, `122`, `124-126` | 先修复约束和布局树，再处理绘制；必须添加针对实际 display 默认值的回归测试 |
-| 渲染/动画/性能 | `ISSUE-014`, `028-029`, `035-036`, `043-044`, `073`, `085`, `096`, `108`, `111`, `113`, `117`, `127` | 脏区、跳帧、Skia 释放、DPI 采样、动画迁移和次级引擎空闲判据是性能与正确性的共同契约 |
+| 渲染/动画/性能 | `ISSUE-014`, `028-029`, `035-036`, `043-044`, `073`, `085`, `096`, `108`, `111`, `113`, `117`, `127` | 脏区、跳帧、绘制资源释放、DPI 采样、动画迁移和次级引擎空闲判据是性能与正确性的共同契约 |
 | 平台/资源/媒体 | `ISSUE-001`, `050-059`, `062-063`, `067-068`, `071`, `074`, `083` | 平台能力注入核心，资源 URI 和程序集显式注册，视频/图片生命周期不可阻塞 UI |
 | 导航/滚动/overlay | `ISSUE-003-006`, `054`, `092`, `104`, `112`, `118`, `120` | 区分同树重建、Forward、Back、Root；safe area 和 overlay 不能互相破坏 |
 | Ionic/Bootstrap 组件 | `ISSUE-011`, `015`, `030`, `052`, `064`, `068` 及 `issues/ion-*.md` | 组件结构、mode、host 样式和交互状态要与现有测试及样式工厂一致 |

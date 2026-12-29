@@ -1,7 +1,7 @@
 # Miko.iOS
 
-iOS host for [Miko](https://github.com/chaldea/miko), the native .NET UI engine that renders
-Razor components with SkiaSharp. It provides the Metal view, touch and keyboard input (including
+iOS host for [Miko](https://github.com/chaldea/miko), a native .NET UI engine for
+Razor components. It provides the Metal view, touch and keyboard input (including
 composing input methods), the app lifecycle, and the iOS implementations of `Miko.Native` and
 video playback (AVPlayer). iOS 15 and later.
 

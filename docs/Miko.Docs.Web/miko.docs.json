@@ -1,6 +1,6 @@
 {
   "title": "Miko",
-  "description": "A native, cross-platform UI rendering engine for .NET that uses Razor as its layout DSL and draws every pixel with SkiaSharp — no browser, no WebView.",
+  "description": "Miko is a cross-platform .NET UI engine with Razor components and a built-in C# renderer.",
   "lang": "en-US",
   "locales": ["zh-CN"],
   "translation": { "enabled": false, "maxParallelPages": 24, "endpoint": "https://api.deepseek.com", "model": "deepseek-flash" },
@@ -557,7 +557,7 @@
   "home": {
     "name": "Miko",
     "text": "Native UI for .NET, authored in Razor",
-    "tagline": "A cross-platform rendering engine that draws every pixel with SkiaSharp — no browser, no WebView, no HTML/CSS runtime.",
+    "tagline": "Build desktop, mobile and web apps with Razor components and a built-in C# renderer.",
     "actions": [
       {
         "theme": "brand",
@@ -581,22 +581,22 @@
       {
         "icon": "⚛️",
         "title": "Razor as the UI DSL",
-        "details": "Author your UI as .razor components — the same syntax you know from Blazor. A source generator compiles them ahead of time into native draw calls. No XAML to learn."
+        "details": "Author your UI as .razor components — the same syntax you know from Blazor. The compiler generates code that builds the element tree. No XAML to learn."
       },
       {
         "icon": "⚡",
-        "title": "Native SkiaSharp rendering",
-        "details": "Pixels are drawn directly onto a GPU-backed Skia surface through a browser-like pipeline of style cascade, layout, and incremental painting."
+        "title": "Built-in C# rendering",
+        "details": "Miko computes styles and layout, then paints the regions that changed. Platform hosts accelerate drawing with Metal, OpenGL, OpenGL ES or WebGL 2."
       },
       {
         "icon": "🪶",
-        "title": "Tiny & dependency-free",
-        "details": "Ships as a few .NET assemblies plus SkiaSharp. No bundled Chromium, no Node, no WebView. Binaries are a fraction of an Electron app's."
+        "title": "Lightweight deployment",
+        "details": "The default renderer ships with Miko. Native apps use the system window and graphics APIs without bundling a browser or WebView."
       },
       {
         "icon": "🖥️",
         "title": "Cross-platform",
-        "details": "One codebase runs on Windows, macOS, Linux, Android, and iOS — everywhere SkiaSharp does."
+        "details": "Share components across Windows, macOS, Linux, Android, iOS, HarmonyOS and the browser."
       },
       {
         "icon": "🚀",

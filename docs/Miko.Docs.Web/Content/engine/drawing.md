@@ -1,19 +1,41 @@
 # Custom Drawing
 
-Miko draws with SkiaSharp internally, but the rendering backend never appears in Miko's
-public API. Components, platform hosts and apps draw through the abstractions in
-`Miko.Graphics`. The backend is sealed inside the `Miko` package: its types cannot even be
-named outside it, so it can be replaced later without breaking the code built on top.
+Components and apps draw through `Miko.Graphics`. The built-in C# renderer ships with
+`Miko`. The same drawing code works with software surfaces, GPU-backed windows and
+the browser canvas.
 
 | Type | What it is |
 | --- | --- |
 | `IDrawingContext` | A drawing target: state (save / restore, transforms, clips) and primitives (rectangles, circles, arcs, lines, text, images, paths). |
 | `GraphicsPath`, `GraphicsPaint` | A vector outline, and how to fill or stroke it: gradients, dashes, shadows. See [Paths and paints](#paths-and-paints). |
 | `IGraphicsFactory` | Creates resources: laid-out text (`TextBlock`), decoded images (`Image`), offscreen surfaces (`RenderSurface`). Registered in the container; also `MikoEngine.Graphics` and `IDrawingContext.Graphics`. |
-| `TextBlock` | One line of text laid out with the engine's own pipeline (font fallback, bidi, shaping), so mixed scripts render correctly. |
+| `TextBlock` | One line of text laid out by the active provider, including font fallback and bidirectional ordering. |
 | `Image` | A bitmap, an SVG (drawn as vectors at any size) or a GPU texture such as a video frame. |
 | `RenderSurface` | A block of pixels to draw into: offscreen, GPU or a window framebuffer. `Context`, `EncodePng()`, `GetPixel()`. |
 | `GraphicsDevice` | A GPU context, created by platform hosts from native handles. `GraphicsDevice.Software` renders on the CPU. |
+
+## Choosing a graphics provider
+
+`MikoAppBuilder.CreateDefault()` and `MikoEngineBuilder` both use `AddMikoEngine()`.
+It registers the built-in renderer through `AddDefaultGraphics()` if no
+`IGraphicsFactory` has been registered. The default needs no additional graphics package.
+
+To use Skia, reference the `Miko.Graphics.Skia` package in the project that configures
+your app. Register the provider before building the app context.
+
+```csharp
+using Miko.Hosting;
+
+var builder = MikoAppBuilder.CreateDefault();
+builder.Services.AddSkiaGraphics();
+// Configure your root component or routes here.
+var app = builder.Build();
+```
+
+The optional provider brings SkiaSharp, HarfBuzzSharp and SVG support through Svg.Skia.
+Include the native assets for your target platform when using this provider.
+For a custom renderer, register your implementation of `IGraphicsFactory`.
+Create images, text and surfaces through the factory associated with the drawing context.
 
 ## Painting a `<canvas>`
 

@@ -42,7 +42,7 @@ public sealed class HarmonyHost : IDisposable
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         if (_device != null) throw new InvalidOperationException("The surface is already attached.");
-        _device = GraphicsDevice.CreateOpenGl(getProcAddress);
+        _device = GlPresentation.Create(_app.Engine.Graphics, getProcAddress);
         _device.ResourceCacheLimit = GraphicsDevice.DefaultResourceCacheLimit;
         _target = _device.CreateWindowRenderTarget();
         _app.Engine.GraphicsDevice = _device;

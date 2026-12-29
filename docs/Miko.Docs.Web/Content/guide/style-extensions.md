@@ -21,7 +21,7 @@ Use `backdrop-filter` on a transparent or translucent panel. Miko samples the co
 | `tinted` | 9px | 140% | #5a78e65c | 1 |
 | `liquid` | 1.5px | 115% | #ffffff22 | 1.18 |
 
-`glass(blur, saturation, tint)` accepts three arguments in order. Blur is a nonnegative radius in logical pixels. Saturation accepts a nonnegative factor or percentage (`1` and `100%` preserve saturation). Tint is a CSS color, including its alpha. Custom CSS materials use a lens zoom of 1. The liquid preset magnifies the backdrop with a smooth transition at the edges. All presets use Miko’s shared Skia renderer.
+`glass(blur, saturation, tint)` accepts three arguments in order. Blur is a nonnegative radius in logical pixels. Saturation accepts a nonnegative factor or percentage (`1` and `100%` preserve saturation). Tint is a CSS color, including its alpha. Custom CSS materials use a lens zoom of 1. The liquid preset magnifies the backdrop with a smooth transition at the edges. All presets use the active graphics provider.
 
 In C#, assign an ordered list to `Style.BackdropFilter`. The material types live in `Miko.Common`.
 

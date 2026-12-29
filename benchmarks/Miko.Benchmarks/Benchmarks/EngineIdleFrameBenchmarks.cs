@@ -5,7 +5,6 @@ using Miko.Core.DomElements;
 using Miko.Hosting;
 using Miko.Styling;
 using Miko.Styling.Selectors;
-using SkiaSharp;
 
 namespace Miko.Benchmarks.Benchmarks;
 

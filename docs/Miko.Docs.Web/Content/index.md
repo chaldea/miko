@@ -5,13 +5,12 @@ title: Miko
 
 ## Why Miko?
 
-**vs. Electron / WebView UIs** — no embedded browser to ship, update, or sandbox;
-dramatically smaller binaries and lower memory; everything runs in one managed .NET
-process. Desktop Release publishing defaults to Native AOT in both templates.
+Miko compiles Razor components into an element tree and draws the UI with its built-in C#
+renderer. Desktop apps use native windows and both desktop templates publish with Native AOT
+by default in Release.
 
-**vs. .NET MAUI** — Razor instead of XAML, one Skia renderer on every platform (the UI
-looks identical across targets), and you can bring much of an existing Blazor component
-codebase.
+The same components can run in a browser through WebAssembly. Learn how
+[graphics providers](./engine/drawing.md) and [platform hosts](./packages.md) work together.
 
 See [Known Limitations](./guide/known-limitations.md) for the current feature boundaries.
 

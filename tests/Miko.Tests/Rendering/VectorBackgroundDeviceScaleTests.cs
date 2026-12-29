@@ -66,7 +66,7 @@ public class VectorBackgroundDeviceScaleTests
         using var bitmap = new SKBitmap(64, 64);
         using var canvas = new SKCanvas(bitmap);
 
-        new Painter(canvas).DeviceScale.ShouldBe(1f);
+        new Miko.Graphics.Skia.Rendering.Painter(canvas).DeviceScale.ShouldBe(1f);
     }
 
     [Fact]
@@ -77,7 +77,7 @@ public class VectorBackgroundDeviceScaleTests
         canvas.Translate(17, 9); // 平移不是缩放，不得计入。
         canvas.Scale(3f);
 
-        new Painter(canvas).DeviceScale.ShouldBe(3f);
+        new Miko.Graphics.Skia.Rendering.Painter(canvas).DeviceScale.ShouldBe(3f);
     }
 
     [Fact]
@@ -90,7 +90,7 @@ public class VectorBackgroundDeviceScaleTests
         canvas.Scale(3f);
         canvas.RotateDegrees(90f);
 
-        new Painter(canvas).DeviceScale.ShouldBe(3f, 0.001f);
+        new Miko.Graphics.Skia.Rendering.Painter(canvas).DeviceScale.ShouldBe(3f, 0.001f);
     }
 
     [Theory]
@@ -154,7 +154,7 @@ public class VectorBackgroundDeviceScaleTests
     {
         using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(CircleSvg));
         var bg = BackgroundImage.FromSvgStream(stream);
-        var rendered = bg.RenderAtSize(size, size)!;
+        using var rendered = bg.RenderAtSize(size, size)!.ToSkiaBitmap();
 
         var bitmap = new SKBitmap(size, size);
         using (var canvas = new SKCanvas(bitmap))

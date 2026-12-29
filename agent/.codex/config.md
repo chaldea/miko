@@ -1,6 +1,6 @@
 # Codex configuration — Miko project
 
-This project renders UI with **Miko**: Razor components compiled and drawn with SkiaSharp. There is no browser and no HTML/CSS runtime. Before writing or editing UI, read the Miko reference so you use the correct elements, typed styles, and components.
+This project renders UI with **Miko**: Razor components compiled into element trees and drawn by the built-in C# renderer. Before writing or editing UI, read the Miko reference so you use the correct elements, typed styles, and components.
 
 ## Reference (read before coding)
 
@@ -9,7 +9,7 @@ The Miko documentation for this app's Miko version is under `.miko/` at the proj
 ## Rules
 
 <!-- miko:include ../.miko/rules.md -->
-Miko renders Razor components natively with SkiaSharp. It looks like web development but it is **not** a browser: there is no HTML/CSS runtime, styles are C# objects, and only Miko's own elements, attributes and components exist. Check the reference before you write UI — do not assume web or Blazor behavior.
+Miko draws Razor components with its built-in C# renderer by default. Miko defines its own elements, attributes and components, and uses C# objects for styles. Check the reference before you write UI — do not assume web or Blazor behavior.
 
 1. **Pages.** A `.razor` file under `Pages/` with `@page "/route"` is a route; routes are
    discovered at build time. Layouts inherit `LayoutComponentBase` and render `@Body`.

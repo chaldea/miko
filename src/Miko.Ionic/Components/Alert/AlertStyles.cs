@@ -316,7 +316,9 @@ internal static class AlertStyles
         {
             css[$".ion-alert.{mode} .alert-button-group .alert-button"] = new()
             {
+                // Start horizontal actions at the same basis regardless of the label advances.
                 FlexGrow = 1,
+                FlexBasis = Length.Percent(0),
                 BorderTop = new BorderSide(Length.Px(0.55f), BorderStyle.Solid, t.AlertListBorderColor),
             };
 

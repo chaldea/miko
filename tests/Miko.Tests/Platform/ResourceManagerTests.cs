@@ -1,6 +1,5 @@
 using System.Reflection;
 using Miko.Common;
-using Miko.Graphics.Skia;
 using Miko.Platform.Resources;
 using Shouldly;
 using SkiaSharp;
@@ -83,10 +82,7 @@ public class ResourceManagerTests
         (await new ResourceManager().LoadAsync(MediaSource.Empty)).ShouldBeNull();
     }
 
-    // ---- SVG 过采样栅格化（ISSUE-137）------------------------------------
-    // <img> 的显示尺寸在加载时还未知（布局尚未发生），无法像背景图那样按绘制尺寸栅格化。
-    // 改为一次性过采样到足够分辨率，使之后无论布局到多大、设备密度多高，都是缩小采样（无损）
-    // 而非放大插值（模糊）。内禀尺寸仍须为 viewBox，否则布局会按位图像素尺寸炸开。
+    // SVG 按绘制尺寸栅格化，布局仍使用 viewBox 的逻辑尺寸（ISSUE-137）。
 
     private static async Task<string> WriteSvgAsync(string viewBox)
     {
@@ -97,51 +93,21 @@ public class ResourceManagerTests
         return path;
     }
 
-    [Fact]
-    public async Task LoadAsync_SmallSvg_RasterizesAboveViewBox()
+    [Theory]
+    [InlineData(24, 24)]
+    [InlineData(32, 16)]
+    [InlineData(512, 512)]
+    public async Task LoadAsync_Svg_KeepsVectorAndViewBoxSize(int width, int height)
     {
-        var path = await WriteSvgAsync("0 0 24 24");
-        try
-        {
-            var bmp = await new ResourceManager().LoadAsync(path);
-
-            bmp.ShouldNotBeNull();
-            // 24×24 的 viewBox 按原尺寸栅格化，在 3× 屏上放到 72px 就是放大插值。
-            bmp!.Width.ShouldBeGreaterThan(24);
-            bmp.Height.ShouldBeGreaterThan(24);
-            // 等比放大，纵横比不变。
-            bmp.Width.ShouldBe(bmp.Height);
-        }
-        finally { File.Delete(path); }
-    }
-
-    [Fact]
-    public async Task GetIntrinsicSize_OversampledSvg_ReturnsViewBoxSize()
-    {
-        var path = await WriteSvgAsync("0 0 24 24");
+        var path = await WriteSvgAsync($"0 0 {width} {height}");
         try
         {
             var rm = new ResourceManager();
-            var bmp = await rm.LoadAsync(path);
+            var image = await rm.LoadAsync(path);
 
-            // 内禀尺寸（布局输入）必须是 viewBox，而不是过采样后的位图尺寸。
-            rm.GetIntrinsicSize(path).ShouldBe((24, 24));
-            bmp!.Width.ShouldNotBe(24);
-        }
-        finally { File.Delete(path); }
-    }
-
-    [Fact]
-    public async Task LoadAsync_LargeSvg_KeepsViewBoxResolution()
-    {
-        // viewBox 已足够大（头像类资源常见）：不额外放大，也不报告替代内禀尺寸。
-        var path = await WriteSvgAsync("0 0 512 512");
-        try
-        {
-            var rm = new ResourceManager();
-            var bmp = await rm.LoadAsync(path);
-
-            bmp!.Width.ShouldBe(512);
+            image.ShouldNotBeNull();
+            image.IsVector.ShouldBeTrue();
+            (image.Width, image.Height).ShouldBe((width, height));
             rm.GetIntrinsicSize(path).ShouldBeNull();
         }
         finally { File.Delete(path); }
@@ -233,16 +199,16 @@ public class ResourceManagerTests
     }
 
     [Fact]
-    public async Task GetIntrinsicSize_ResourceSvg_ReturnsViewBoxSize()
+    public async Task LoadAsync_ResourceSvg_KeepsVectorAndViewBoxSize()
     {
-        // 内禀尺寸按 res:// 的原始书写串（source.Raw）记账，而非解析出的清单名。
         var rm = WithTestAssembly();
         const string src = "res://TestAssets/Resources/logo.svg";
 
         var bmp = await rm.LoadAsync(src);
 
-        rm.GetIntrinsicSize(src).ShouldBe((24, 24));
-        bmp!.Width.ShouldNotBe(24);
+        bmp!.IsVector.ShouldBeTrue();
+        (bmp.Width, bmp.Height).ShouldBe((24, 24));
+        rm.GetIntrinsicSize(src).ShouldBeNull();
     }
 
     // ---- IResourceDiagnostics（DevTools 资源面板）-------------------------
@@ -260,7 +226,7 @@ public class ResourceManagerTests
         entry.Scheme.ShouldBe(MediaSourceScheme.Resource);
         entry.State.ShouldBe(CachedResourceState.Loaded);
         entry.PixelWidth.ShouldBe(bmp!.Width);
-        entry.ByteCount.ShouldBe(((SkiaImage)bmp).Bitmap!.ByteCount);
+        entry.ByteCount.ShouldBe(checked(bmp.Width * bmp.Height * 4));
     }
 
     [Fact]

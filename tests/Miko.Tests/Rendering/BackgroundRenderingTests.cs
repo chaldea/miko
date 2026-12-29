@@ -273,11 +273,11 @@ public class BackgroundRenderingTests : IDisposable
 
     private SKColor GetPixelColor(int x, int y) => _canvasBitmap.GetPixel(x, y);
 
-    private static SKBitmap CreateTestBitmap(int width, int height, SKColor color)
+    private static Miko.Graphics.Default.RasterBitmap CreateTestBitmap(int width, int height, SKColor color)
     {
-        var bitmap = new SKBitmap(width, height);
-        using var canvas = new SKCanvas(bitmap);
-        canvas.Clear(color);
+        var bitmap = new Miko.Graphics.Default.RasterBitmap(width, height);
+        using var canvas = new Miko.Graphics.Default.RasterCanvas(bitmap);
+        canvas.Clear(new(color.Red, color.Green, color.Blue, color.Alpha));
         return bitmap;
     }
 }

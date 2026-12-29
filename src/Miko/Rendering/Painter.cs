@@ -1,18 +1,46 @@
 using System.Collections.Concurrent;
 using Miko.Common;
+#if MIKO_MANAGED
 using Miko.Fonts;
+using BackendImage = Miko.Graphics.Default.DefaultImage;
+using BackendContext = Miko.Graphics.Default.DefaultDrawingContext;
+#else
+using Miko.Graphics.Skia.Fonts;
+using BackendImage = Miko.Graphics.Skia.SkiaImage;
+using BackendContext = Miko.Graphics.Skia.SkiaDrawingContext;
+using Miko.Rendering;
+#endif
 using Miko.Graphics;
 using Miko.Highlight;
 using Miko.Styling;
-using SkiaSharp;
 
+#if MIKO_MANAGED
 namespace Miko.Rendering;
+#else
+namespace Miko.Graphics.Skia.Rendering;
+#endif
 
 /// <summary>
 /// 绘制工具
 /// </summary>
-internal class Painter
+internal class Painter : IRenderPainter, IDisposable
 {
+    private SKPaint? _layerPaint;
+    public void Dispose()
+    {
+        _layerPaint?.Dispose();
+        _textPaint.Dispose();
+    }
+
+    public void DrawBackdrop(RectF rect, List<BackdropEffect> effects)
+    {
+        var bounds = rect.ToSKRect();
+        using var filter = BackdropFilters.Create(effects, bounds);
+        using var replace = new SKPaint { BlendMode = SKBlendMode.Src };
+        _canvas.SaveLayer(new SKCanvasSaveLayerRec { Bounds = bounds, Backdrop = filter, Paint = replace });
+        _canvas.Restore();
+    }
+
     /// <summary>绘制字体缓存键（见 <see cref="CreateHighQualityFont"/>）。</summary>
     private readonly record struct FontKey(SKTypeface Typeface, float FontSize);
 
@@ -46,6 +74,12 @@ internal class Painter
     /// （内容寻址、只读命中）不同，paint 是会被写入的可变状态。</para>
     /// </summary>
     private readonly SKPaint _textPaint = new() { IsAntialias = true };
+#if MIKO_MANAGED
+    // Reuse lightweight raster paints for the hot box paths.
+    private SKPaint? _managedFillPaint;
+    private SKPaint? _managedStrokePaint;
+    private SKPaint? _managedImagePaint;
+#endif
 
     public Painter(SKCanvas canvas)
     {
@@ -56,7 +90,7 @@ internal class Painter
     /// 当前画布把一个逻辑像素放大成多少个设备像素（取自当前变换矩阵）。
     /// 桌面宿主为 1；Android/iOS 真机与模拟器按屏幕密度放大渲染，为 2~4。
     ///
-    /// <para>矢量内容（路径、文本）无需关心该值——它们由 Skia 在设备像素上直接栅格化。
+    /// <para>矢量内容（路径、文本）无需关心该值——它们由渲染器在设备像素上直接栅格化。
     /// 但把矢量图（SVG）<b>先栅格化成位图再绘制</b>时必须按该系数放大目标位图尺寸，
     /// 否则会经历「1× 栅格化 → 画布放大」的二次重采样：每个 1× 源像素的边缘被线性插值
     /// 抹成该系数宽的渐变带，图标边缘明显发虚（ISSUE-137，原 ISSUE-111）。</para>
@@ -104,6 +138,12 @@ internal class Painter
             float shadowBottomRightRadius = bottomRightRadius + shadow.SpreadRadius;
             float shadowBottomLeftRadius = bottomLeftRadius + shadow.SpreadRadius;
 
+#if MIKO_MANAGED
+            if (!shadow.Inset && shadow.BlurRadius > 0 &&
+                _canvas.TryDrawBoxShadow(rect.ToSKRect(), shadowRect.ToSKRect(), topLeftRadius, topRightRadius,
+                    bottomRightRadius, bottomLeftRadius, shadow.SpreadRadius, shadow.Color.ToSKColor(), shadow.BlurRadius / 2f))
+                continue;
+#endif
             using var maskFilter = shadow.BlurRadius > 0
                 ? SKMaskFilter.CreateBlur(SKBlurStyle.Normal, shadow.BlurRadius / 2f)
                 : null;
@@ -123,6 +163,10 @@ internal class Painter
             }
             else
             {
+#if MIKO_MANAGED
+                if (_canvas.TryDrawBoxShadow(rect.ToSKRect(), shadowRect.ToSKRect(), topLeftRadius, topRightRadius,
+                    bottomRightRadius, bottomLeftRadius, shadow.SpreadRadius, paint)) continue;
+#endif
                 // 外阴影: 在背景之下绘制
                 // Outer shadows must not tint the source box itself. Remove the source shape
                 // from the canvas before painting the blurred shadow; otherwise a transparent
@@ -165,13 +209,31 @@ internal class Painter
     {
         if (color.A == 0) return; // 透明背景不绘制
 
+#if MIKO_MANAGED
+        var paint = _managedFillPaint ??= new SKPaint();
+        paint.Color = color.ToSKColor();
+        paint.Style = SKPaintStyle.Fill;
+        paint.IsAntialias = true;
+        paint.Shader = null;
+        paint.MaskFilter = null;
+        paint.ImageFilter = null;
+        paint.ColorFilter = null;
+#else
         using var paint = new SKPaint
         {
             Color = color.ToSKColor(),
             Style = SKPaintStyle.Fill,
             IsAntialias = true
         };
+#endif
 
+#if MIKO_MANAGED
+        if (topLeftRadius > 0 && topLeftRadius == topRightRadius && topLeftRadius == bottomRightRadius && topLeftRadius == bottomLeftRadius)
+        {
+            _canvas.DrawRoundRect(rect.ToSKRect(), topLeftRadius, topLeftRadius, paint);
+            return;
+        }
+#endif
         if (topLeftRadius > 0 || topRightRadius > 0 || bottomRightRadius > 0 || bottomLeftRadius > 0)
         {
             using var path = CreateRoundRectPath(rect.ToSKRect(), topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
@@ -191,6 +253,18 @@ internal class Painter
         if (width <= 0 || color.A == 0 || style == BorderStyle.None) return;
 
         using var pathEffect = CreateBorderPathEffect(style, width);
+#if MIKO_MANAGED
+        var paint = _managedStrokePaint ??= new SKPaint();
+        paint.Color = color.ToSKColor();
+        paint.StrokeWidth = width;
+        paint.Style = SKPaintStyle.Stroke;
+        paint.IsAntialias = true;
+        paint.PathEffect = pathEffect;
+        paint.Shader = null;
+        paint.MaskFilter = null;
+        paint.ImageFilter = null;
+        paint.ColorFilter = null;
+#else
         using var paint = new SKPaint
         {
             Color = color.ToSKColor(),
@@ -199,6 +273,7 @@ internal class Painter
             IsAntialias = true,
             PathEffect = pathEffect
         };
+#endif
 
         // 将绘制矩形向内收缩半个边框宽度，使描边完全在 BorderBox 内部
         float halfWidth = width / 2;
@@ -237,6 +312,18 @@ internal class Painter
         if (width <= 0 || color.A == 0 || style == BorderStyle.None) return;
 
         using var pathEffect = CreateBorderPathEffect(style, width);
+#if MIKO_MANAGED
+        var paint = _managedStrokePaint ??= new SKPaint();
+        paint.Color = color.ToSKColor();
+        paint.StrokeWidth = width;
+        paint.Style = SKPaintStyle.Stroke;
+        paint.IsAntialias = true;
+        paint.PathEffect = pathEffect;
+        paint.Shader = null;
+        paint.MaskFilter = null;
+        paint.ImageFilter = null;
+        paint.ColorFilter = null;
+#else
         using var paint = new SKPaint
         {
             Color = color.ToSKColor(),
@@ -245,6 +332,7 @@ internal class Painter
             IsAntialias = true,
             PathEffect = pathEffect
         };
+#endif
 
         // 描边中心线位于边框盒外扩 (offset + width/2) 处，使轮廓内缘正好距边框盒 offset。
         float expand = offset + width / 2f;
@@ -1035,6 +1123,22 @@ internal class Painter
         if (image == null) return;
         // 模板图标（如 Ionicons）用元素的 color 着色：以图像 alpha 作为遮罩，
         // 用 SrcIn 混合替换其 RGB，对应 CSS 的 fill: currentColor。
+        var dst = snapToPixels ? SnapToDevicePixels(rect) : rect.ToSKRect();
+        var (ratioX, ratioY) = ScaleRatios(bitmap, dst);
+#if MIKO_MANAGED
+        if (tint is not { } managedTint)
+        {
+            _canvas.DrawImage(image, dst, SamplingFor(ratioX, ratioY));
+        }
+        else
+        {
+            var paint = _managedImagePaint ??= new SKPaint();
+            paint.IsAntialias = true;
+            paint.ColorFilter = SKColorFilter.CreateBlendMode(managedTint.ToSKColor(), SKBlendMode.SrcIn);
+            _canvas.DrawImage(image, dst, SamplingFor(ratioX, ratioY), paint);
+            paint.ColorFilter = null;
+        }
+#else
         using var colorFilter = tint is { } t
             ? SKColorFilter.CreateBlendMode(t.ToSKColor(), SKBlendMode.SrcIn)
             : null;
@@ -1043,10 +1147,8 @@ internal class Painter
             IsAntialias = true,
             ColorFilter = colorFilter
         };
-
-        var dst = snapToPixels ? SnapToDevicePixels(rect) : rect.ToSKRect();
-        var (ratioX, ratioY) = ScaleRatios(bitmap, dst);
         _canvas.DrawImage(image, dst, SamplingFor(ratioX, ratioY), paint);
+#endif
         Diagnostics.FrameTimingDiagnostics.RecordImageDraw(probe);
     }
 
@@ -1200,18 +1302,25 @@ internal class Painter
     /// </summary>
     public void DrawImage(Image image, RectF rect, Color? tint = null, bool snapToPixels = true)
     {
-        var source = Graphics.Skia.SkiaImage.Require(image);
+#if MIKO_MANAGED
+        if (image is Graphics.Default.TextureImage texture)
+        {
+            BackendContext.For(_canvas).DrawImage(texture, rect, ImageSampling.Auto, tint);
+            return;
+        }
+#endif
+        var source = BackendImage.Require(image);
         if (source.Bitmap is { } bitmap)
         {
             DrawImage(bitmap, rect, tint, snapToPixels);
         }
-        else if (source.SkImage is { } skImage)
+        else if (tint == null && source.SkImage is { } skImage)
         {
             DrawImage(skImage, rect);
         }
-        else if (source.Picture != null)
+        else if (source.Picture != null || tint != null)
         {
-            Graphics.Skia.SkiaDrawingContext.For(_canvas).DrawImage(image, rect, ImageSampling.Auto, tint);
+            BackendContext.For(_canvas).DrawImage(image, rect, ImageSampling.Auto, tint);
         }
     }
 
@@ -1238,7 +1347,7 @@ internal class Painter
     /// 为 <c>opacity &lt; 1</c> 开启一个 alpha 合成层。
     ///
     /// <para><paramref name="bounds"/><b>必须</b>传入该层实际绘制内容的包围盒。不传 bounds 时
-    /// Skia 会按当前裁剪区（通常是整个表面）分配离屏缓冲，成本与页面尺寸而非元素尺寸成正比——
+    /// 渲染器可能按当前裁剪区（通常是整个表面）分配离屏缓冲，成本与页面尺寸而非元素尺寸成正比——
     /// 实测 800×5000 表面上 50 个半透明元素每帧约 226 ms，传 bounds 后约 0.57 ms（约 400 倍）。
     /// 离屏层是 native 内存，不计入托管分配统计，故该开销只体现为耗时。</para>
     ///
@@ -1248,8 +1357,9 @@ internal class Painter
     /// <para><paramref name="paint"/> 由调用方持有并复用，避免每帧每元素新建 <see cref="SKPaint"/>
     /// （native 资源，不 Dispose 即泄漏）。</para>
     /// </summary>
-    public int SaveLayerAlpha(byte alpha, RectF bounds, SKPaint paint, bool initializeWithPrevious = false)
+    public int SaveLayerAlpha(byte alpha, RectF bounds, bool initializeWithPrevious = false)
     {
+        var paint = _layerPaint ??= new SKPaint();
         paint.Color = new SKColor(255, 255, 255, alpha);
         if (initializeWithPrevious)
             return _canvas.SaveLayer(new SKCanvasSaveLayerRec { Bounds = bounds.ToSKRect(), Paint = paint,
@@ -1261,8 +1371,9 @@ internal class Painter
     /// 无 bounds 的 alpha 合成层。仅用于「层就是整个画布」的场景（如页面转场的整层淡入淡出），
     /// 此时按裁剪区分配离屏层本就是正确尺寸。逐元素的 opacity 一律用带 bounds 的重载。
     /// </summary>
-    public int SaveLayerAlpha(byte alpha, SKPaint paint)
+    public int SaveLayerAlpha(byte alpha)
     {
+        var paint = _layerPaint ??= new SKPaint();
         paint.Color = new SKColor(255, 255, 255, alpha);
         return _canvas.SaveLayer(paint);
     }
@@ -1295,6 +1406,10 @@ internal class Painter
         _canvas.Save();
         if (topLeftRadius > 0 || topRightRadius > 0 || bottomRightRadius > 0 || bottomLeftRadius > 0)
         {
+#if MIKO_MANAGED
+            if (_canvas.TryClipRounded(rect.ToSKRect(), topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius))
+                return;
+#endif
             using var path = CreateRoundRectPath(rect.ToSKRect(), topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
             _canvas.ClipPath(path, SKClipOperation.Intersect, antialias: true);
         }
@@ -1671,6 +1786,12 @@ internal class Painter
     /// </summary>
     private static SKPath CreateRoundRectPath(SKRect rect, float topLeft, float topRight, float bottomRight, float bottomLeft)
     {
+#if MIKO_MANAGED
+        var path = SKPath.Rent();
+        path.AddRoundRect(rect, new SKPoint(topLeft, topLeft), new SKPoint(topRight, topRight),
+            new SKPoint(bottomRight, bottomRight), new SKPoint(bottomLeft, bottomLeft));
+        return path;
+#else
         var radii = new SKPoint[]
         {
             new(topLeft, topLeft),
@@ -1687,6 +1808,7 @@ internal class Painter
         path.AddRoundRect(roundRect);
 #pragma warning restore CS0618
         return path;
+#endif
     }
 
     /// <summary>
@@ -2008,7 +2130,7 @@ internal class Painter
         _canvas.Concat(in matrix);
     }
 
-    internal void DrawOverscrollGlow(RectF viewport, float overscroll, bool horizontal)
+    public void DrawOverscrollGlow(RectF viewport, float overscroll, bool horizontal)
     {
         if (overscroll == 0f || viewport.Width <= 0f || viewport.Height <= 0f)
             return;

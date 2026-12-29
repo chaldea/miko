@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <OutputType>Exe</OutputType>
+    <DefineConstants>$(DefineConstants);MIKO_BENCHMARK</DefineConstants>
     <TargetFramework>net11.0</TargetFramework>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
@@ -50,8 +51,16 @@
   <!-- White-box: reads rendered pixels through SkiaSharp. Miko keeps Skia out of its public surface
        (ISSUE-162), so the package is referenced here and the engine is driven through the shim below. -->
   <ItemGroup>
-    <PackageReference Include="SkiaSharp" Version="4.158.0" />
+    <Compile Include="../../src/Miko/Graphics/BackendAliases.cs" Link="Shared/BackendAliases.cs" />
+    <PackageReference Condition="'$(MikoBackend)' != 'Managed'" Include="SkiaSharp" Version="4.158.0" />
     <Compile Include="..\..\tests\Shared\SkiaCanvasExtensions.cs" Link="Shared\SkiaCanvasExtensions.cs" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(MikoBackend)' != 'Managed' and $([MSBuild]::IsOSPlatform('Linux'))">
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux" Version="4.158.0" />
+    <PackageReference Include="HarfBuzzSharp.NativeAssets.Linux" Version="15.0.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(MikoBackend)' == 'Skia'">
+    <ProjectReference Include="../../src/Miko.Graphics.Skia/Miko.Graphics.Skia.csproj" />
+  </ItemGroup>
 </Project>

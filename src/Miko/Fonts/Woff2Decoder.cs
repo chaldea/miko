@@ -3,7 +3,7 @@ using System.IO.Compression;
 namespace Miko.Fonts;
 
 /// <summary>
-/// Decodes WOFF2 font format to TTF/OTF for SkiaSharp consumption.
+/// Decodes WOFF2 fonts to TTF or OTF data for the font manager.
 /// WOFF2 uses Brotli compression and has a more complex table transformation.
 /// Reference: https://www.w3.org/TR/WOFF2/
 /// </summary>

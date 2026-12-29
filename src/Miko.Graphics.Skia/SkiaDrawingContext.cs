@@ -1,7 +1,7 @@
 using System.Runtime.CompilerServices;
 using Miko.Common;
+using Painter = Miko.Graphics.Skia.Rendering.Painter;
 using Miko.Rendering;
-using SkiaSharp;
 
 namespace Miko.Graphics.Skia;
 
@@ -12,7 +12,7 @@ namespace Miko.Graphics.Skia;
 /// 每次调用新建就是每帧的原生分配（见 ISSUE-144）。引擎的 <see cref="Rendering.Painter"/> 也随上下文
 /// 复用，因此复用同一张表面的宿主不再每帧新建绘制器。</para>
 /// </summary>
-internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
+internal sealed class SkiaDrawingContext : IRenderContext, IDisposable
 {
     /// <summary>
     /// 包装外部画布的上下文，按画布实例缓存。测试与基准直接拿 <see cref="SKCanvas"/> 驱动引擎
@@ -34,6 +34,7 @@ internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
     public SKCanvas Canvas { get; }
 
     /// <summary>引擎在本上下文上的绘制器（与上下文同生命周期）。</summary>
+    IRenderPainter IRenderContext.Painter => Painter;
     public Painter Painter => _painter ??= new Painter(Canvas);
 
     public IGraphicsFactory Graphics => SkiaGraphicsFactory.Instance;
@@ -45,15 +46,6 @@ internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
     {
         ArgumentNullException.ThrowIfNull(canvas);
         return s_wrappers.GetValue(canvas, static c => new SkiaDrawingContext(c));
-    }
-
-    /// <summary>引擎只能画进本库创建的上下文：其它实现没有可供渲染的后端画布。</summary>
-    public static SkiaDrawingContext Require(IDrawingContext context, string paramName)
-    {
-        ArgumentNullException.ThrowIfNull(context, paramName);
-        return context as SkiaDrawingContext ?? throw new ArgumentException(
-            "The engine can only render into a drawing context created by Miko " +
-            "(RenderSurface.Context, a WindowRenderTarget or a GraphicsDevice surface).", paramName);
     }
 
     public int Save() => Canvas.Save();
@@ -99,7 +91,7 @@ internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
     {
         ArgumentNullException.ThrowIfNull(text);
         if (color.A == 0) return;
-        var blob = text.Shaped.GetBlob(Painter.CreateHighQualityFont);
+        var blob = (text as SkiaText ?? (SkiaText)Graphics.CreateText(text.Text, text.Style)).Layout.GetBlob(Painter.CreateHighQualityFont);
         if (blob != null) Canvas.DrawText(blob, x, baseline, Fill(color));
     }
 
@@ -107,7 +99,7 @@ internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
     {
         ArgumentNullException.ThrowIfNull(text);
         if (color.A == 0) return;
-        var blob = text.Shaped.GetBlob(Painter.CreateHighQualityFont);
+        var blob = (text as SkiaText ?? (SkiaText)Graphics.CreateText(text.Text, text.Style)).Layout.GetBlob(Painter.CreateHighQualityFont);
         if (blob != null) Canvas.DrawText(blob, x, baseline, Stroke(color, strokeWidth));
     }
 
@@ -161,40 +153,56 @@ internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
     public void DrawRect(RectF rect, GraphicsPaint paint)
     {
         ArgumentNullException.ThrowIfNull(paint);
-        Canvas.DrawRect(rect.ToSKRect(), paint.Resolve());
+        using var native = Resolve(paint);
+        Canvas.DrawRect(rect.ToSKRect(), native);
     }
 
     public void DrawRoundRect(RectF rect, float radiusX, float radiusY, GraphicsPaint paint)
     {
         ArgumentNullException.ThrowIfNull(paint);
-        Canvas.DrawRoundRect(rect.ToSKRect(), radiusX, radiusY, paint.Resolve());
+        using var native = Resolve(paint);
+        Canvas.DrawRoundRect(rect.ToSKRect(), radiusX, radiusY, native);
     }
 
     public void DrawOval(float centerX, float centerY, float radiusX, float radiusY, GraphicsPaint paint)
     {
         ArgumentNullException.ThrowIfNull(paint);
-        Canvas.DrawOval(centerX, centerY, radiusX, radiusY, paint.Resolve());
+        using var native = Resolve(paint);
+        Canvas.DrawOval(centerX, centerY, radiusX, radiusY, native);
     }
 
     public void DrawLine(float x0, float y0, float x1, float y1, GraphicsPaint paint)
     {
         ArgumentNullException.ThrowIfNull(paint);
-        Canvas.DrawLine(x0, y0, x1, y1, paint.Resolve());
+        using var native = Resolve(paint);
+        Canvas.DrawLine(x0, y0, x1, y1, native);
     }
 
     public void DrawPath(GraphicsPath path, GraphicsPaint paint)
     {
         ArgumentNullException.ThrowIfNull(path);
         ArgumentNullException.ThrowIfNull(paint);
-        Canvas.DrawPath(path.Native, paint.Resolve());
+        using var native = Resolve(paint);
+        using var geometry = new SKPath();
+        foreach (var contour in path.Native.Contours)
+        {
+            if (contour.Count == 0) continue;
+#pragma warning disable CS0618
+            geometry.MoveTo(contour[0].X, contour[0].Y);
+            for (int i = 1; i < contour.Count; i++) geometry.LineTo(contour[i].X, contour[i].Y);
+            if (contour[0] == contour[^1]) geometry.Close();
+#pragma warning restore CS0618
+        }
+        Canvas.DrawPath(geometry, native);
     }
 
     public void DrawText(TextBlock text, float x, float baseline, GraphicsPaint paint)
     {
         ArgumentNullException.ThrowIfNull(text);
         ArgumentNullException.ThrowIfNull(paint);
-        var blob = text.Shaped.GetBlob(Painter.CreateHighQualityFont);
-        if (blob != null) Canvas.DrawText(blob, x, baseline, paint.Resolve());
+        var blob = (text as SkiaText ?? (SkiaText)Graphics.CreateText(text.Text, text.Style)).Layout.GetBlob(Painter.CreateHighQualityFont);
+        using var native = Resolve(paint);
+        if (blob != null) Canvas.DrawText(blob, x, baseline, native);
     }
 
     private SKSamplingOptions SamplingFor(ImageSampling sampling, SKImage image, RectF destination) => sampling switch
@@ -206,6 +214,44 @@ internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
             destination.Width * DeviceScale / image.Width,
             destination.Height * DeviceScale / image.Height),
     };
+
+    private static SKPaint Resolve(GraphicsPaint source)
+    {
+        var result = new SKPaint
+        {
+            Color = source.Color.ToSKColor().WithAlpha((byte)Math.Round(source.Color.A * source.Opacity)),
+            IsAntialias = source.IsAntialias,
+            Style = source.IsStroke ? SKPaintStyle.Stroke : SKPaintStyle.Fill,
+            StrokeWidth = source.StrokeWidth,
+            StrokeMiter = source.StrokeMiter,
+            StrokeCap = (SKStrokeCap)source.StrokeCap,
+            StrokeJoin = (SKStrokeJoin)source.StrokeJoin
+        };
+        if (source.Gradient is { } g)
+        {
+            var colors = Array.ConvertAll(g.Colors, static c => c.ToSKColor());
+            var origin = new SKPoint(g.X0, g.Y0);
+            var tile = (SKShaderTileMode)g.TileMode;
+            using var shader = g.IsRadial
+                ? SKShader.CreateRadialGradient(origin, g.Radius, colors, g.Positions, tile)
+                : SKShader.CreateLinearGradient(origin, new(g.X1, g.Y1), colors, g.Positions, tile);
+            result.Shader = shader;
+            result.Color = SKColors.White.WithAlpha((byte)Math.Round(255 * source.Opacity));
+        }
+        if (source.Dash is { } intervals)
+        {
+            using var effect = SKPathEffect.CreateDash(intervals, source.DashPhase);
+            result.PathEffect = effect;
+        }
+        if (source.Filter is { } f)
+        {
+            using var filter = f.IsShadow
+                ? SKImageFilter.CreateDropShadow(f.Dx, f.Dy, f.SigmaX, f.SigmaY, f.Color.ToSKColor())
+                : SKImageFilter.CreateBlur(f.SigmaX, f.SigmaY);
+            result.ImageFilter = filter;
+        }
+        return result;
+    }
 
     private SKPaint Fill(Color color)
     {
@@ -236,6 +282,7 @@ internal sealed class SkiaDrawingContext : IDrawingContext, IDisposable
 
     public void Dispose()
     {
+        _painter?.Dispose();
         _fill?.Dispose();
         _stroke?.Dispose();
         _tint?.ColorFilter?.Dispose();

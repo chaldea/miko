@@ -5,7 +5,6 @@ using Miko.Hosting;
 using Miko.Ionic.Benchmarks.Helpers;
 using Miko.Ionic.Benchmarks.Pages;
 using Miko.Styling;
-using SkiaSharp;
 
 namespace Miko.Ionic.Benchmarks.Benchmarks;
 

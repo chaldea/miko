@@ -44,8 +44,8 @@ public class TextShapingTests : IDisposable
     {
         // A BEH between two others takes its medial form; alone it is isolated. (Noto draws BEH as a
         // dotless base plus a dot mark, so each character may produce more than one glyph.)
-        var isolated = HarfBuzzShaper.Shape(ArabicTypeface, "\u0628", 0, 1, rightToLeft: true, Script.Arabic);
-        var joined = HarfBuzzShaper.Shape(ArabicTypeface, "\u0628\u0628\u0628", 0, 3, rightToLeft: true, Script.Arabic);
+        var isolated = Miko.Graphics.Skia.Text.HarfBuzzShaper.Shape(ArabicTypeface, "\u0628", 0, 1, rightToLeft: true, Script.Arabic);
+        var joined = Miko.Graphics.Skia.Text.HarfBuzzShaper.Shape(ArabicTypeface, "\u0628\u0628\u0628", 0, 3, rightToLeft: true, Script.Arabic);
 
         var medial = joined.Glyphs.Where((_, i) => joined.Clusters[i] == 1).ToArray();
         medial.ShouldNotBeEmpty();
@@ -58,7 +58,7 @@ public class TextShapingTests : IDisposable
     {
         // Right-to-left buffers come out left to right on screen: the last character first.
         const string text = "שלום";
-        var shaped = HarfBuzzShaper.Shape(HebrewTypeface, text, 0, text.Length, rightToLeft: true, Script.Hebrew);
+        var shaped = Miko.Graphics.Skia.Text.HarfBuzzShaper.Shape(HebrewTypeface, text, 0, text.Length, rightToLeft: true, Script.Hebrew);
 
         shaped.Clusters.ShouldBe(new[] { 3, 2, 1, 0 });
     }
@@ -68,7 +68,7 @@ public class TextShapingTests : IDisposable
     {
         // BET + QAMATS: one cluster; the mark adds no advance.
         const string text = "בָ";
-        var shaped = HarfBuzzShaper.Shape(HebrewTypeface, text, 0, text.Length, rightToLeft: true, Script.Hebrew);
+        var shaped = Miko.Graphics.Skia.Text.HarfBuzzShaper.Shape(HebrewTypeface, text, 0, text.Length, rightToLeft: true, Script.Hebrew);
 
         shaped.Clusters.ShouldAllBe(c => c == 0);
         shaped.Advances.Count(a => a != 0).ShouldBe(1);
@@ -173,7 +173,7 @@ public class TextShapingTests : IDisposable
         // glyph on the left is the one for ')' ... which, mirrored, looks like '('.
         var shaped = TextShaping.Shape("(\u05D0)", $"{Hebrew}, Arial", 16, FontWeight.Normal, Direction.Rtl);
         var arial = FontManager.Instance.GetTypeface("Arial", FontWeight.Normal)!;
-        ushort open = arial.GetGlyph('(');
+        ushort open = arial.Glyph('(');
 
         var leftmost = shaped.Runs.First();
         leftmost.Clusters[0].ShouldBe(2);           // logically the closing bracket

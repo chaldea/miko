@@ -26,15 +26,12 @@ public interface ISilkEventLoopWindow
 }
 
 /// <summary>
-/// 进程级的桌面事件循环：负责创建 Silk 窗口并泵其原生事件的那个线程。
+/// 进程级的桌面事件循环：负责创建桌面窗口并泵其原生事件的那个线程。
 ///
-/// <para><b>为什么需要</b>：macOS（AppKit）与 GLFW 只允许在主线程上创建窗口、处理窗口事件。
+/// <para><b>为什么需要</b>：macOS（AppKit）只允许在主线程上创建窗口、处理窗口事件。
 /// 宿主运行之后才从别的线程打开的窗口（DevTools 由 F12 在渲染线程上打开）因此不能自起一个循环——
 /// 在 macOS 上那样的窗口会永远卡死（ISSUE-148）。它改为挂到宿主已在主线程上运行的循环里：
 /// 循环替它创建窗口、每轮泵它的事件、并在它关闭（或循环结束）时销毁它。</para>
-///
-/// <para>GLFW 的事件轮询本就是进程级的（<c>glfwPollEvents</c> 一次处理所有窗口），
-/// 所以「一个线程泵所有窗口」与 GLFW 的模型一致，Windows/Linux 上也同样适用。</para>
 ///
 /// <para>进程里第一个进入 <see cref="SilkWindowThreadRunner.Run"/> 的循环成为事件循环
 /// （桌面宿主与模拟器都经由它），直到该循环结束。</para>

@@ -1,7 +1,6 @@
 using Miko.Common;
 using Miko.Graphics;
 using Miko.Platform.Video;
-using SkiaSharp;
 
 namespace Miko.Core.DomElements;
 
@@ -120,7 +119,7 @@ public class VideoElement : Element
     }
 
     /// <summary>占位图已解码的位图（首帧前绘制）。</summary>
-    internal SKBitmap? PosterBitmap { get; set; }
+    internal Image? PosterBitmap { get; set; }
 
     /// <summary>
     /// replaced 元素内禀尺寸，会话 <c>Loaded</c> 后由引擎写入并触发重排。

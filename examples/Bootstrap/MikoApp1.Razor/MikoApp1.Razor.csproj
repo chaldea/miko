@@ -12,11 +12,6 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <TrimmerRootAssembly Include="Silk.NET.Windowing.Glfw" />
-    <TrimmerRootAssembly Include="Silk.NET.Input.Glfw" />
-  </ItemGroup>
-
-  <ItemGroup>
     <ProjectReference Include="..\..\..\src\Miko.Bootstrap\Miko.Bootstrap.csproj" />
     <ProjectReference Include="..\..\..\src\Miko.DevTools\Miko.DevTools.csproj" />
     <ProjectReference Include="..\..\..\src\Miko.Windowing\Miko.Windowing.csproj" />

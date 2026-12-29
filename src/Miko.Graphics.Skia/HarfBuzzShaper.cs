@@ -1,10 +1,9 @@
 using System.Collections.Concurrent;
 using System.Runtime.InteropServices;
 using HarfBuzzSharp;
-using SkiaSharp;
 using Buffer = HarfBuzzSharp.Buffer;
 
-namespace Miko.Text;
+namespace Miko.Graphics.Skia.Text;
 
 /// <summary>
 /// Shapes text with HarfBuzz (ISSUE-157): contextual forms, ligatures, mark positioning and

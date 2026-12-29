@@ -6,8 +6,8 @@ namespace Miko.Graphics;
 /// 绘制目标的抽象：引擎绘制、自定义绘制（<see cref="Core.DomElements.CanvasElement"/>）与宿主合成
 /// 都只通过它画图（ISSUE-162）。
 ///
-/// <para><b>为什么不直接给 <c>SKCanvas</c></b>：渲染后端（目前是 Skia）被封闭在核心库内部，
-/// 组件库、平台宿主与应用都只依赖这里的抽象，后端将来可以替换而不波及它们。
+/// <para>核心库提供内置 C# 渲染器，应用也可注册其他渲染后端。
+/// 组件库、平台宿主与应用通过同一绘制接口工作。
 /// 绘制所需的资源（<see cref="TextBlock"/>、<see cref="Image"/>）同样经抽象创建，
 /// 见 <see cref="IGraphicsFactory"/>（容器中的服务，也可由 <see cref="Graphics"/> 取得）。</para>
 ///

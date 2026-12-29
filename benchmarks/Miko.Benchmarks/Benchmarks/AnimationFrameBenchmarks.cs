@@ -7,7 +7,6 @@ using Miko.Layout;
 using Miko.Rendering;
 using Miko.Styling;
 using Miko.Styling.Selectors;
-using SkiaSharp;
 
 namespace Miko.Benchmarks.Benchmarks;
 

@@ -1,5 +1,4 @@
 using BenchmarkDotNet.Attributes;
-using SkiaSharp;
 
 namespace Miko.Benchmarks.Benchmarks;
 
