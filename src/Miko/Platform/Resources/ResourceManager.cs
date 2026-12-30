@@ -284,7 +284,8 @@ public sealed class ResourceManager : IImageLoader, IImageIntrinsicSizeProvider,
         if (stream == null) return null;
 
         if (_graphics is DefaultGraphicsFactory && (manifestName.EndsWith(".jpg", StringComparison.OrdinalIgnoreCase) ||
-            manifestName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase)))
+            manifestName.EndsWith(".jpeg", StringComparison.OrdinalIgnoreCase) ||
+            manifestName.EndsWith(".webp", StringComparison.OrdinalIgnoreCase)))
             return SKBitmap.DecodeResource(stream) is { } bitmap ? new DefaultImage(bitmap) : null;
         return _graphics.DecodeImage(stream);
     }

@@ -144,7 +144,15 @@ public class BackgroundImage
             return cached;
 
         var bitmap = RenderPictureToBitmap(width, height);
+        CacheRaster(key, bitmap);
+        return bitmap;
+    }
 
+    internal bool NeedsRaster(int width, int height) =>
+        _picture != null && !_rasterCache.ContainsKey((width, height));
+
+    internal void CacheRaster((int Width, int Height) key, SKBitmap bitmap)
+    {
         // 淘汰最早的条目并释放其位图：SKBitmap 是 native 内存，丢引用不等于释放。
         if (_rasterCacheOrder.Count >= RasterCacheCapacity)
         {
@@ -156,7 +164,6 @@ public class BackgroundImage
 
         _rasterCache[key] = bitmap;
         _rasterCacheOrder.Add(key);
-        return bitmap;
     }
 
     private void LoadSvg(Stream stream)
@@ -173,7 +180,7 @@ public class BackgroundImage
         }
     }
 
-    private SKBitmap RenderPictureToBitmap(int width, int height)
+    internal SKBitmap RenderPictureToBitmap(int width, int height)
     {
         if (width <= 0) width = 16;
         if (height <= 0) height = 16;

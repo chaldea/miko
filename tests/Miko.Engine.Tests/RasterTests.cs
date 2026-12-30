@@ -105,6 +105,42 @@ public class RasterTests
     }
 
     [Fact]
+    public void GpuPreparationCachesOnlyVisibleTemplateIconsAtThePaintSize()
+    {
+        if (Environment.ProcessorCount < 2) return;
+        static BackgroundImage Icon()
+        {
+            using var stream = new MemoryStream("""<svg viewBox="0 0 32 32"><circle cx="16" cy="16" r="10"/></svg>"""u8.ToArray());
+            var icon = BackgroundImage.FromSvgStream(stream);
+            icon.IsTemplate = true;
+            return icon;
+        }
+        static Layout.LayoutBox Box(BackgroundImage icon, int y) => new()
+        {
+            ComputedStyle = new() { BackgroundImage = icon, BackgroundSize = BackgroundSize.Contain },
+            BoxModel = new() { Content = new(0, y, 36, 24) }
+        };
+        var a = Icon();
+        var b = Icon();
+        var outside = Icon();
+        var root = new Layout.LayoutBox
+        {
+            ComputedStyle = new(),
+            ScrollTop = 100,
+            Children = { Box(outside, 0), Box(a, 100), Box(a, 140), Box(b, 180) }
+        };
+        Assert.True(a.NeedsRaster(72, 72));
+        FirstFrameImages.Prepare(root, 300, 200, 2.625f, gpu: true);
+        Assert.False(a.NeedsRaster(72, 72));
+        Assert.False(b.NeedsRaster(72, 72));
+        Assert.True(outside.NeedsRaster(72, 72));
+        var cached = a.RenderAtSize(72, 72);
+        Assert.Equal(Icon().RenderAtSize(72, 72)!.Pixels, cached!.Pixels);
+        FirstFrameImages.Prepare(root, 300, 200, 2.625f, gpu: true);
+        Assert.Same(cached, a.RenderAtSize(72, 72));
+    }
+
+    [Fact]
     public void NextScreenImagesArePreparedAfterPaintWithinScrollBounds()
     {
         if (Environment.ProcessorCount < 2) return;

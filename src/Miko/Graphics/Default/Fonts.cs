@@ -184,13 +184,9 @@ internal sealed class RasterFont(RasterTypeface face, float size = 12) : IDispos
             return masks[(id, factor)] = GlyphMask.Empty;
         }
         if (w > 128 || h > 128) return null;
-        using var bitmap = new RasterBitmap(w, h);
-        using var canvas = new RasterCanvas(bitmap);
-        canvas.Translate(-x, -y);
-        canvas.Scale(factor);
-        canvas.DrawPath(path, new());
+        var coverage = RasterCanvas.GlyphCoverage(path, x, y, w, h, factor);
         if (masks.Count >= 1024) masks.Clear();
-        return masks[(id, factor)] = new(x, y, w, h, Array.ConvertAll(bitmap.Pixels, p => (byte)(p >> 24)));
+        return masks[(id, factor)] = new(x, y, w, h, coverage);
     }
     public void Dispose() { }
 }
@@ -227,6 +223,24 @@ internal sealed class RasterTextBlobBuilder : IDisposable
 }
 internal sealed partial class RasterCanvas
 {
+    // Cold glyphs only need alpha. Scan directly into the cached mask and
+    // avoid materializing a temporary RGBA buffer and extracting it again.
+    private RasterCanvas(Mask mask)
+    {
+        rootBuffer = new Buffer { Width = mask.Width, Height = mask.Height };
+        state = new(rootBuffer, RasterMatrix.Identity, new(0, 0, mask.Width, mask.Height), null);
+    }
+
+    internal static byte[] GlyphCoverage(RasterPath path, int x, int y, int width, int height, float factor)
+    {
+        var mask = new Mask(new byte[width * height], 0, 0, width, height, false, null);
+        using var canvas = new RasterCanvas(mask);
+        canvas.Translate(-x, -y);
+        canvas.Scale(factor);
+        canvas.Scan(path, new(), mask);
+        return mask.Coverage;
+    }
+
     public void DrawText(string text, float x, float y, RasterTextAlign align, RasterFont font, RasterPaint paint)
     {
         foreach (var rune in text.EnumerateRunes())

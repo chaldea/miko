@@ -7,9 +7,11 @@ using Miko.Rendering;
 namespace Miko.Graphics;
 
 // Resolve the display size on the layout thread. Workers only touch immutable
-// packaged image data, never the DOM, the drawing context or the GL device.
+// packaged data and SVG pictures, never the DOM or the GL device.
 internal static class FirstFrameImages
 {
+    private static readonly ParallelOptions Workers = new() { MaxDegreeOfParallelism = Math.Min(3, Environment.ProcessorCount) };
+
     private readonly record struct Job(SKImage Image, float Width, float Height, SKFilterMode Filter)
     {
         internal void Run() => Image.GetScaled(Width, Height, Filter, null);
@@ -51,13 +53,32 @@ internal static class FirstFrameImages
         var below = new RectF(0, height, width, height);
         var visible = new Batch();
         var next = new Batch();
+        List<(BackgroundImage Image, int Width, int Height)>? icons = null;
         Collect(root, 0, 0, false);
+        if (icons is { Count: >= 2 })
+        {
+            // Workers only rasterize independent pictures. Publish all cache
+            // entries on the layout thread before any GL upload.
+            var bitmaps = new SKBitmap[icons.Count];
+            Parallel.For(0, icons.Count, Workers,
+                i =>
+                {
+                    var (icon, w, h) = icons[i];
+                    bitmaps[i] = icon.RenderPictureToBitmap(w, h);
+                });
+            for (int i = 0; i < icons.Count; i++)
+            {
+                var (icon, w, h) = icons[i];
+                icon.CacheRaster((w, h), bitmaps[i]);
+            }
+        }
+
         var jobs = visible.Jobs;
         if (jobs.Count >= 2)
         {
             // Start the large hero image first so smaller thumbnails can run alongside it.
             jobs.Sort(static (a, b) => (b.Image.Width * b.Image.Height).CompareTo(a.Image.Width * a.Image.Height));
-            Parallel.ForEach(jobs, new ParallelOptions { MaxDegreeOfParallelism = Math.Min(3, Environment.ProcessorCount) },
+            Parallel.ForEach(jobs, Workers,
                 job =>
                 {
                     if (gpu) job.Image.Bitmap.DecodeForDisplay(job.Width, job.Height);
@@ -82,6 +103,25 @@ internal static class FirstFrameImages
                     visible.Add(bitmap, r.Width * density, r.Height * density);
                 else if (scrollable && r.IntersectsWith(below))
                     next.Add(bitmap, r.Width * density, r.Height * density);
+            }
+            // Bound the extra icon batch to 16 small, visible templates.
+            if (gpu && icons is not { Count: >= 16 } &&
+                box.ComputedStyle is { BackgroundImage: { IsTemplate: true } icon, Visibility: Visibility.Visible } style)
+            {
+                var area = box.BoxModel.PaddingBox;
+                area.X -= dx;
+                area.Y -= dy;
+                if (area.IntersectsWith(viewport))
+                {
+                    var size = RenderEngine.BackgroundDrawSize(style, area);
+                    float scale = RenderEngine.QuantizeRasterScale(density);
+                    int w = (int)MathF.Ceiling(size.Width * scale), h = (int)MathF.Ceiling(size.Height * scale);
+                    if (w is > 0 and <= 128 && h is > 0 and <= 128 && icon.NeedsRaster(w, h))
+                    {
+                        icons ??= [];
+                        if (!icons.Exists(item => item.Image == icon)) icons.Add((icon, w, h));
+                    }
+                }
             }
             scrollable = scrollable || box.HasVerticalScrollbar;
             foreach (var child in box.Children)

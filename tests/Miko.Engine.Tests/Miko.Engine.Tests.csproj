@@ -11,6 +11,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.11.1" />
     <PackageReference Include="xunit" Version="2.9.3" />
     <PackageReference Include="xunit.runner.visualstudio" Version="4.0.1" PrivateAssets="all" />
+    <EmbeddedResource Include="poster.webp" />
     <None Include="../../examples/Ionic/IonicDemo/Assets/thumbnail.svg" Link="thumbnail.svg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../examples/App/Anime/Anime/Assets/poster-6.jpg" Link="poster.jpg" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../docs/Miko.Docs.Demo/Assets/Inter-Latin.ttf" Link="Inter.ttf" CopyToOutputDirectory="PreserveNewest" />

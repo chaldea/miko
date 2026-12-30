@@ -219,6 +219,8 @@ public partial class MikoEngine
 
     // 已发起加载的图片元素，按元素身份索引；避免每帧重复请求。值为加载任务。
     private readonly Dictionary<ImageElement, Task> _imageLoads = new();
+    private bool _preparePageImages;
+    private Task? _imagePrefetch;
 
     // 已发起占位图加载的元素，避免重复请求。
     private readonly HashSet<ImageElement> _placeholderLoads = new();
@@ -402,6 +404,10 @@ public partial class MikoEngine
 
         // 本次返回导航的快照已回放完毕（可能因 transition 重新布局而回放了两次），消费掉它。
         ConsumeScrollSnapshot(transition);
+
+        // The initial frame is prepared by InitializeForRenderFrame with the
+        // host's device scale. Navigation uses the final layout in Render.
+        _preparePageImages = !paint && transition != null;
 
         // 最后再拆解旧树：上面的滚动恢复、样式捕获与会话同步都还要读它。
         discardedRoot?.DisposeComponentSubtree();
@@ -640,7 +646,18 @@ public partial class MikoEngine
         // 换了就就地重排再问一遍，本帧画出的始终是换好的内容，不会先露一帧空白。
         SettleViewportObservers(PrepareFrameLayout);
 
+        Action? prefetch = null;
+        if (_preparePageImages)
+        {
+            _preparePageImages = false;
+            if (canvas is Graphics.Default.DefaultDrawingContext { Canvas.Accelerated: true })
+                prefetch = FirstFrameImages.Prepare(_currentLayout!, _viewportWidth, LayoutViewportHeight,
+                    canvas.DeviceScale, gpu: true);
+        }
+
         RenderCurrentFrame();
+        if (prefetch != null && _imagePrefetch is not { IsCompleted: false })
+            _imagePrefetch = Task.Run(prefetch);
         _dirtyManager.Clear();
     }
 
@@ -2025,6 +2042,10 @@ public partial class MikoEngine
         var present = new HashSet<ImageElement>();
         CollectImageElements(root, present);
 
+        // In-page tabs can replace a batch of packaged images without a
+        // navigation. Avoid a second layout walk for ordinary scroll frames.
+        int deferred = 0;
+
         foreach (var img in present)
         {
             EnsurePlaceholderDecoded(img);
@@ -2034,6 +2055,8 @@ public partial class MikoEngine
             if (_imageLoads.ContainsKey(img)) continue;
 
             BeginImageLoad(img);
+            if (img.Image is Graphics.Default.DefaultImage { Bitmap.IsDeferred: true } && ++deferred == 2)
+                _preparePageImages = true;
         }
 
         // 回收已不在树中的元素的加载记录，避免字典无界增长。
