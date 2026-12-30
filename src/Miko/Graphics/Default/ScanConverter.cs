@@ -98,6 +98,29 @@ internal sealed partial class RasterCanvas
     {
         var result = new RasterPath();
         float half = paint.StrokeWidth > 0 ? paint.StrokeWidth / 2 : .5f;
+        // Adjacent segments share the round disk at their join. With nonzero
+        // winding all stroke contours have the same orientation, so emit it once.
+        Vector2? previousEnd = null;
+        // All joins use the same pen. Reuse its polygon when the rounded
+        // radii agree, preserving ArcTo's sample positions even at large coordinates.
+        Vector2 lastRadius = default;
+        List<Vector2>? offsets = null;
+        void RoundCap(Vector2 p)
+        {
+            var origin = p - new Vector2(half);
+            var radius = (p + new Vector2(half) - origin) / 2;
+            if (offsets == null || radius != lastRadius)
+            {
+                var circle = new RasterPath();
+                circle.ArcTo(new(-radius.X, -radius.Y, radius.X, radius.Y), 0, 360, true);
+                offsets = circle.Contours[0];
+                lastRadius = radius;
+            }
+            var center = origin + radius;
+            var contour = new List<Vector2>(offsets.Count);
+            foreach (var offset in offsets) contour.Add(center + offset);
+            result.Contours.Add(contour);
+        }
         void Segment(Vector2 a, Vector2 b)
         {
             if (a == b) return;
@@ -106,10 +129,15 @@ internal sealed partial class RasterCanvas
             if (paint.StrokeCap == RasterStrokeCap.Square) { a -= d; b += d; }
             result.Contours.Add([a - n, b - n, b + n, a + n]);
             if (paint.StrokeCap == RasterStrokeCap.Round)
-                foreach (var p in new[] { a, b }) result.ArcTo(new(p.X - half, p.Y - half, p.X + half, p.Y + half), 0, 360, true);
+            {
+                if (paint.EvenOdd || previousEnd != a) RoundCap(a);
+                RoundCap(b);
+                previousEnd = b;
+            }
         }
         foreach (var contour in path.Contours)
         {
+            previousEnd = null;
             int index = 0;
             var dash = paint.PathEffect?.Dash;
             float left = 0;
@@ -140,10 +168,27 @@ internal sealed partial class RasterCanvas
     }
 
     private readonly record struct Edge(float X, float Y, float End, float Slope, int Winding);
-    private readonly record struct Hit(float X, int Winding) : IComparable<Hit>
+    private readonly record struct Hit(float X, int Index) : IComparable<Hit>
     {
         public int CompareTo(Hit other) => X.CompareTo(other.X);
     }
+
+    [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+    private static void SortHits(Span<Hit> hits)
+    {
+        int budget = hits.Length * 2;
+        for (int i = 1; i < hits.Length; i++)
+        {
+            var hit = hits[i];
+            if (hits[i - 1].X <= hit.X) continue;
+            int j = i;
+            do { hits[j] = hits[j - 1]; }
+            while (--j > 0 && hits[j - 1].X > hit.X);
+            hits[j] = hit;
+            if ((budget -= i - j) < 0) { hits.Sort(); return; }
+        }
+    }
+
     // Nonzero winding. Integrate horizontal coverage analytically at each subscanline.
     [MethodImpl(MethodImplOptions.AggressiveOptimization)]
     private void Scan(RasterPath path, RasterPaint paint, Mask? mask)
@@ -157,6 +202,7 @@ internal sealed partial class RasterCanvas
         var edges = ArrayPool<Edge>.Shared.Rent(count);
         var hits = ArrayPool<Hit>.Shared.Rent(count);
         var row = ArrayPool<float>.Shared.Rent(width);
+        int[]? sweep = null;
         try
         {
             int n = 0;
@@ -176,14 +222,33 @@ internal sealed partial class RasterCanvas
                 }
             }
             int samples = paint.IsAntialias ? paint.CoverageSamples : 1;
+            // Bucket complex paths by their first intersected sample. Only
+            // the active edges can contribute to the next horizontal span.
+            // Use exact half-sample positions only within float precision and
+            // cap the size of the bucket table for large illustrations.
+            int top = (int)r.Top, lines = ((int)r.Bottom - top) * samples;
+            int activeCount = 0;
+            if (n >= 32 && lines is >= 64 and <= 32768 && samples is 4 or 32 &&
+                top >= -262144 && r.Bottom <= 262144)
+            {
+                sweep = ArrayPool<int>.Shared.Rent(lines + n);
+                sweep.AsSpan(0, lines).Fill(-1);
+                for (int i = 0; i < n; i++)
+                {
+                    ref var e = ref edges[i];
+                    if (!(e.End > top && e.Y < r.Bottom)) continue;
+                    int first = e.Y <= top ? 0 : (int)Math.Ceiling(((double)e.Y - top) * samples - .5);
+                    if (first >= lines) continue;
+                    sweep[lines + i] = sweep[first];
+                    sweep[first] = i;
+                }
+            }
             float alphaScale = 255f / samples;
             uint solid = paint.Color.Packed;
             for (int y = (int)r.Top; y < r.Bottom; y++)
             {
-                // For high-quality AA, partition the scratch edges once per row.
-                // Only edges intersecting this pixel row can hit its subscanlines.
                 int active = n;
-                if (samples > 4 && n > 2)
+                if (sweep == null && samples > 4 && n > 2)
                 {
                     active = 0;
                     for (int i = 0; i < n; i++)
@@ -199,22 +264,43 @@ internal sealed partial class RasterCanvas
                 {
                     float sy = y + (s + .5f) / samples;
                     int k = 0;
-                    for (int i = 0; i < active; i++)
+                    if (sweep != null)
                     {
-                        ref var e = ref edges[i];
-                        if (sy >= e.Y && sy < e.End) hits[k++] = new(e.X + (sy - e.Y) * e.Slope, e.Winding);
+                        // Most edges stay in order across adjacent samples.
+                        // Insert the few that move or enter, bounding the cost
+                        // for heavily intersecting paths with a full sort.
+                        for (int i = 0; i < activeCount; i++)
+                        {
+                            int index = hits[i].Index;
+                            ref var e = ref edges[index];
+                            if (sy < e.End) hits[k++] = new(e.X + (sy - e.Y) * e.Slope, index);
+                        }
+                        for (int i = sweep[(y - top) * samples + s]; i >= 0; i = sweep[lines + i])
+                        {
+                            ref var e = ref edges[i];
+                            if (sy < e.End) hits[k++] = new(e.X + (sy - e.Y) * e.Slope, i);
+                        }
+                        activeCount = k;
+                    }
+                    else
+                    {
+                        for (int i = 0; i < active; i++)
+                        {
+                            ref var e = ref edges[i];
+                            if (sy >= e.Y && sy < e.End) hits[k++] = new(e.X + (sy - e.Y) * e.Slope, i);
+                        }
                     }
                     if (k == 2)
                     {
                         if (hits[0].X > hits[1].X) (hits[0], hits[1]) = (hits[1], hits[0]);
                     }
-                    else if (k > 2) hits.AsSpan(0, k).Sort();
+                    else if (k > 2) SortHits(hits.AsSpan(0, k));
                     int winding = 0;
                     float left = 0;
                     for (int i = 0; i < k; i++)
                     {
                         if (winding == 0) left = Math.Max(0, hits[i].X - x0);
-                        winding = paint.EvenOdd ? winding ^ 1 : winding + hits[i].Winding;
+                        winding = paint.EvenOdd ? winding ^ 1 : winding + edges[hits[i].Index].Winding;
                         if (winding != 0) continue;
                         float right = Math.Min(width, hits[i].X - x0);
                         if (!(right > left)) continue;
@@ -251,6 +337,7 @@ internal sealed partial class RasterCanvas
         }
         finally
         {
+            if (sweep != null) ArrayPool<int>.Shared.Return(sweep);
             ArrayPool<Edge>.Shared.Return(edges);
             ArrayPool<Hit>.Shared.Return(hits);
             ArrayPool<float>.Shared.Return(row);

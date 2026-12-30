@@ -1,5 +1,6 @@
 using Miko.Graphics;
 using Miko.Graphics.Default;
+using Miko.Platform.Resources;
 using Xunit;
 
 namespace Miko.Engine.Tests;
@@ -9,6 +10,22 @@ public class WebpTests
     // 3x2 synthetic images encoded with libwebp, independent of the decoder under test.
     private const string Lossy = "UklGRkAAAABXRUJQVlA4IDQAAAAQAgCdASoDAAIAAIAIJaACdLoB+AH6AAPIAP755wP/tyHl+FT/9ww//6dgQvZzC/+m8AAA";
     private const string Lossless = "UklGRjoAAABXRUJQVlA4TC0AAAAvAkAAEBcgEEhxKKMtICjyfzQhQUL0/1mrgKDouuUCuu+gIG0DFptodyL6HwcA";
+
+    [Fact]
+    public async Task ResourceLoaderDefersPackagedWebpUntilItIsPainted()
+    {
+        var assemblies = new ResourceAssemblyProvider();
+        assemblies.AddAssembly(typeof(WebpTests).Assembly);
+        var loader = new ResourceManager(assemblyProvider: assemblies);
+        using var image = Assert.IsType<DefaultImage>(await loader.LoadAsync("res://poster.webp"));
+        Assert.Equal((3, 2), (image.Width, image.Height));
+        Assert.NotNull(image.Bitmap);
+        Assert.True(image.Bitmap.IsDeferred);
+        using var surface = GraphicsDevice.Software.CreateSurface(3, 2)!;
+        surface.Context.DrawImage(image, new Miko.Common.RectF(0, 0, 3, 2));
+        Assert.False(image.Bitmap.IsDeferred);
+        Assert.InRange(surface.GetPixel(0, 0).R, 250, 255);
+    }
 
     [Theory]
     [InlineData(Lossy)]

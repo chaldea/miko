@@ -489,7 +489,7 @@ public sealed class MikoInteractionController
 
                 Update(deltaTime);
                 render(canvas);
-                // Keep speculative JPEG work out of the first paint and the input lock.
+                // Keep speculative image work out of the first paint and the input lock.
                 if (_prepareNextImages is { } prepare)
                 {
                     _prepareNextImages = null;

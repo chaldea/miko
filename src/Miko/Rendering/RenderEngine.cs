@@ -1075,7 +1075,7 @@ public class RenderEngine
         }
     }
 
-    private void RenderBackgroundImage(ComputedStyle style, RectF area)
+    internal static (float Width, float Height) BackgroundDrawSize(ComputedStyle style, RectF area)
     {
         var bgImage = style.BackgroundImage!;
         var imgWidth = bgImage.OriginalWidth;
@@ -1104,6 +1104,13 @@ public class RenderEngine
                 break;
         }
 
+        return (drawWidth, drawHeight);
+    }
+
+    private void RenderBackgroundImage(ComputedStyle style, RectF area)
+    {
+        var bgImage = style.BackgroundImage!;
+        var (drawWidth, drawHeight) = BackgroundDrawSize(style, area);
         float startX = area.X, startY = area.Y;
         switch (style.BackgroundPosition)
         {
