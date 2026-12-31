@@ -85,14 +85,23 @@ public partial class TemplatePackageTests(TemplatePackageFixture fixture) : ICla
     [Theory]
     [InlineData("miko-razor", "AotApp.csproj")]
     [InlineData("miko-multiplatform", "AotApp.Desktop/AotApp.Desktop.csproj")]
-    public void Desktop_templates_default_to_native_aot_for_release_only(string template, string project)
+    [InlineData("miko-multiplatform", "AotApp.Android/AotApp.Android.csproj")]
+    [InlineData("miko-multiplatform", "AotApp.iOS/AotApp.iOS.csproj")]
+    [InlineData("miko-multiplatform", "AotApp.HarmonyOS/AotApp.HarmonyOS.csproj")]
+    public void Native_hosts_default_to_aot_for_release_only(string template, string project)
     {
-        var app = fixture.ScaffoldNamed(template, "AotApp");
-        string PublishAot(string configuration) => TemplatePackageFixture.Run("dotnet", "msbuild",
-            Path.Combine(app, project), "-nologo", "-getProperty:PublishAot", $"-p:Configuration={configuration}").Trim();
+        var app = template == "miko-multiplatform"
+            ? fixture.ScaffoldNamed(template, "AotApp", "--harmonyos")
+            : fixture.ScaffoldNamed(template, "AotApp");
+        // Evaluate the scaffold's defaults without requiring mobile workloads or
+        // inheriting their own PublishAot settings (HarmonyOS also uses AOT in Debug).
+        string PublishAot(string configuration, params string[] options) => TemplatePackageFixture.Run("dotnet",
+            ["msbuild", Path.Combine(app, project), "-nologo", "-getProperty:PublishAot",
+                "-p:TargetFramework=net11.0", $"-p:Configuration={configuration}", .. options]).Trim();
 
         PublishAot("Release").ShouldBe("true");
         PublishAot("Debug").ShouldNotBe("true");
+        PublishAot("Release", "-p:PublishAot=false").ShouldBe("false");
     }
 
     [Fact]
