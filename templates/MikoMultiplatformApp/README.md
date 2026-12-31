@@ -58,7 +58,9 @@ Desktop:
 dotnet run --project MikoMultiplatformApp.Desktop
 ```
 
-Publish the desktop app with Native AOT on the target OS using its native build tools:
+Release publishes use Native AOT for Desktop, Android, iOS and HarmonyOS.
+The simulator is a development host and the browser uses WebAssembly.
+Publish the desktop app on the target OS using its native build tools:
 
 ```bash
 dotnet publish MikoMultiplatformApp.Desktop -c Release
@@ -77,19 +79,21 @@ Android (device/emulator connected, `android` workload installed):
 
 ```bash
 dotnet build MikoMultiplatformApp.Android -t:Run
+dotnet publish MikoMultiplatformApp.Android -c Release -r android-arm64
 ```
 
 iOS (on macOS, `ios` workload installed):
 
 ```bash
 dotnet build MikoMultiplatformApp.iOS -t:Run
+dotnet publish MikoMultiplatformApp.iOS -c Release -r ios-arm64
 ```
 
 ## Requirements
 
 - [.NET 11.0 SDK](https://dotnet.microsoft.com/) or later
 - For Android: `dotnet workload install android`
-- For iOS: macOS with `dotnet workload install ios`
+- For iOS: macOS with `dotnet workload install ios`, a matching Xcode version and signing credentials for device deployment
 
 ## Browser
 

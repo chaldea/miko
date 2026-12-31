@@ -2,6 +2,7 @@
 
   <PropertyGroup>
     <TargetFramework>net11.0-ohos</TargetFramework>
+    <PublishAot Condition="'$(Configuration)' == 'Release' and '$(PublishAot)' == ''">true</PublishAot>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <InvariantGlobalization>true</InvariantGlobalization>
